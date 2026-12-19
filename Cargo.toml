@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/physics-core",
+]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+version = "0.1.0"

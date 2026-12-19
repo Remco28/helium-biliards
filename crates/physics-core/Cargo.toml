@@ -1,0 +1,9 @@
+[package]
+name = "helium-physics-core"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+description = "Lab-grade, deterministic 3D billiards physics engine (SI units, f64, event-driven)"
+
+[lib]
+crate-type = ["rlib"]

@@ -1,0 +1,20 @@
+name: Physics Core CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  physics-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Run physics validation suite
+        run: cargo test --workspace
+      - name: Check WASM release build
+        run: cargo build --workspace --target wasm32-unknown-unknown --release
