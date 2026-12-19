@@ -1,0 +1,88 @@
+# helium-biliards — Design Decision Log
+
+A chronological record of locked decisions, rationale, and rejected alternatives.
+
+---
+
+### D-001 — Educational simulator first (80 / 20 split)
+- **Date:** 2026-12-19
+- **Decision:** Build a simulator-focused training system (~80% educational, ~20% game) rather than a traditional pool game.
+- **Rationale:** Traditional pool games hide physics behind arcade tuning. The core value of `helium-biliards` is making the underlying real-world physics visible, manipulable, and learnable.
+
+### D-002 — Desktop-browser web app hosted statically on GitHub Pages
+- **Date:** 2026-12-19
+- **Decision:** Build a desktop-browser-only web application deployed entirely as static files on GitHub Pages (zero backend server). Do not optimize for or target mobile devices. Avoid `SharedArrayBuffer` / COOP-COEP requirements so static hosting works cleanly without custom headers.
+- **Rationale:** Desktop-only unlocks mouse/keyboard precision, large viewports for 3D + overlays/panels, and higher client-side compute for lab-grade physics. GitHub Pages removes hosting/server burden and makes lessons/glossary deep links easy to share.
+
+### D-003 — Photorealistic 3D assets + sharp technical overlays
+- **Date:** 2026-12-19
+- **Decision:** Render balls, cues, tables, cloth, tips, and lighting photorealistically, paired with crisp, easy-to-read technical overlays.
+- **Rationale:** Photorealism grounds the training in real-world equipment appearance while clean overlays make otherwise invisible physics (spin, vectors, throw, miscue limits) immediately legible.
+
+### D-004 — Multi-angle camera system in Tutorials & Sandbox
+- **Date:** 2026-12-19
+- **Decision:** Support multiple camera views, specifically including:
+  - Behind-the-cue close-up to inspect exact contact point, tip shape, chalk, and cue elevation.
+  - Behind-the-cue line view that stays behind the ball to observe ball behavior after impact.
+  - Free-orbit / free-move camera to inspect from any 3D angle.
+- **Rationale:** Different physics phenomena are only clear from specific viewpoints (e.g., tip contact from behind/side, swerve/squirt down the shot line, rolling transition from low side view, geometry from overhead).
+
+### D-005 — Lab-grade, unforgiving physics (with clearly labeled optional Fun mode)
+- **Date:** 2026-12-19
+- **Decision:** Target lab-grade real-world physics as the default, unforgiving experience. An optional "Fun" mode may be added later for casual play, but UI must clearly communicate that it does not reflect real billiards physics.
+- **Rationale:** Forgiving physics undermines learning why shots miss, miscue, throw, or drift.
+
+### D-006 — Instant 3-level global comprehension toggle (explanations only)
+- **Date:** 2026-12-19
+- **Decision:** Do **not** segregate content into "beginner", "intermediate", and "expert" tracks. Provide **3 comprehension levels** — **Plain**, **Practical**, and **Technical** — available at all times via a clickable icon toggle in the global top bar. Switching changes **explanations only** (does not alter overlays, physics, or HUD readouts).
+- **Rationale:** A player may want plain intuition for one concept and full mathematical rigor for another, or switch back and forth mid-lesson without losing context or hiding live simulator data.
+- **Rejected alternative:** Fixed Beginner / Intermediate / Expert user modes, gated progression tracks, or toggling HUD/overlay visibility alongside explanation depth.
+
+### D-007 — American billiards games with extensible rules engine
+- **Date:** 2026-12-19
+- **Decision:** Focus initially on billiards games played in America, implemented over a flexible, configurable rules layer so supporting all major American rulesets is straightforward.
+- **Rationale:** Game rules are relatively small variations over the same table and physics simulation.
+
+### D-008 — Serverless multiplayer strictly for full games (Trystero + WebRTC)
+- **Date:** 2026-12-19
+- **Decision:** Support local pass-and-play and live turn-based online multiplayer **without running a backend server**, scoped strictly to Full Game mode. Adopt **Trystero** over public Nostr relays (table code doubles as encryption password, `#table=XXXX-XXXX` invite URL) + direct **WebRTC** P2P data channels (pattern verified in `~/Projects/crokinole`), with a versioned `appId`, Lamport-stamped sync messages, strict input validation, and authoritative post-shot settled-state sync alongside shot playback.
+- **Rationale:** Preserves static GitHub Pages deployment, avoids server operations/costs, reuses a pattern already proven by the author, and guarantees no cross-browser drift during lab-grade matches.
+
+### D-009 — Unlimited, data-driven curriculum & interactive glossary
+- **Date:** 2026-12-19
+- **Decision:** Design sections and lessons for unlimited growth using data-driven definitions. Interactive glossary terms appear inline and open pop-ups with jump links to relevant app destinations.
+- **Rationale:** Keeps content authoring decoupled from core rendering/UI code and turns every term into an entry point into interactive learning.
+
+### D-010 — Explicit 3D cue elevation modeling
+- **Date:** 2026-12-19
+- **Decision:** Model full 3D cue angle / elevation (lifting the butt of the cue higher) as a first-class simulation parameter, not just horizontal aim + tip offset.
+- **Rationale:** Cue elevation is essential to real billiards physics: jump shots, swerve/massé, vertical impulse into the slate, downward bounce/hop, and altered contact/miscue geometry.
+
+### D-011 — No completion deadline
+- **Date:** 2026-12-19
+- **Decision:** Develop with no fixed deadline; prioritize correctness, validation, and clean architecture over premature shortcuts.
+
+### D-012 — Rust/WASM physics core in a Web Worker
+- **Date:** 2026-12-19
+- **Decision:** Implement the lab-grade physics engine and inverse solvers in **Rust**, compiled to **WebAssembly**, executing inside a dedicated **Web Worker** decoupled from rendering and UI.
+- **Rationale:** Provides `f64` precision, strong typing/dimensional clarity, fast unit/regression testing (`cargo test`), cross-browser determinism potential, and high throughput for inverse searches (positioning guide, shot/bank calculators) and replay scrubbing. Runs cleanly on static GitHub Pages via standard `postMessage` / transferable buffers (no COOP/COEP needed).
+
+### D-013 — 9 ft regulation table as default
+- **Date:** 2026-12-19
+- **Decision:** Use a **9 ft regulation American pool table** (100 in × 50 in / 2.54 m × 1.27 m playing surface) as the primary default. Keep all table geometry parameterized so 7 ft / 8 ft and pocket variants can be added later as data presets.
+- **Rationale:** 9 ft is the standard regulation tournament reference table for American pool physics and geometry.
+
+### D-014 — React + TypeScript + Vite + Three.js frontend stack
+- **Date:** 2026-12-19
+- **Decision:** Build the desktop web shell using **React + TypeScript + Vite** with **Three.js** for photorealistic 3D rendering and layered sharp technical overlays, communicating with the Rust/WASM physics worker (`D-012`).
+- **Rationale:** React fits a content-rich, data-driven training app (unlimited lessons, interactive glossary pop-ups, calculators, sandbox controls, global comprehension toggle) far better than manual DOM manipulation, while Three.js is already proven in the author's workspace (`crokinole`) and handles PBR/HDRI lighting cleanly.
+
+### D-015 — Fundamentals-first curriculum grounding
+- **Date:** 2026-12-19
+- **Decision:** Ground the entire curriculum in the physical **basics first** (how a ball sits, slides, rolls, stops, collides, and rebounds) before building into cue mechanics, spin effects, and advanced shots. Note that this is a *teaching sequence*, not skill-tier gating (`D-006`).
+- **Rationale:** Built primarily for the author and friends to genuinely learn real pool physics from the ground up; advanced concepts (throw, squirt, massé, jumps) only make sense once the fundamentals are intuitive.
+
+### D-016 — Extensible lesson & Q&A authoring framework
+- **Date:** 2026-12-19
+- **Decision:** Build an explicit, validated, data-driven framework ([lesson-framework.md](lesson-framework.md)) supporting four module kinds (`lesson`, `qa`, `experiment`, `drill`), mandatory 3-level explanations (`plain` / `practical` / `technical`), bundled SI table presets, and auto-validated glossary cross-links.
+- **Rationale:** New topics and interesting user questions will keep surfacing over time; adding a new interactive explainer should mean authoring one data file, never editing UI/routing code.

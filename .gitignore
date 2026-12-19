@@ -1,0 +1,19 @@
+# Rust / WASM
+target/
+crates/*/pkg/
+*.wasm
+
+# Node / Vite
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/

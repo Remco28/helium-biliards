@@ -1,0 +1,156 @@
+# helium-biliards — Data-Driven Lesson & Glossary Framework
+
+> **Goal (`D-009`, `D-016`):** Adding a new lesson, a quick Q&A explainer for an interesting question, an interactive experiment, or a glossary term must be as simple as **adding one structured data file** — zero changes to React components, routing, or the 3D engine.
+
+---
+
+## 1. Content Types
+
+Everything in the learning library belongs to one of two clean collections:
+
+### A. Modules (`content/lessons/*.json` or `*.ts`)
+Four supported module kinds sharing one unified schema:
+
+| `kind` | Purpose | Example |
+|---|---|---|
+| `lesson` | Core structured concept in the fundamentals-first sequence | *"Sliding vs. Rolling: Why Every Shot Starts by Skidding"* |
+| `qa` | Standalone explainer born from a real question someone asks | *"Does a harder break always scatter balls better?"* |
+| `experiment` | Interactive sandbox prompt with one variable to sweep | *"Chalk Friction vs. Maximum Playable Tip Offset"* |
+| `drill` | Repeatable table setup with measurable physics target | *"Leave the Cue Ball Within 4 in of Center After Stun"* |
+
+Because every module is just data, new `qa` entries can be added anytime someone asks an interesting question — without reorganizing the main curriculum!
+
+### B. Glossary Entries (`content/glossary/*.json`)
+Each glossary entry stores:
+- `id`, `term`, `aliases` (auto-matching inside lesson text)
+- `summary` with **all 3 comprehension levels**: `plain`, `practical`, `technical`
+- `symbol` / `units` (optional, e.g., `μ_s`, dimensionless)
+- `destinations`: typed deep links into the app:
+  - `{ type: "lesson", id: "sliding-vs-rolling" }`
+  - `{ type: "sandbox", presetId: "stun-to-roll-9ft" }`
+  - `{ type: "calculator", tool: "shot" | "wall" | "positioning", presetId?: string }`
+  - `{ type: "glossary", id: "natural-roll" }`
+
+---
+
+## 2. Three-Level Explanation Contract (`D-006`)
+
+Every explanatory text field in lessons and glossary entries uses a **strict 3-level object**:
+
+```ts
+export interface TriLevelText {
+  plain: string;      // Everyday language, zero jargon, physical intuition
+  practical: string;  // What you see at the table & how it affects real shots
+  technical: string;  // Exact physics terms, variables, equations, & caveats
+}
+```
+
+Switching the global **Plain / Practical / Technical** toggle in the top bar swaps **only** these `TriLevelText` fields across the open lesson, inline callouts, and glossary pop-ups. It never hides overlays, changes physics parameters, or locks the user out of any topic.
+
+---
+
+## 3. Declarative Lesson Schema
+
+```ts
+export type ModuleKind = 'lesson' | 'qa' | 'experiment' | 'drill';
+
+export type CameraPresetId =
+  | 'behind-cue-contact'   // Tight rear view showing tip, chalk, elevation, contact patch
+  | 'behind-cue-follow'    // Stays behind shot line to watch squirt/swerve/rolling
+  | 'overhead'             // Exact top-down geometry & tangent view
+  | 'rail-low'             // Low side view for jump/hop & sliding→rolling
+  | 'free';                // User-positioned 3D camera
+
+export interface CustomCamera {
+  preset: CameraPresetId;
+  position?: [number, number, number]; // SI meters (table-centered frame)
+  target?: [number, number, number];
+  fov?: number;
+}
+
+export interface TablePreset {
+  id: string;
+  tablePresetId: string; // e.g., "wpa-9ft-default"
+  balls: Array<{
+    id: number;            // 0 = cue ball, 1..15 = object balls
+    x: number;             // meters
+    y: number;
+    z?: number;            // defaults to R (resting on slate)
+  }>;
+  cue?: {
+    aimDeg: number;
+    elevationDeg: number;  // 0 = level, >0 = butt raised
+    offsetA: number;       // normalized [-1, 1] horizontal tip offset
+    offsetB: number;       // normalized [-1, 1] vertical tip offset
+    speedMps: number;      // cue speed at impact (m/s)
+  };
+  equipmentOverrides?: {
+    cueMassKg?: number;
+    endMassKg?: number;
+    tipRadiusM?: number;
+    chalkFriction?: number;
+    clothSlidingMu?: number;
+    clothRollingMu?: number;
+    cushionHeightRatio?: number;
+  };
+  camera: CustomCamera;
+  overlays?: {
+    showVectors?: boolean;
+    showGhostBall?: boolean;
+    showGeometricLine?: boolean;
+    showPhysicsLine?: boolean;
+    showTangentLine?: boolean;
+    showContactZoom?: boolean;
+    showMiscueCone?: boolean;
+    showEnergyBar?: boolean;
+  };
+  playbackSpeed?: number;  // e.g., 0.25 for quarter-speed slow motion
+}
+
+export type LessonBlock =
+  | { type: 'prose'; id: string; text: TriLevelText }
+  | { type: 'callout'; id: string; tone: 'note' | 'myth' | 'tip'; title: string; text: TriLevelText }
+  | { type: 'equation'; id: string; label: string; latex: string; caption: TriLevelText }
+  | { type: 'shot-trigger'; id: string; label: string; presetId: string; description: TriLevelText }
+  | { type: 'parameter-slider'; id: string; parameter: string; min: number; max: number; step: number; unit: string; caption: TriLevelText }
+  | { type: 'compare-ab'; id: string; labelA: string; presetA: string; labelB: string; presetB: string; caption: TriLevelText }
+  | { type: 'diagram'; id: string; diagramId: string; caption: TriLevelText };
+
+export interface LessonModule {
+  schemaVersion: 1;
+  id: string;                 // stable slug, e.g. "sliding-vs-rolling"
+  kind: ModuleKind;
+  phase: 1 | 2 | 3 | 4 | 'qa'; // curriculum grouping or standalone Q&A shelf
+  order: number;
+  title: string;
+  question: string;           // One concrete observable question this answers
+  summary: TriLevelText;
+  blocks: LessonBlock[];
+  presets: TablePreset[];     // Interactive table scenes bundled right with the lesson
+  glossaryRefs: string[];     // Explicit term IDs (auto-linking also matches aliases)
+  relatedIds: string[];
+  tags: string[];
+  sourceNotes?: string[];     // Literature / Dr. Dave / Mathavan references for verification
+}
+```
+
+---
+
+## 4. Authoring Workflow (Adding a New Lesson or Q&A Later)
+
+1. Drop a new file into `content/lessons/<slug>.json` (or use a template helper / CLI later).
+2. Add any brand-new terms to `content/glossary/<term>.json` (with `plain`, `practical`, and `technical` explanations + destination links).
+3. Run the automated **content validator**:
+   - Verifies schema compliance (`schemaVersion`, required `TriLevelText` fields — no missing level!).
+   - Verifies every `glossaryRefs` and `relatedIds` target actually exists (zero dead links!).
+   - Verifies every `preset` is physically valid (balls inside playing surface, zero ball overlaps, valid parameter ranges).
+   - Optionally runs the Rust/WASM solver on every lesson preset in headless tests to confirm the shot doesn't break or clip!
+4. The app automatically discovers the module at build time via `import.meta.glob` — zero manual route registration.
+
+---
+
+## 5. Why This Fits a Living Learning System
+
+- **Curiosity-friendly:** When someone asks *"Wait — why did that ball hop off the rail?"*, we author a single `kind: 'qa'` module with one `compare-ab` preset and it immediately becomes a first-class interactive page searchable alongside the core 29 topics.
+- **No content drift:** Automated checks guarantee all 3 comprehension levels exist and every glossary pop-up link resolves.
+- **Physics-backed demos:** Presets store real SI physical inputs, not pre-baked fake animations — so when we refine the lab-grade solver, every lesson stays honest automatically.
