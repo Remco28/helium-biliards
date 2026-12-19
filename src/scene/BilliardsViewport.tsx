@@ -28,6 +28,15 @@ interface BilliardsViewportProps {
   onUserOrbit: () => void;
   overlays: OverlayFlags;
   strokePullback: number;
+  /** Optional interactive table picking hooks for Calculators mode. */
+  onPickBall?: (ballId: number) => void;
+  onPickWall?: (wall: 'head' | 'foot' | 'top' | 'bottom') => void;
+  onPickPocket?: (pocketId: number) => void;
+  onPickSpot?: (x: number, y: number) => void;
+  highlightBallId?: number | null;
+  highlightPocketId?: number | null;
+  highlightWall?: 'head' | 'foot' | 'top' | 'bottom' | null;
+  targetSpot?: { x: number; y: number } | null;
 }
 
 const REGIME_COLORS: Record<MotionRegime, number> = {
@@ -158,9 +167,9 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
     metalness: 0.06,
   });
 
-  // 1) Structural sub-bed extending slightly under rails (solid matching cloth color).
-  const subBed = new THREE.Mesh(new THREE.BoxGeometry(L + 0.22, 0.04, W + 0.22), railClothMat);
-  subBed.position.set(0, -0.0205, 0);
+  // 1) Structural sub-bed kept strictly under playing bed (`L × W`) so it NEVER covers pocket drop holes!
+  const subBed = new THREE.Mesh(new THREE.BoxGeometry(L + 0.04, 0.04, W + 0.04), railClothMat);
+  subBed.position.set(0, -0.021, 0);
   subBed.receiveShadow = true;
   group.add(subBed);
 
@@ -266,30 +275,47 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
     placeDiamond(hx + woodOffset, z, Math.PI / 2);
   }
 
-  // 7) Flush dark pocket drop wells (`top = -0.001 m`, matching physics `so = 0.022`!).
-  const pocketCoords: Array<[number, number, number]> = [
-    [-hx - 0.015, hy + 0.015, geom.cornerDropRadius],
-    [0, hy + 0.022, geom.sideDropRadius],
-    [hx + 0.015, hy + 0.015, geom.cornerDropRadius],
-    [-hx - 0.015, -hy - 0.015, geom.cornerDropRadius],
-    [0, -hy - 0.022, geom.sideDropRadius],
-    [hx + 0.015, -hy - 0.015, geom.cornerDropRadius],
+  // 7) Clean dark recessed leather pocket holes & corner/side iron trims (zero floating flat washers!).
+  const pocketLeatherMat = new THREE.MeshStandardMaterial({
+    color: 0x161412,
+    roughness: 0.82,
+    metalness: 0.08,
+  });
+  const pocketCoords: Array<[number, number, number, boolean]> = [
+    [-hx - 0.015, hy + 0.015, geom.cornerDropRadius, false],
+    [0, hy + 0.022, geom.sideDropRadius, true],
+    [hx + 0.015, hy + 0.015, geom.cornerDropRadius, false],
+    [-hx - 0.015, -hy - 0.015, geom.cornerDropRadius, false],
+    [0, -hy - 0.022, geom.sideDropRadius, true],
+    [hx + 0.015, -hy - 0.015, geom.cornerDropRadius, false],
   ];
-  for (const [px, pz, pr] of pocketCoords) {
-    // Dark recessed cylinder flush beneath the playing surface (never a black hockey puck!).
-    const well = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr * 0.90, 0.036, 28), pocketMat);
-    well.position.set(px, -0.0185, pz);
+  for (const [px, pz, pr, isSide] of pocketCoords) {
+    // Deep matte-black drop hole flush at the slate plane (zero z-fighting!).
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(pr, 28), pocketMat);
+    hole.rotation.x = -Math.PI / 2;
+    hole.position.set(px, 0.0006, pz);
+    group.add(hole);
+
+    // Subtle dark recessed cylinder well beneath the cloth.
+    const well = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr * 0.85, 0.09, 24), pocketMat);
+    well.position.set(px, -0.046, pz);
     group.add(well);
 
-    // Flat brass leather-style collar ring hugging the outer pocket edge flush with the rail.
-    const collar = new THREE.Mesh(new THREE.RingGeometry(pr, pr + 0.022, 28), brassMat);
-    collar.rotation.x = -Math.PI / 2;
-    collar.position.set(px, 0.0012, pz);
-    group.add(collar);
+    // Tight dark-leather / matte pocket lip curving cleanly around the outer half ONLY (never over the cloth!).
+    const outerAngle = isSide ? (pz > 0 ? Math.PI * 0.5 : -Math.PI * 0.5) : Math.atan2(pz, px);
+    const lipArc = new THREE.Mesh(
+      new THREE.TorusGeometry(pr + 0.009, 0.014, 12, 24, Math.PI * 1.08),
+      pocketLeatherMat,
+    );
+    lipArc.rotation.x = Math.PI / 2;
+    lipArc.rotation.z = -outerAngle - Math.PI * 0.54;
+    lipArc.position.set(px, railH * 0.62, pz);
+    lipArc.castShadow = true;
+    group.add(lipArc);
   }
 
-  // 8) Clean outer corner caps positioned strictly outside the corner pocket openings.
-  const capGeo = new THREE.BoxGeometry(0.095, railH + 0.002, 0.095);
+  // 8) Subtle brushed corner pocket castings flush on the rail ends.
+  const capGeo = new THREE.BoxGeometry(0.088, railH + 0.001, 0.088);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const cap = new THREE.Mesh(capGeo, brassMat);
@@ -375,10 +401,20 @@ export function BilliardsViewport({
   onUserOrbit,
   overlays,
   strokePullback,
+  onPickBall,
+  onPickWall,
+  onPickPocket,
+  onPickSpot,
+  highlightBallId,
+  highlightPocketId,
+  highlightWall,
+  targetSpot,
 }: BilliardsViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const onUserOrbitRef = useRef(onUserOrbit);
   onUserOrbitRef.current = onUserOrbit;
+  const pickCallbacksRef = useRef({ onPickBall, onPickWall, onPickPocket, onPickSpot });
+  pickCallbacksRef.current = { onPickBall, onPickWall, onPickPocket, onPickSpot };
 
   const sceneRef = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -487,13 +523,18 @@ export function BilliardsViewport({
     contactMarker.visible = false;
     scene.add(contactMarker);
 
-    // Intuitive curved spin loop wrapped right-handedly around the standard orange ω axis.
+    // Subtle curved spin-direction cuff wrapped right around the orange spin-axis ARROW shaft
+    // (NOT crowding the cue ball itself!).
     const spinGroup = new THREE.Group();
     const arcSpan = Math.PI * 1.45;
-    const loopR = 0.044;
-    const loopMat = new THREE.MeshBasicMaterial({ color: 0xff7b12 });
-    const loopMesh = new THREE.Mesh(new THREE.TorusGeometry(loopR, 0.0026, 10, 32, arcSpan), loopMat);
-    const headMesh = new THREE.Mesh(new THREE.ConeGeometry(0.0068, 0.016, 12), loopMat);
+    const loopR = 0.019;
+    const loopMat = new THREE.MeshBasicMaterial({
+      color: 0xff9b42,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const loopMesh = new THREE.Mesh(new THREE.TorusGeometry(loopR, 0.0014, 10, 28, arcSpan), loopMat);
+    const headMesh = new THREE.Mesh(new THREE.ConeGeometry(0.0042, 0.010, 12), loopMat);
     headMesh.position.set(Math.cos(arcSpan) * loopR, Math.sin(arcSpan) * loopR, 0);
     headMesh.quaternion.setFromUnitVectors(
       new THREE.Vector3(0, 1, 0),
@@ -549,7 +590,95 @@ export function BilliardsViewport({
     };
     renderLoop();
 
+    // Click-to-pick raycasting (distinguishes clean click from orbit drag!).
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const bedPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    let downX = 0;
+    let downY = 0;
+    const onDown = (e: PointerEvent) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    };
+    const onUp = (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
+      const cbs = pickCallbacksRef.current;
+      if (!cbs.onPickBall && !cbs.onPickWall && !cbs.onPickPocket && !cbs.onPickSpot) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+
+      const geom = DEFAULT_TABLE_GEOMETRY;
+      const hx = geom.length / 2;
+      const hy = geom.width / 2;
+
+      // 1) Check ball hits first (most specific).
+      if (cbs.onPickBall && sceneRef.current) {
+        const meshes = Array.from(sceneRef.current.ballMeshes.entries()).map(([id, m]) => ({ id, m }));
+        const hits = raycaster.intersectObjects(meshes.map((x) => x.m), false);
+        if (hits.length > 0) {
+          const hitObj = hits[0].object;
+          const found = meshes.find((x) => x.m === hitObj);
+          if (found) {
+            cbs.onPickBall(found.id);
+            return;
+          }
+        }
+      }
+
+      // 2) Intersect the horizontal playing plane (y = 0) for pockets, walls, or spots.
+      const pt = new THREE.Vector3();
+      if (!raycaster.ray.intersectPlane(bedPlane, pt)) return;
+      const px = pt.x;
+      const py = -pt.z; // Convert back to Physics coords.
+
+      if (cbs.onPickPocket) {
+        const pockets: Array<[number, number, number]> = [
+          [0, -hx - 0.015, -hy - 0.015],
+          [1, 0, -hy - 0.022],
+          [2, hx + 0.015, -hy - 0.015],
+          [3, -hx - 0.015, hy + 0.015],
+          [4, 0, hy + 0.022],
+          [5, hx + 0.015, hy + 0.015],
+        ];
+        for (const [id, x, y] of pockets) {
+          if (Math.hypot(px - x, py - y) <= 0.14) {
+            cbs.onPickPocket(id);
+            return;
+          }
+        }
+      }
+
+      if (cbs.onPickWall) {
+        if (Math.abs(px) <= hx + 0.18 && Math.abs(py - hy) < 0.14) {
+          cbs.onPickWall('top');
+          return;
+        }
+        if (Math.abs(px) <= hx + 0.18 && Math.abs(py + hy) < 0.14) {
+          cbs.onPickWall('bottom');
+          return;
+        }
+        if (Math.abs(py) <= hy + 0.18 && Math.abs(px - hx) < 0.14) {
+          cbs.onPickWall('foot');
+          return;
+        }
+        if (Math.abs(py) <= hy + 0.18 && Math.abs(px + hx) < 0.14) {
+          cbs.onPickWall('head');
+          return;
+        }
+      }
+
+      if (cbs.onPickSpot && Math.abs(px) <= hx - geom.ballRadius && Math.abs(py) <= hy - geom.ballRadius) {
+        cbs.onPickSpot(px, py);
+      }
+    };
+    renderer.domElement.addEventListener('pointerdown', onDown);
+    renderer.domElement.addEventListener('pointerup', onUp);
+
     return () => {
+      renderer.domElement.removeEventListener('pointerdown', onDown);
+      renderer.domElement.removeEventListener('pointerup', onUp);
       cancelAnimationFrame(rafId);
       ro.disconnect();
       controls.dispose();
@@ -798,10 +927,12 @@ export function BilliardsViewport({
       const wMag = wThree.length();
       if (wMag > 1.0) {
         const wDir = wThree.clone().normalize();
+        const arrowLen = Math.min(0.28, 0.095 + wMag * 0.0024);
         ctx.spinArrow.visible = true;
-        updateSolidArrow(ctx.spinArrow, origin, wDir, Math.min(0.28, 0.085 + wMag * 0.0024));
+        updateSolidArrow(ctx.spinArrow, origin, wDir, arrowLen);
+        // Position the subtle rotation cuff partway down the ARROW SHAFT (away from the ball!).
         ctx.spinGroup.visible = true;
-        ctx.spinGroup.position.copy(origin);
+        ctx.spinGroup.position.copy(origin).addScaledVector(wDir, arrowLen * 0.56);
         ctx.spinGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), wDir);
       } else {
         ctx.spinArrow.visible = false;
@@ -832,29 +963,40 @@ export function BilliardsViewport({
 
     const R = DEFAULT_TABLE_GEOMETRY.ballRadius;
 
-    // Layer 1 (y=0.005): Bold 3D physics trajectory tubes (OB = warm yellow matching SVG diagrams!).
+    // Layer 1: Bold 3D physics trajectory tubes with STRICT ascending Y per sequential segment
+    // so outbound shots, sliding->rolling seams, and straight rail rebounds NEVER z-fight!
     if (overlays.showPath && simResult && simResult.frames.length > 1) {
       for (let bi = 0; bi < simResult.ballIds.length; bi++) {
         const isCB = simResult.ballIds[bi] === cueBallId;
-        const tubeRadius = isCB ? 0.0046 : 0.0034;
+        const baseTubeR = isCB ? 0.0044 : 0.0034;
         let runPoints: THREE.Vector3[] = [];
         let runRegime: MotionRegime = simResult.frames[0][bi]?.regime ?? 'stationary';
+        let segmentIdx = 0;
 
-        const flush = () => {
+        const flush = (segIdx: number) => {
           const dedup: THREE.Vector3[] = [];
           for (const p of runPoints) {
-            if (dedup.length === 0 || p.distanceToSquared(dedup[dedup.length - 1]) > 1e-6) {
+            if (dedup.length === 0 || p.distanceToSquared(dedup[dedup.length - 1]) > 4e-5) {
               dedup.push(p);
             }
           }
           if (dedup.length >= 2) {
-            const curve = new THREE.CatmullRomCurve3(dedup);
-            const segs = Math.min(200, Math.max(4, dedup.length));
-            const geo = new THREE.TubeGeometry(curve, segs, tubeRadius, 8, false);
+            // Strictly stagger each sequential segment in Y & slightly tighten later rebounds
+            // so overlapping forward/backward paths layer cleanly with zero z-fighting!
+            const layerY = (isCB ? 0.0048 : 0.0042) + Math.min(segIdx, 8) * 0.0022;
+            const elevated = dedup.map((p) => {
+              const copy = p.clone();
+              if (copy.y <= R + 0.001) copy.y = layerY;
+              return copy;
+            });
+            const curve = new THREE.CatmullRomCurve3(elevated);
+            const segs = Math.min(180, Math.max(4, elevated.length * 2));
+            const r = segIdx === 0 ? baseTubeR : Math.max(0.0022, baseTubeR - segIdx * 0.0005);
+            const geo = new THREE.TubeGeometry(curve, segs, r, 8, false);
             const mat = new THREE.MeshBasicMaterial({
               color: isCB ? REGIME_COLORS[runRegime] : 0xe8b923,
               transparent: true,
-              opacity: isCB ? 0.96 : 0.88,
+              opacity: isCB ? (segIdx === 0 ? 0.96 : 0.78) : 0.88,
             });
             ctx.overlayGroup.add(new THREE.Mesh(geo, mat));
           }
@@ -863,19 +1005,84 @@ export function BilliardsViewport({
         for (let fi = 0; fi < simResult.frames.length; fi++) {
           const bf = simResult.frames[fi][bi];
           if (!bf || bf.pocketId !== null) break;
-          const pt = physToThree(bf.pos[0], bf.pos[1], Math.max(0.005, bf.pos[2]));
-          if (bf.pos[2] <= R + 0.001) pt.y = isCB ? 0.0052 : 0.0046;
+          const pt = physToThree(bf.pos[0], bf.pos[1], bf.pos[2]);
           if (bf.regime !== runRegime && runPoints.length > 0) {
-            runPoints.push(pt);
-            flush();
-            runPoints = [pt];
+            flush(segmentIdx);
+            segmentIdx += 1;
+            runPoints = [runPoints[runPoints.length - 1].clone(), pt];
             runRegime = bf.regime;
           } else {
             runPoints.push(pt);
           }
         }
-        flush();
+        flush(segmentIdx);
       }
+    }
+
+    // Highlight rings for Calculator picking (target ball, target pocket, target wall, target cloth spot).
+    const geom = DEFAULT_TABLE_GEOMETRY;
+    const hx = geom.length / 2;
+    const hy = geom.width / 2;
+    if (highlightBallId !== null && highlightBallId !== undefined) {
+      const hb = initialBalls.find((b) => b.id === highlightBallId);
+      if (hb) {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(R * 1.15, R * 1.48, 32),
+          new THREE.MeshBasicMaterial({ color: 0xf5821f, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false }),
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.copy(physToThree(hb.x, hb.y, 0.004));
+        ctx.overlayGroup.add(ring);
+      }
+    }
+    if (highlightPocketId !== null && highlightPocketId !== undefined) {
+      const pCoords: Array<[number, number, number]> = [
+        [0, -hx - 0.015, -hy - 0.015],
+        [1, 0, -hy - 0.022],
+        [2, hx + 0.015, -hy - 0.015],
+        [3, -hx - 0.015, hy + 0.015],
+        [4, 0, hy + 0.022],
+        [5, hx + 0.015, hy + 0.015],
+      ];
+      const hit = pCoords.find(([id]) => id === highlightPocketId);
+      if (hit) {
+        const pRing = new THREE.Mesh(
+          new THREE.RingGeometry(geom.cornerDropRadius * 0.95, geom.cornerDropRadius * 1.32, 32),
+          new THREE.MeshBasicMaterial({ color: 0x26e0cc, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false }),
+        );
+        pRing.rotation.x = -Math.PI / 2;
+        pRing.position.copy(physToThree(hit[1], hit[2], 0.0045));
+        ctx.overlayGroup.add(pRing);
+      }
+    }
+    if (highlightWall) {
+      const p1 =
+        highlightWall === 'top'
+          ? physToThree(-hx, hy, 0.028)
+          : highlightWall === 'bottom'
+            ? physToThree(-hx, -hy, 0.028)
+            : highlightWall === 'foot'
+              ? physToThree(hx, -hy, 0.028)
+              : physToThree(-hx, -hy, 0.028);
+      const p2 =
+        highlightWall === 'top'
+          ? physToThree(hx, hy, 0.028)
+          : highlightWall === 'bottom'
+            ? physToThree(hx, -hy, 0.028)
+            : highlightWall === 'foot'
+              ? physToThree(hx, hy, 0.028)
+              : physToThree(-hx, hy, 0.028);
+      const wGeo = new THREE.TubeGeometry(new THREE.LineCurve3(p1, p2), 2, 0.006, 8, false);
+      ctx.overlayGroup.add(new THREE.Mesh(wGeo, new THREE.MeshBasicMaterial({ color: 0xfacc15 })));
+    }
+    if (targetSpot) {
+      const tRing = new THREE.Mesh(
+        new THREE.RingGeometry(R * 0.85, R * 1.25, 32),
+        new THREE.MeshBasicMaterial({ color: 0x26e0cc, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
+      );
+      tRing.rotation.x = -Math.PI / 2;
+      tRing.position.copy(physToThree(targetSpot.x, targetSpot.y, 0.0042));
+      ctx.overlayGroup.add(tRing);
     }
 
     // Layer 2 (y=0.002–0.0035): Geometric baseline + translucent 3D ghost ball + 90° tangent bar.
@@ -987,7 +1194,17 @@ export function BilliardsViewport({
         }
       }
     }
-  }, [initialBalls, cueBallId, cue.aimDeg, simResult, overlays]);
+  }, [
+    initialBalls,
+    cueBallId,
+    cue.aimDeg,
+    simResult,
+    overlays,
+    highlightBallId,
+    highlightPocketId,
+    highlightWall,
+    targetSpot,
+  ]);
 
   // Camera presets (over-the-shoulder Contact view keeps cue ball & bullseye completely unobstructed!).
   useEffect(() => {

@@ -704,6 +704,25 @@ input[type='range'] { width: 100%; accent-color: var(--accent); cursor: pointer;
   color: #fca5a5;
 }
 
+.calc-card { width: min(600px, calc(100% - 190px)); }
+.calc-tabs { display: inline-flex; gap: 4px; }
+.calc-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #cbd5e1;
+  padding-top: 2px;
+}
+.calc-metrics code { color: var(--fg); }
+.pos-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
 /* Contact widget */
 .contact-widget {
   position: absolute;

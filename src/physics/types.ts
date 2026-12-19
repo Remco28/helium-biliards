@@ -106,3 +106,66 @@ export const DEFAULT_TABLE_GEOMETRY: TableGeometry = {
   cornerDropRadius: 0.064,
   sideDropRadius: 0.066,
 };
+
+export type WallId = 'head' | 'foot' | 'top' | 'bottom';
+
+export interface ShotCalcRequest {
+  balls: TablePresetBall[];
+  cueBallId: number;
+  objectBallId: number;
+  pocketId: number;
+  offsetA: number;
+  offsetB: number;
+  cueSpeedMps: number;
+  overrides?: EquipmentOverrides;
+}
+
+export interface ShotCalcResult {
+  ghostBall: [number, number, number];
+  geometricAimDeg: number;
+  cutAngleDeg: number;
+  physicsAimDeg: number;
+  adjustmentDeg: number;
+  squirtDeg: number;
+  missDistanceM: number;
+  pocketsBall: boolean;
+}
+
+export interface WallCalcRequest {
+  balls: TablePresetBall[];
+  cueBallId: number;
+  wall: WallId;
+  pocketId: number;
+  offsetA: number;
+  offsetB: number;
+  cueSpeedMps: number;
+  overrides?: EquipmentOverrides;
+}
+
+export interface WallCalcResult {
+  geometricRailPoint: [number, number, number];
+  geometricAimDeg: number;
+  physicsAimDeg: number;
+  adjustmentDeg: number;
+  missDistanceM: number;
+  pocketsBall: boolean;
+}
+
+export interface PositionCalcRequest {
+  balls: TablePresetBall[];
+  cueBallId: number;
+  aimDeg: number;
+  targetX: number;
+  targetY: number;
+  overrides?: EquipmentOverrides;
+}
+
+export interface PositionOptionResult {
+  style: string;
+  aimDeg: number;
+  offsetA: number;
+  offsetB: number;
+  cueSpeedMps: number;
+  errorM: number;
+  finalPos: [number, number, number];
+}

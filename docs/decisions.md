@@ -113,3 +113,8 @@ A chronological record of locked decisions, rationale, and rejected alternatives
 - **Date:** 2026-12-19
 - **Decision:** Treat information overload as a primary design risk at all times. Break every topic into short, digestible, bite-sized sitting-friendly pieces with generous hand-holding so no learner leaves confused.
 - **Rationale:** Comprehension beats density. Smaller, clearer steps stick far better than walls of text or cluttered dashboards.
+
+### D-022 — Interactive "educational auto-aim" Calculators
+- **Date:** 2026-12-19
+- **Decision:** Build the three calculators (**Shot**, **Wall**, **Position**) directly onto the full-viewport 3D table using clickable raycast selection (cue ball → target ball / wall → optional pocket / cloth spot). Show both the geometric baseline and physics-adjusted aim/speed, and let the learner shoot, replay, scrub, and adjust spin/speed/angles immediately.
+- **Rationale:** Turning inverse solvers into clickable "educational auto-aim" makes abstract throw, squirt, and cushion physics concrete on shots the user actually sets up.

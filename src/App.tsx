@@ -34,13 +34,37 @@ import type {
   TablePresetBall,
 } from './content/schema';
 import { PhysicsClient } from './physics/physicsClient';
-import type { MotionRegime, SimResult } from './physics/types';
+import type {
+  MotionRegime,
+  PositionOptionResult,
+  ShotCalcResult,
+  SimResult,
+  WallCalcResult,
+  WallId,
+} from './physics/types';
 import { BilliardsViewport } from './scene/BilliardsViewport';
 
 /**
  * Four clean full-screen views — NO permanent split pane (`D-017`, `D-018`).
  */
-type AppView = 'menu' | 'reading' | 'lesson-table' | 'sandbox';
+type AppView = 'menu' | 'reading' | 'lesson-table' | 'sandbox' | 'calculators';
+type CalcMode = 'shot' | 'wall' | 'position';
+
+const CALC_BALLS: TablePresetBall[] = [
+  { id: 0, x: -0.58, y: -0.18 },
+  { id: 1, x: 0.30, y: 0.14 },
+  { id: 2, x: 0.55, y: -0.26 },
+  { id: 3, x: -0.10, y: 0.34 },
+];
+
+const POCKET_NAMES: Record<number, string> = {
+  0: 'Head-Right',
+  1: 'Side-Right',
+  2: 'Foot-Right',
+  3: 'Head-Left',
+  4: 'Side-Left',
+  5: 'Foot-Left',
+};
 
 const CAMERA_OPTIONS: Array<{ id: CameraPresetId; label: string }> = [
   { id: 'behind-cue-contact', label: 'Contact' },
@@ -113,12 +137,23 @@ export function App() {
   // Interactive glossary popover state.
   const [openGlossary, setOpenGlossary] = useState<GlossaryEntry | null>(null);
 
+  // Interactive Calculators ("educational auto-aim", D-022) state.
+  const [calcMode, setCalcMode] = useState<CalcMode>('shot');
+  const [calcTargetBall, setCalcTargetBall] = useState<number>(1);
+  const [calcPocketId, setCalcPocketId] = useState<number>(5);
+  const [calcWall, setCalcWall] = useState<WallId>('top');
+  const [calcTargetSpot, setCalcTargetSpot] = useState<{ x: number; y: number } | null>({ x: 0.25, y: 0.0 });
+  const [shotSol, setShotSol] = useState<ShotCalcResult | null>(null);
+  const [wallSol, setWallSol] = useState<WallCalcResult | null>(null);
+  const [posOpts, setPosOpts] = useState<PositionOptionResult[] | null>(null);
+  const [calcBusy, setCalcBusy] = useState(false);
+
   const clientRef = useRef<PhysicsClient | null>(null);
   const simSeqRef = useRef(0);
   const rafRef = useRef(0);
   const lastFrameTsRef = useRef(0);
 
-  const showTable = view === 'lesson-table' || view === 'sandbox';
+  const showTable = view === 'lesson-table' || view === 'sandbox' || view === 'calculators';
 
   useEffect(() => {
     const client = new PhysicsClient();
@@ -286,11 +321,102 @@ export function App() {
     setStrokePullback(0);
   };
 
+  const runCalculator = useCallback(
+    async (
+      modeOverride?: CalcMode,
+      targetBallOverride?: number,
+      pocketOverride?: number,
+      wallOverride?: WallId,
+      spotOverride?: { x: number; y: number } | null,
+    ) => {
+      const client = clientRef.current;
+      if (!client) return;
+      const cm = modeOverride ?? calcMode;
+      const tb = targetBallOverride ?? calcTargetBall;
+      const pk = pocketOverride ?? calcPocketId;
+      const wl = wallOverride ?? calcWall;
+      const sp = spotOverride !== undefined ? spotOverride : calcTargetSpot;
+
+      setCalcBusy(true);
+      setSimError(null);
+      resetShot();
+      try {
+        if (cm === 'shot') {
+          const res = await client.solveShot({
+            balls,
+            cueBallId,
+            objectBallId: tb,
+            pocketId: pk,
+            offsetA: cue.offsetA,
+            offsetB: cue.offsetB,
+            cueSpeedMps: cue.speedMps,
+            overrides,
+          });
+          setShotSol(res);
+          setCue((c) => ({ ...c, aimDeg: Number(res.physicsAimDeg.toFixed(2)), elevationDeg: 0 }));
+        } else if (cm === 'wall') {
+          const res = await client.solveWallShot({
+            balls,
+            cueBallId,
+            wall: wl,
+            pocketId: pk,
+            offsetA: cue.offsetA,
+            offsetB: cue.offsetB,
+            cueSpeedMps: cue.speedMps,
+            overrides,
+          });
+          setWallSol(res);
+          setCue((c) => ({ ...c, aimDeg: Number(res.physicsAimDeg.toFixed(2)), elevationDeg: 0 }));
+        } else if (cm === 'position' && sp) {
+          const opts = await client.solvePosition({
+            balls,
+            cueBallId,
+            aimDeg: cue.aimDeg,
+            targetX: sp.x,
+            targetY: sp.y,
+            overrides,
+          });
+          setPosOpts(opts);
+          if (opts[0]) {
+            setCue((c) => ({
+              ...c,
+              offsetA: opts[0].offsetA,
+              offsetB: opts[0].offsetB,
+              speedMps: Number(opts[0].cueSpeedMps.toFixed(2)),
+              elevationDeg: 0,
+            }));
+          }
+        }
+      } catch (err) {
+        setSimError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setCalcBusy(false);
+      }
+    },
+    [balls, cueBallId, cue.offsetA, cue.offsetB, cue.speedMps, cue.aimDeg, overrides, calcMode, calcTargetBall, calcPocketId, calcWall, calcTargetSpot],
+  );
+
+  const openCalculators = useCallback(() => {
+    setIsPlaying(false);
+    setPlayTime(0);
+    setBalls(CALC_BALLS.map((b) => ({ ...b })));
+    setCueBallId(0);
+    setCue({ aimDeg: 18, elevationDeg: 0, offsetA: 0, offsetB: 0, speedMps: 2.0 });
+    setOverrides({});
+    setOverlays({ showPath: true, showGeometry: true, showTangent: true, showVectors: true });
+    setCameraPreset('overhead');
+    setShotSol(null);
+    setWallSol(null);
+    setPosOpts(null);
+    setView('calculators');
+    setDrawerOpen(false);
+  }, []);
+
   const activeLesson = LESSON_BY_ID.get(activeLessonId) ?? LESSONS[0];
   const activeStep = activeLesson?.steps[stepIndex] ?? activeLesson?.steps[0];
 
   const allowedControls: Set<ControlId> = useMemo(() => {
-    if (view === 'sandbox') {
+    if (view === 'sandbox' || view === 'calculators') {
       return new Set<ControlId>([
         'shoot',
         'playback',
@@ -308,7 +434,9 @@ export function App() {
   }, [view, activeStep]);
 
   const allowedOverlays: Set<OverlayKey> = useMemo(() => {
-    if (view === 'sandbox') return new Set<OverlayKey>(['path', 'geometry', 'tangent', 'vectors']);
+    if (view === 'sandbox' || view === 'calculators') {
+      return new Set<OverlayKey>(['path', 'geometry', 'tangent', 'vectors']);
+    }
     return new Set<OverlayKey>(activeStep?.allowedOverlays ?? []);
   }, [view, activeStep]);
 
@@ -375,9 +503,13 @@ export function App() {
           >
             <FlaskConical size={14} /> Sandbox
           </button>
-          <span className="mode-tab disabled" title="Shot, Wall & Positioning calculators arrive in Milestone 3">
+          <button
+            type="button"
+            className={`mode-tab ${view === 'calculators' ? 'active' : ''}`}
+            onClick={openCalculators}
+          >
             <Calculator size={14} /> Calculators
-          </span>
+          </button>
           <span className="mode-tab disabled" title="Full American games & P2P multiplayer arrive in Milestone 4">
             <Gamepad2 size={14} /> Play
           </span>
@@ -589,6 +721,46 @@ export function App() {
               onUserOrbit={() => setCameraPreset('free')}
               overlays={overlays}
               strokePullback={strokePullback}
+              onPickBall={
+                view === 'calculators'
+                  ? (bid) => {
+                      if (bid === cueBallId) return;
+                      setCalcTargetBall(bid);
+                      if (calcMode === 'shot') void runCalculator('shot', bid);
+                    }
+                  : undefined
+              }
+              onPickWall={
+                view === 'calculators' && calcMode === 'wall'
+                  ? (wl) => {
+                      setCalcWall(wl);
+                      void runCalculator('wall', undefined, undefined, wl);
+                    }
+                  : undefined
+              }
+              onPickPocket={
+                view === 'calculators' && (calcMode === 'shot' || calcMode === 'wall')
+                  ? (pid) => {
+                      setCalcPocketId(pid);
+                      void runCalculator(calcMode, undefined, pid);
+                    }
+                  : undefined
+              }
+              onPickSpot={
+                view === 'calculators' && calcMode === 'position'
+                  ? (x, y) => {
+                      const pt = { x, y };
+                      setCalcTargetSpot(pt);
+                      void runCalculator('position', undefined, undefined, undefined, pt);
+                    }
+                  : undefined
+              }
+              highlightBallId={view === 'calculators' && calcMode === 'shot' ? calcTargetBall : null}
+              highlightPocketId={
+                view === 'calculators' && (calcMode === 'shot' || calcMode === 'wall') ? calcPocketId : null
+              }
+              highlightWall={view === 'calculators' && calcMode === 'wall' ? calcWall : null}
+              targetSpot={view === 'calculators' && calcMode === 'position' ? calcTargetSpot : null}
             />
 
             {/* Floating Top-Left: Breadcrumb + Camera Presets */}
@@ -669,6 +841,122 @@ export function App() {
             </div>
 
             {simError && <div className="sim-error">{simError}</div>}
+
+            {/* Floating Educational Auto-Aim Calculator Card (`D-022`) */}
+            {view === 'calculators' && (
+              <div className="step-card calc-card">
+                <div className="step-card-head">
+                  <div className="calc-tabs">
+                    {(['shot', 'wall', 'position'] as CalcMode[]).map((cm) => (
+                      <button
+                        key={cm}
+                        type="button"
+                        className={`btn-step ${calcMode === cm ? 'next' : ''}`}
+                        onClick={() => {
+                          setCalcMode(cm);
+                          resetShot();
+                        }}
+                      >
+                        {cm === 'shot' ? 'Shot' : cm === 'wall' ? 'Wall' : 'Position'}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-step done"
+                    disabled={calcBusy}
+                    onClick={() => void runCalculator()}
+                  >
+                    {calcBusy ? 'Solving...' : 'Solve & Aim'}
+                  </button>
+                </div>
+
+                {calcMode === 'shot' && (
+                  <>
+                    <p className="step-instruction">
+                      Click any <strong>target ball (#{calcTargetBall})</strong> and any <strong>pocket ({POCKET_NAMES[calcPocketId]})</strong> on the table — then hit Shoot or tweak spin/speed!
+                    </p>
+                    {shotSol && (
+                      <div className="calc-metrics">
+                        <span>Geo aim: <code>{shotSol.geometricAimDeg.toFixed(1)}°</code></span>
+                        <span>Physics aim: <code>{shotSol.physicsAimDeg.toFixed(1)}°</code></span>
+                        <span>Adjust: <code>{shotSol.adjustmentDeg >= 0 ? '+' : ''}{shotSol.adjustmentDeg.toFixed(2)}°</code></span>
+                        <span>Cut: <code>{shotSol.cutAngleDeg.toFixed(1)}°</code></span>
+                        <span className={shotSol.pocketsBall ? 'badge-ok' : 'badge-warn'}>
+                          {shotSol.pocketsBall ? 'MAKES IT' : `MISS ${(shotSol.missDistanceM * 100).toFixed(1)}cm`}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {calcMode === 'wall' && (
+                  <>
+                    <p className="step-instruction">
+                      Click any <strong>rail wall ({calcWall})</strong> and a <strong>pocket ({POCKET_NAMES[calcPocketId]})</strong> — drag Tip Contact to see how English shifts the bank angle!
+                    </p>
+                    {wallSol && (
+                      <div className="calc-metrics">
+                        <span>Mirror aim: <code>{wallSol.geometricAimDeg.toFixed(1)}°</code></span>
+                        <span>Real aim: <code>{wallSol.physicsAimDeg.toFixed(1)}°</code></span>
+                        <span>Adjust: <code>{wallSol.adjustmentDeg >= 0 ? '+' : ''}{wallSol.adjustmentDeg.toFixed(2)}°</code></span>
+                        <span className={wallSol.pocketsBall ? 'badge-ok' : 'badge-warn'}>
+                          {wallSol.pocketsBall ? 'MAKES IT' : `MISS ${(wallSol.missDistanceM * 100).toFixed(1)}cm`}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {calcMode === 'position' && (
+                  <>
+                    <p className="step-instruction">
+                      Click anywhere on the cloth where you want the cue ball to stop. Pick a route below and hit Shoot!
+                    </p>
+                    {posOpts && (
+                      <div className="pos-grid">
+                        {posOpts.map((opt) => (
+                          <button
+                            key={opt.style}
+                            type="button"
+                            className="btn-mini"
+                            onClick={() => {
+                              resetShot();
+                              setCue((c) => ({
+                                ...c,
+                                aimDeg: opt.aimDeg,
+                                offsetA: opt.offsetA,
+                                offsetB: opt.offsetB,
+                                speedMps: Number(opt.cueSpeedMps.toFixed(2)),
+                              }));
+                            }}
+                          >
+                            {opt.style} · {opt.cueSpeedMps.toFixed(1)}m/s (±{(opt.errorM * 100).toFixed(0)}cm)
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                <div className="step-inline-controls">
+                  <label className="step-slider">
+                    <span>Cue speed: <code>{cue.speedMps.toFixed(2)} m/s</code></span>
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={5.0}
+                      step={0.05}
+                      value={cue.speedMps}
+                      onChange={(e) => {
+                        resetShot();
+                        setCue((c) => ({ ...c, speedMps: Number(e.target.value) }));
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
 
             {/* Floating Scripted Lesson Step Card (Compact — keeps the table wide open!) */}
             {view === 'lesson-table' && activeLesson && activeStep && (
@@ -968,7 +1256,9 @@ export function App() {
 
             <div className="telemetry-right">
               <span className={`regime-pill r-${currentRegime}`}>{currentRegime}</span>
-              {view === 'sandbox' && <EnergyLedgerBar energy={simResult?.energy ?? null} />}
+              {(view === 'sandbox' || view === 'calculators') && (
+                <EnergyLedgerBar energy={simResult?.energy ?? null} />
+              )}
             </div>
           </footer>
         </>

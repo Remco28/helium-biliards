@@ -1,7 +1,16 @@
-import type { SimRequest, SimResult } from './types';
+import type {
+  PositionCalcRequest,
+  PositionOptionResult,
+  ShotCalcRequest,
+  ShotCalcResult,
+  SimRequest,
+  SimResult,
+  WallCalcRequest,
+  WallCalcResult,
+} from './types';
 
 interface Pending {
-  resolve: (r: SimResult) => void;
+  resolve: (r: unknown) => void;
   reject: (e: Error) => void;
 }
 
@@ -14,16 +23,13 @@ export class PhysicsClient {
     this.worker = new Worker(new URL('./physicsWorker.ts', import.meta.url), {
       type: 'module',
     });
-    this.worker.onmessage = (event: MessageEvent<{ id: number; ok: boolean; result?: SimResult; error?: string }>) => {
+    this.worker.onmessage = (event: MessageEvent<{ id: number; ok: boolean; result?: unknown; error?: string }>) => {
       const { id, ok, result, error } = event.data;
       const entry = this.pending.get(id);
       if (!entry) return;
       this.pending.delete(id);
-      if (ok && result) {
-        entry.resolve(result);
-      } else {
-        entry.reject(new Error(error ?? 'Physics worker error'));
-      }
+      if (ok) entry.resolve(result);
+      else entry.reject(new Error(error ?? 'Physics worker error'));
     };
     this.worker.onerror = (event) => {
       for (const [, entry] of this.pending) {
@@ -33,12 +39,28 @@ export class PhysicsClient {
     };
   }
 
-  simulate(req: SimRequest): Promise<SimResult> {
+  private call<T>(type: 'simulate' | 'solve_shot' | 'solve_wall' | 'solve_position', payload: unknown): Promise<T> {
     const id = this.nextId++;
-    return new Promise<SimResult>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.worker.postMessage({ id, type: 'simulate', payload: req });
+    return new Promise<T>((resolve, reject) => {
+      this.pending.set(id, { resolve: (r) => resolve(r as T), reject });
+      this.worker.postMessage({ id, type, payload });
     });
+  }
+
+  simulate(req: SimRequest): Promise<SimResult> {
+    return this.call<SimResult>('simulate', req);
+  }
+
+  solveShot(req: ShotCalcRequest): Promise<ShotCalcResult> {
+    return this.call<ShotCalcResult>('solve_shot', req);
+  }
+
+  solveWallShot(req: WallCalcRequest): Promise<WallCalcResult> {
+    return this.call<WallCalcResult>('solve_wall', req);
+  }
+
+  solvePosition(req: PositionCalcRequest): Promise<PositionOptionResult[]> {
+    return this.call<PositionOptionResult[]>('solve_position', req);
   }
 
   dispose(): void {
