@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "stun",
+  "term": "Stun",
+  "aliases": ["stun", "stun shot", "stop shot"],
+  "symbol": "ω_xy = 0",
+  "units": "rad/s",
+  "summary": {
+    "plain": "Hitting the cue ball so it arrives at another ball sliding with zero forward or backward spin — on a straight hit, it stops dead in its tracks.",
+    "practical": "On a dead straight shot, a stun hit becomes a stop shot. On any angle shot, a stun hit sends the cue ball straight along the 90° tangent line.",
+    "technical": "At ball–ball collision, stun means the cue ball carries zero topspin/backspin (ω_xy = 0) perpendicular to the impact plane. For equal-mass spheres with negligible throw and restitution e_bb ≈ 1, all normal velocity transfers to the object ball while tangential velocity remains unchanged."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "straight-in-stun", "label": "Lesson: Straight-In Hit & Stun" },
+    { "type": "sandbox", "presetId": "straight-stop-shot", "label": "Sandbox: Dead-stop shot" }
+  ]
+}

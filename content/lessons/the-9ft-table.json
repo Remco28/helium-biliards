@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "id": "the-9ft-table",
+  "kind": "lesson",
+  "phase": 1,
+  "order": 1,
+  "title": "The 9 ft Table & Geometry",
+  "question": "What are the real dimensions and landmarks everything else sits on?",
+  "summary": {
+    "plain": "A standard 9 ft pool table is twice as long as it is wide — four neat squares across, eight down — with diamonds around the frame to help you measure angles.",
+    "practical": "Know the exact 2:1 proportions, head string, foot spot, and pocket widths. A 2.25 in ball barely fits twice inside a pro corner pocket, which explains why thin cuts punish small errors.",
+    "technical": "WPA/BCA 9 ft regulation playing surface measures L = 2.540 m (100 in) nose-to-nose by W = 1.270 m (50 in), with right-handed origin at bed center, ball radius R = 0.028575 m (m = 0.170 kg, I = 2/5 mR²), and cushion nose height h_c ≈ 0.635·(2R) ≈ 36.29 mm."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "Before worrying about spin or trick shots, look at the playground. Every line on the rails lines up with the diamonds, splitting the bed into a clean grid so you can picture angles clearly.",
+        "practical": "Notice how small a ball is compared to the table (100 inches long vs. a 2.25-inch ball), and how tight pro corner pockets (4.5 in) really are. Switch to Overhead view to see the true 2:1 shape.",
+        "technical": "Internally the simulator tracks exact SI coordinates (x ∈ [-1.27, +1.27] m, y ∈ [-0.635, +0.635] m, z = R at rest). Diamonds divide each long rail into 8 equal segments (0.3175 m) and each short rail into 4 equal segments (0.3175 m), creating a uniform square grid."
+      }
+    },
+    {
+      "type": "callout",
+      "id": "c1",
+      "tone": "tip",
+      "title": "Try the camera switcher",
+      "text": {
+        "plain": "Click Overhead, Contact, Follow, or Rail Low in the top-left of the table, or drag directly on the table to orbit anywhere you want.",
+        "practical": "Overhead is best for pure geometry and angles; Behind Cue (Contact) lets you inspect tip placement and cue elevation right against the cue ball.",
+        "technical": "All camera presets read the exact same SI scene transform: Physics (x, y, z) maps right-handedly to Three.js (x, z, -y) so vectors, normals, and shadows align identically with the Rust solver."
+      }
+    },
+    {
+      "type": "shot-trigger",
+      "id": "t1",
+      "label": "Shoot a gentle lag down the center",
+      "presetId": "lag-center-9ft",
+      "caption": {
+        "plain": "Watch how far a soft, level center-ball hit glides down a fast 9 ft table.",
+        "practical": "A smooth speed hit travels nearly the full 100-inch bed because worsted cloth has very low rolling resistance.",
+        "technical": "With μ_s = 0.20 and μ_r = 0.010, a strike at ~1.0 m/s cue speed transitions to natural roll quickly and decelerates at only a_r = μ_r·g ≈ 0.098 m/s²."
+      }
+    }
+  ],
+  "presets": [
+    {
+      "id": "lag-center-9ft",
+      "label": "Center-line lag",
+      "balls": [
+        { "id": 0, "x": -0.635, "y": 0.0 },
+        { "id": 1, "x": 0.635, "y": 0.0 }
+      ],
+      "cue": {
+        "aimDeg": 0,
+        "elevationDeg": 0,
+        "offsetA": 0,
+        "offsetB": 0,
+        "speedMps": 0.9
+      },
+      "camera": "overhead",
+      "overlays": {
+        "showPath": true,
+        "showGeometry": true,
+        "showTangent": false,
+        "showVectors": false
+      },
+      "playbackSpeed": 1.0
+    }
+  ],
+  "glossaryRefs": ["elevation-angle"],
+  "relatedIds": ["sliding-vs-rolling"],
+  "tags": ["basics", "table", "geometry", "9ft"]
+}

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/physics-core",
+    "crates/physics-wasm",
 ]
 
 [workspace.package]

@@ -1,6 +1,7 @@
 # Rust / WASM
 target/
 crates/*/pkg/
+src/wasm/
 *.wasm
 
 # Node / Vite

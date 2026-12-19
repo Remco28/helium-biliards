@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "id": "cut-angles-ghost-ball",
+  "kind": "lesson",
+  "phase": 1,
+  "order": 4,
+  "title": "Cut Angles, Throw & the Tangent Line",
+  "question": "Where do both balls really go when you don't hit straight on?",
+  "summary": {
+    "plain": "On an angle hit, the object ball leaves along the line connecting both centers at contact, and a skidding cue ball shoots off at a sharp 90° corner — minus a tiny real-world nudge called throw.",
+    "practical": "Toggle the Tangent and Geometry overlays to see the ideal 90° line right next to the real simulated path. Compare stun (straight 90°) with natural roll (bends forward to ~30°).",
+    "technical": "Ideal elastic cut splits speed as v_ob = v·cos(φ_cut), v_cb = v·sin(φ_cut) with v_cb ⊥ v_ob (tangent line). Real velocity-dependent ball–ball friction μ_bb(v_slip) throws the object ball slightly off n, while rolling topspin curves the cue ball forward toward the ~30° rule."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "Picture freezing time the instant the white ball touches the yellow 1-ball. Draw an arrow from the center of the white ball straight through the center of the yellow ball — that's where the yellow ball wants to go. The cue ball heads off sideways at a right angle.",
+        "practical": "If you hit the shot with stun, the cue ball stays right on that bright cyan tangent line. If the cue ball is already rolling naturally, it curves sharply forward past it (the famous 30° rule). Look closely at the yellow ball too: real friction drags it slightly off the dashed geometric line.",
+        "technical": "Because tangential friction J_t ≤ μ_bb(v_slip)·J_n transfers momentum orthogonal to n, slower cuts near 20°–35° exhibit measurable cut-induced throw. In the simulator, compare the dashed geometric ideal against the solid physics path."
+      }
+    },
+    {
+      "type": "compare-ab",
+      "id": "cmp1",
+      "labelA": "Stun cut (follows 90° tangent)",
+      "presetA": "cut-stun-tangent",
+      "labelB": "Rolling cut (bends forward ~30°)",
+      "presetB": "cut-roll-30",
+      "caption": {
+        "plain": "Same aim, same ball positions — the only difference is spin on arrival!",
+        "practical": "Watch how dramatically the cue ball's path changes between stun and natural roll. Controlling that handoff is half of great position play.",
+        "technical": "At the instant of impact, both presets hit the same ~30° cut angle. Preset A arrives near ω_xy ≈ 0 (tangent separation); Preset B arrives with ω_y ≈ v_x/R so cloth friction bends v_cb forward to ~30°–34°."
+      }
+    }
+  ],
+  "presets": [
+    {
+      "id": "cut-stun-tangent",
+      "label": "30° cut (stun / 90° line)",
+      "balls": [
+        { "id": 0, "x": -0.50, "y": -0.028575 },
+        { "id": 1, "x": 0.05, "y": 0.0 }
+      ],
+      "cue": {
+        "aimDeg": 0,
+        "elevationDeg": 0,
+        "offsetA": 0,
+        "offsetB": -0.25,
+        "speedMps": 1.65
+      },
+      "camera": "overhead",
+      "overlays": {
+        "showPath": true,
+        "showGeometry": true,
+        "showTangent": true,
+        "showVectors": false
+      },
+      "playbackSpeed": 0.5
+    },
+    {
+      "id": "cut-roll-30",
+      "label": "30° cut (natural roll / ~30°)",
+      "balls": [
+        { "id": 0, "x": -0.50, "y": -0.028575 },
+        { "id": 1, "x": 0.05, "y": 0.0 }
+      ],
+      "cue": {
+        "aimDeg": 0,
+        "elevationDeg": 0,
+        "offsetA": 0,
+        "offsetB": 0.42,
+        "speedMps": 1.2
+      },
+      "camera": "overhead",
+      "overlays": {
+        "showPath": true,
+        "showGeometry": true,
+        "showTangent": true,
+        "showVectors": false
+      },
+      "playbackSpeed": 0.5
+    }
+  ],
+  "glossaryRefs": ["tangent-line", "throw", "stun", "natural-roll"],
+  "relatedIds": ["straight-in-stun", "sliding-vs-rolling"],
+  "tags": ["basics", "cut-angle", "tangent", "throw", "30-degree-rule"]
+}

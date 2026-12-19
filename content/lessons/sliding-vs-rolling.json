@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "id": "sliding-vs-rolling",
+  "kind": "lesson",
+  "phase": 1,
+  "order": 2,
+  "title": "Sliding vs. Rolling",
+  "question": "Why does a cue ball skid first before it starts smoothly rolling?",
+  "summary": {
+    "plain": "When the cue pushes the ball forward, the ball starts moving before it starts spinning — so it skids across the cloth until friction catches it up into a smooth roll.",
+    "practical": "The orange part of the path line is sliding; the teal part is natural roll. Knowing where that handoff happens is the secret behind stun, draw, and follow.",
+    "technical": "For a level center-ball impact (ω₀ = 0), contact-patch slip u₀ = v₀ decays at du/dt = -(7/2)μ_s·g. Pure rolling (v = Rω) always begins at t = 2v₀/(7 μ_s g), distance d = 12v₀²/(49 μ_s g), and speed (5/7)v₀."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "This single idea unlocks almost everything else in pool. A ball sitting still has zero spin. When you poke it dead center, it immediately shoots forward — still not spinning at all. Cloth friction grabs the bottom, slowing the forward speed while spinning the ball up.",
+        "practical": "Hit softly and the ball finishes sliding in just a few inches. Hit firmly and it slides for feet — arriving at an object ball in a completely different state (sliding vs. natural roll) even if you aimed at the exact same spot!",
+        "technical": "Sliding applies opposing force F = -m μ_s g û and torque τ = (0,0,-R) × F. That simultaneously slows translation (a = -μ_s g) and builds topspin (α_y = +5 μ_s g / 2R) until v_x = R·ω_y. Higher speed squares the sliding distance because d ∝ v₀²."
+      }
+    },
+    {
+      "type": "equation",
+      "id": "eq1",
+      "label": "Exact sliding-to-rolling transition (level center hit)",
+      "formula": "d_roll = (12 · v₀²) / (49 · μ_s · g)     |     v_roll = (5/7) · v₀",
+      "caption": {
+        "plain": "Doubling your shot speed makes the skid four times longer!",
+        "practical": "On fast cloth (μ_s ≈ 0.20), a soft 1 m/s ball rolls after ~12 cm; a firm 3 m/s ball slides over 1.1 meters.",
+        "technical": "Derived directly from eliminating t = 2v₀/(7 μ_s g) between x(t) = v₀ t - ½ μ_s g t² and the no-slip constraint u(t) = 0."
+      }
+    },
+    {
+      "type": "compare-ab",
+      "id": "cmp1",
+      "labelA": "Soft center hit (short slide)",
+      "presetA": "soft-slide-demo",
+      "labelB": "Firm center hit (long slide)",
+      "presetB": "stun-slide-demo",
+      "caption": {
+        "plain": "Notice how much longer the orange skidding line stretches when you hit harder. Switch to Rail Low view to watch the red dots on the cue ball stay still, then start turning!",
+        "practical": "This is why speed control changes where the cue ball goes after contacting another ball — even with the exact same tip height.",
+        "technical": "Comparing v₀ ≈ 1.1 m/s vs. v₀ ≈ 3.8 m/s at identical ω₀ = 0 quadruples-plus the sliding regime length (d ∝ v₀²) while keeping the final speed ratio fixed at 5/7."
+      }
+    }
+  ],
+  "presets": [
+    {
+      "id": "stun-slide-demo",
+      "label": "Firm center hit (long slide)",
+      "balls": [
+        { "id": 0, "x": -0.95, "y": 0.0 }
+      ],
+      "cue": {
+        "aimDeg": 0,
+        "elevationDeg": 0,
+        "offsetA": 0,
+        "offsetB": 0,
+        "speedMps": 2.4
+      },
+      "camera": "rail-low",
+      "overlays": {
+        "showPath": true,
+        "showGeometry": false,
+        "showTangent": false,
+        "showVectors": true
+      },
+      "playbackSpeed": 0.25
+    },
+    {
+      "id": "soft-slide-demo",
+      "label": "Soft center hit (short slide)",
+      "balls": [
+        { "id": 0, "x": -0.95, "y": 0.0 }
+      ],
+      "cue": {
+        "aimDeg": 0,
+        "elevationDeg": 0,
+        "offsetA": 0,
+        "offsetB": 0,
+        "speedMps": 0.85
+      },
+      "camera": "rail-low",
+      "overlays": {
+        "showPath": true,
+        "showGeometry": false,
+        "showTangent": false,
+        "showVectors": true
+      },
+      "playbackSpeed": 0.5
+    }
+  ],
+  "glossaryRefs": ["sliding", "natural-roll", "stun"],
+  "relatedIds": ["straight-in-stun", "the-9ft-table"],
+  "tags": ["basics", "sliding", "rolling", "friction"]
+}

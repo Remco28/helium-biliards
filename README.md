@@ -2,7 +2,22 @@
 
 A 3D, lab-grade billiards physics training system built as a desktop-browser web app hosted statically on GitHub Pages.
 
-> **Status:** Early foundation & Milestone 1 development. Core design, physics specification, and extensible lesson framework live in [`docs/`](docs/).
+> **Status:** Milestone 2 complete — Rust/WASM physics core (`10/10` validation tests), 3D 9 ft Three.js viewport with multi-camera views & sharp overlays, validated lesson/Q&A/glossary framework (`5` starter modules + `8` glossary entries), and GitHub Pages deploy workflow live.
+
+## Local Development
+
+```bash
+# 1. Build the Rust/WASM physics module (requires rustup + wasm-pack)
+npm run build:wasm
+
+# 2. Install frontend deps & start Vite dev server
+npm install
+npm run dev
+
+# 3. Validate physics, types, content schema/links, and production bundle
+cargo test --workspace
+npm run build
+```
 
 ## What makes it different
 

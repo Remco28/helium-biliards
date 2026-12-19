@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "id": "straight-in-stun",
+  "kind": "lesson",
+  "phase": 1,
+  "order": 3,
+  "title": "Straight-In Hit & Energy Transfer",
+  "question": "How does a cue ball stop dead in place while launching the object ball forward?",
+  "summary": {
+    "plain": "When two identical balls hit straight on with no spin, the moving ball hands nearly all its motion to the resting ball and stops right where it was.",
+    "practical": "Use slightly below center (or firmer center speed) so the cue ball is still sliding (stun) when it arrives — otherwise topspin will make it roll forward after the hit.",
+    "technical": "For collinear equal-mass spheres with restitution e_bb ≈ 0.94 and zero tangential impulse: v_cb' = ½(1 - e_bb)v ≈ 0.03v and v_ob' = ½(1 + e_bb)v ≈ 0.97v. Any residual ω_y > 0 accelerates the cue ball back forward via cloth friction after collision."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "Pool balls all weigh the same. Just like Newton's cradle on a desk, hitting one straight into another transfers the motion across in a millisecond. Compare the two shots below — both hit the exact same spot, just with different height on the cue ball.",
+        "practical": "A stop shot isn't just aiming center; it's arriving with zero forward spin. Watch the orange-vs-teal color change right before impact to see whether the cue ball is still sliding.",
+        "technical": "A small fraction of kinetic energy (1 - e_bb²)/2 ≈ 5.8% dissipates into heat and sound during phenolic collision. Look at the bottom Energy Ledger bar right after shooting to see the exact Joule breakdown."
+      }
+    },
+    {
+      "type": "compare-ab",
+      "id": "cmp1",
+      "labelA": "Stun / Stop shot",
+      "presetA": "straight-stop-shot",
+      "labelB": "Follow shot (topspin)",
+      "presetB": "straight-follow-shot",
+      "caption": {
+        "plain": "In the stop shot, the white ball pauses right at impact. With topspin (follow), the white ball keeps spinning forward and chases after the 1-ball!",
+        "practical": "That tiny forward chase is pure friction turning spin back into speed — you don't need to hit harder to follow, just strike higher.",
+        "technical": "In the follow shot, immediately after normal impulse transfers v_x, ω_y remains large and positive; bottom slip u_x = -R·ω_y < 0 creates forward cloth friction force +μ_s m g until rolling equilibrium resumes."
+      }
+    }
+  ],
+  "presets": [
+    {
+      "id": "straight-stop-shot",
+      "label": "Straight-in stop shot",
+      "balls": [
+        { "id": 0, "x": -0.55, "y": 0.0 },
+        { "id": 1, "x": 0.10, "y": 0.0 }
+      ],
+      "cue": {
+        "aimDeg": 0,
+        "elevationDeg": 0,
+        "offsetA": 0,
+        "offsetB": -0.22,
+        "speedMps": 1.65
+      },
+      "camera": "behind-cue-follow",
+      "overlays": {
+        "showPath": true,
+        "showGeometry": true,
+        "showTangent": false,
+        "showVectors": true
+      },
+      "playbackSpeed": 0.5
+    },
+    {
+      "id": "straight-follow-shot",
+      "label": "Straight-in follow shot",
+      "balls": [
+        { "id": 0, "x": -0.55, "y": 0.0 },
+        { "id": 1, "x": 0.10, "y": 0.0 }
+      ],
+      "cue": {
+        "aimDeg": 0,
+        "elevationDeg": 0,
+        "offsetA": 0,
+        "offsetB": 0.45,
+        "speedMps": 1.5
+      },
+      "camera": "behind-cue-follow",
+      "overlays": {
+        "showPath": true,
+        "showGeometry": true,
+        "showTangent": false,
+        "showVectors": true
+      },
+      "playbackSpeed": 0.5
+    }
+  ],
+  "glossaryRefs": ["stun", "sliding", "natural-roll"],
+  "relatedIds": ["sliding-vs-rolling", "cut-angles-ghost-ball"],
+  "tags": ["basics", "collision", "energy", "stun", "follow"]
+}

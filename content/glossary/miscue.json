@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "miscue",
+  "term": "Miscue",
+  "aliases": ["miscue", "miscues", "miscuing"],
+  "symbol": "tan α > μ_t",
+  "units": "ratio",
+  "summary": {
+    "plain": "When the cue tip slides off the smooth ball instead of grabbing it — killing your power and sending the cue ball off weakly in the wrong direction.",
+    "practical": "Always chalk before hitting far off center. Without chalk, even a moderate English or draw offset slips past the safe grip ring and ruins the shot.",
+    "technical": "No-slip contact requires tan(α) ≤ μ_t,eff, where α = arccos(d_cue · (-n)) is the angle between cue axis and inward ball surface normal and μ_t,eff is static tip–ball friction adjusted slightly for tip curvature. Exceeding this friction cone drops normal transfer sharply and caps tangential force at μ_t,kinetic · J_n."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "qa-why-miscue", "label": "Q&A: Why does chalk stop a miscue?" },
+    { "type": "sandbox", "presetId": "miscue-unchalked-demo", "label": "Sandbox: Trigger an unchalked miscue" }
+  ]
+}

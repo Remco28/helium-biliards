@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "throw",
+  "term": "Throw",
+  "aliases": ["throw", "cut-induced throw", "spin-induced throw"],
+  "symbol": "Δθ_OB",
+  "units": "deg",
+  "summary": {
+    "plain": "A tiny sideways nudge when two balls rub against each other during a hit — sending the object ball slightly off its pure straight-line geometry.",
+    "practical": "On slow cut shots, friction drags the object ball a couple degrees thicker/wider than the ghost-ball line. Right gearing spin cancels it; fast shots reduce it.",
+    "technical": "Tangential Coulomb impulse J_t ≤ μ_bb(v_slip)·J_n during ball–ball contact alters the object ball's exit direction away from the line of centers n. μ_bb(v_slip) decays with relative slip speed, so slow-to-medium cuts near ~20°–35° exhibit maximum cut-induced throw."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Throw" }
+  ]
+}

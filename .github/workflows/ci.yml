@@ -1,4 +1,4 @@
-name: Physics Core CI
+name: CI
 
 on:
   push:
@@ -7,14 +7,25 @@ on:
     branches: [main]
 
 jobs:
-  physics-core:
+  build-and-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+      - uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
       - name: Run physics validation suite
         run: cargo test --workspace
-      - name: Check WASM release build
-        run: cargo build --workspace --target wasm32-unknown-unknown --release
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Build WASM module
+        run: npm run build:wasm
+      - name: Typecheck, validate content, and build Vite bundle
+        run: npm run build

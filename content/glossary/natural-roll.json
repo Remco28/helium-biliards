@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "natural-roll",
+  "term": "Natural Roll",
+  "aliases": ["natural roll", "pure rolling", "rolling"],
+  "symbol": "v = Rω",
+  "units": "m/s",
+  "summary": {
+    "plain": "When a ball's forward speed and forward spin match perfectly — no skidding, just a clean smooth roll like a bicycle wheel.",
+    "practical": "Once a cue ball settles into natural roll, it curves forward off the stun line toward roughly the 30° rule after hitting an object ball.",
+    "technical": "Pure rolling satisfies u = v_xy + ω × (0, 0, -R) = 0, i.e., ω_x = -v_y/R and ω_y = +v_x/R. For a level center-ball strike (ω₀ = 0), sliding transitions to natural roll at t = 2v₀/(7 μ_s g) and distance d = 12v₀²/(49 μ_s g) with speed (5/7)v₀."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "sliding-vs-rolling", "label": "Lesson: Sliding vs. Rolling" },
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Tangent Line" }
+  ]
+}

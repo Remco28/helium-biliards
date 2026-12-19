@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "sliding",
+  "term": "Sliding",
+  "aliases": ["sliding", "skidding", "skid"],
+  "symbol": "u ≠ 0",
+  "units": "m/s",
+  "summary": {
+    "plain": "When a ball moves across the cloth without its spin matching its speed — like a car tire skidding on pavement until friction catches up.",
+    "practical": "Almost every shot starts by sliding right off the tip. A sliding cue ball leaves an object ball right along the 90° stun line instead of curving forward or backward.",
+    "technical": "A ball slides whenever its bottom-patch contact velocity against the slate is nonzero: u = (v_x - R·ω_y, v_y + R·ω_x) ≠ 0. Cloth sliding friction decelerates linear motion at a = -μ_s·g·û and drives angular acceleration α_xy = (5 μ_s g / 2R)(-û_y, û_x) until u = 0."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "sliding-vs-rolling", "label": "Lesson: Sliding vs. Rolling" },
+    { "type": "sandbox", "presetId": "stun-slide-demo", "label": "Sandbox: Watch pure slide become roll" }
+  ]
+}
