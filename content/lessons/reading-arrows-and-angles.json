@@ -39,8 +39,8 @@
       "diagramId": "angles-and-tangent",
       "title": "What “90°” and “tangent” mean",
       "caption": {
-        "plain": "A 90° angle is simply a square corner — like the corner of a piece of paper or a tabletop. The bright cyan tangent line makes a square corner with the object ball's path.",
-        "practical": "The dashed white line shows where simple geometry thinks the ball should go. Whenever the solid colored line disagrees with the dashed line, real physics (spin or friction) is at work!",
+        "plain": "A 90° angle is simply a square corner — like the corner of a piece of paper. The bright cyan tangent line makes a square corner with where the yellow ball (the object ball you're aiming at) wants to go.",
+        "practical": "The dashed white line is your aim line into the ghost ball, and the dashed blue line is the ideal geometric path for the yellow ball. Whenever a solid line splits off from a dashed line, real physics is at work!",
         "technical": "The dashed center-to-center ray defines the collision normal n. The tangent line runs perpendicular (t · n = 0), marking the exact theoretical separation angle for an elastic, non-spinning equal-mass impact."
       }
     }
@@ -121,7 +121,7 @@
       "playbackSpeed": 0.5
     }
   ],
-  "glossaryRefs": ["tangent-line", "sliding"],
+  "glossaryRefs": ["tangent-line"],
   "relatedIds": ["the-9ft-table", "sliding-vs-rolling"],
   "tags": ["start-here", "math", "vectors", "angles", "tangent"]
 }

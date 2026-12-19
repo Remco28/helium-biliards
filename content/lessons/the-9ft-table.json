@@ -42,7 +42,7 @@
       "camera": "overhead",
       "autoShoot": false,
       "instruction": {
-        "plain": "Look at the diamonds around the walnut rails and the crisp line across the head string. Press Shoot to see a soft lag travel the length of the bed.",
+        "plain": "Look at the diamonds around the wooden rails and the white line a quarter of the way down (the head string — where you break behind). Press Shoot to watch a gentle shot travel down the table.",
         "practical": "Notice how far even a gentle hit travels on fast worsted cloth.",
         "technical": "Level center strike (v_c = 0.9 m/s) across the 100 in × 50 in bed with μ_s = 0.20, μ_r = 0.010."
       },
@@ -78,7 +78,7 @@
       "playbackSpeed": 1.0
     }
   ],
-  "glossaryRefs": ["elevation-angle"],
+  "glossaryRefs": [],
   "relatedIds": ["reading-arrows-and-angles", "sliding-vs-rolling"],
   "tags": ["basics", "table", "geometry", "9ft"]
 }

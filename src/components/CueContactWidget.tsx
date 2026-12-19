@@ -10,6 +10,16 @@ interface CueContactWidgetProps {
   impact: ImpactReport | null;
 }
 
+function describeTipSpot(a: number, b: number): string {
+  const parts: string[] = [];
+  if (Math.abs(a) < 0.08 && Math.abs(b) < 0.08) return 'Center ball';
+  if (b > 0.08) parts.push('High (follow)');
+  else if (b < -0.08) parts.push('Low (draw)');
+  if (a > 0.08) parts.push('Right');
+  else if (a < -0.08) parts.push('Left');
+  return parts.join(' · ');
+}
+
 export function CueContactWidget({
   offsetA,
   offsetB,
@@ -25,7 +35,6 @@ export function CueContactWidget({
   const cy = size / 2;
   const rBall = 48;
 
-  // Match solver effective static friction formula for exact live miscue cone preview.
   const muStatic = overrides.chalkMuStatic ?? 0.6;
   const tipRadius = overrides.tipRadiusM ?? 0.0065;
   const tipCurve = overrides.tipCurvatureM ?? 0.0105;
@@ -81,9 +90,16 @@ export function CueContactWidget({
         }}
         onDoubleClick={() => onChange(0, 0)}
       >
-        {/* Cue ball */}
-        <circle cx={cx} cy={cy} r={rBall} fill="#f0ebe0" stroke="#9aa2ad" strokeWidth="1.2" />
-        {/* Hairline crosshairs */}
+        <defs>
+          <radialGradient id="cb-shade" cx="38%" cy="32%" r="68%">
+            <stop offset="0%" stopColor="#fbf8f1" />
+            <stop offset="72%" stopColor="#e6dfd0" />
+            <stop offset="100%" stopColor="#b8b0a0" />
+          </radialGradient>
+        </defs>
+        <circle cx={cx} cy={cy} r={rBall} fill="url(#cb-shade)" stroke="#8e97a3" strokeWidth="1.2" />
+        {/* 0.5R guide ring + clock face ticks */}
+        <circle cx={cx} cy={cy} r={rBall * 0.5} fill="none" stroke="rgba(18,20,23,0.12)" strokeWidth="0.9" />
         <line x1={cx - rBall} y1={cy} x2={cx + rBall} y2={cy} stroke="rgba(18,20,23,0.18)" strokeWidth="1" />
         <line x1={cx} y1={cy - rBall} x2={cx} y2={cy + rBall} stroke="rgba(18,20,23,0.18)" strokeWidth="1" />
         {/* Safe grip ring (miscue boundary) */}
@@ -91,22 +107,22 @@ export function CueContactWidget({
           cx={cx}
           cy={cy}
           r={rSafe}
-          fill="rgba(46, 196, 182, 0.14)"
+          fill={isOutside ? 'rgba(239, 68, 68, 0.14)' : 'rgba(46, 196, 182, 0.16)'}
           stroke={isOutside ? '#ef4444' : '#0e8a7d'}
           strokeWidth="1.5"
           strokeDasharray="3 2"
         />
-        {/* Tip marker */}
         <circle
           cx={tipX}
           cy={tipY}
           r={7}
-          fill={isOutside ? 'rgba(239,68,68,0.88)' : 'rgba(59,118,168,0.9)'}
+          fill={isOutside ? 'rgba(239,68,68,0.9)' : 'rgba(59,118,168,0.92)'}
           stroke="#111315"
           strokeWidth="1.4"
         />
         <circle cx={tipX} cy={tipY} r={1.8} fill="#ffffff" />
       </svg>
+      <div className="contact-plain">{describeTipSpot(offsetA, offsetB)}</div>
       <div className="contact-metrics">
         <span>a {offsetA >= 0 ? `+${offsetA.toFixed(2)}` : offsetA.toFixed(2)}R</span>
         <span>b {offsetB >= 0 ? `+${offsetB.toFixed(2)}` : offsetB.toFixed(2)}R</span>

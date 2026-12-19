@@ -19,8 +19,10 @@ const BALL_COLORS: Record<number, string> = {
 };
 
 /**
- * Procedural Simonis-style worsted cloth texture (tournament slate-blue)
- * with subtle diagonal twill weave, head string, and head/foot spots.
+ * Procedural Simonis 860 Tournament Blue worsted cloth mapped to the **exact**
+ * `L × W` (2.54 m × 1.27 m) playing surface so head string (`u=0.25`) and foot spot
+ * (`u=0.75`) align with physics coordinates to 0.0 mm.
+ * Uses fine pseudo-random micro-grain (ZERO diagonal moiré banding!).
  */
 export function createClothTexture(): THREE.CanvasTexture {
   const w = 1024;
@@ -30,64 +32,42 @@ export function createClothTexture(): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  // Base tournament slate-blue worsted cloth.
-  ctx.fillStyle = '#1b4f68';
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle radial overhead pool-lamp illumination warmth.
-  const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, h * 0.08, w * 0.5, h * 0.5, w * 0.62);
-  grad.addColorStop(0, 'rgba(65, 138, 170, 0.24)');
-  grad.addColorStop(0.65, 'rgba(20, 62, 82, 0.04)');
-  grad.addColorStop(1, 'rgba(8, 24, 34, 0.32)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-
-  // Fine deterministic diagonal weave noise.
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
-  ctx.lineWidth = 1;
-  for (let i = -h; i < w + h; i += 4) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i + h, h);
-    ctx.stroke();
+  const img = ctx.createImageData(w, h);
+  const data = img.data;
+  // Base Simonis 860 Tournament Blue: #205c78 (32, 92, 120).
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 0xffffffff;
+  };
+  for (let i = 0; i < data.length; i += 4) {
+    const n = (rand() - 0.5) * 9;
+    data[i] = Math.max(0, Math.min(255, 32 + n));
+    data[i + 1] = Math.max(0, Math.min(255, 92 + n * 1.1));
+    data[i + 2] = Math.max(0, Math.min(255, 120 + n * 1.1));
+    data[i + 3] = 255;
   }
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.03)';
-  for (let i = -h; i < w + h; i += 6) {
-    ctx.beginPath();
-    ctx.moveTo(i, h);
-    ctx.lineTo(i + h, 0);
-    ctx.stroke();
-  }
+  ctx.putImageData(img, 0, 0);
 
-  // Head string (25% from head / left edge = -L/4).
-  ctx.strokeStyle = 'rgba(235, 242, 247, 0.32)';
+  // Subtle head string (exact 25% of playing length L = -L/4).
+  ctx.strokeStyle = 'rgba(232, 240, 246, 0.28)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(w * 0.25, 0);
   ctx.lineTo(w * 0.25, h);
   ctx.stroke();
 
-  // Center line hairline (subtle educational landmark).
-  ctx.strokeStyle = 'rgba(235, 242, 247, 0.10)';
-  ctx.setLineDash([6, 8]);
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(0, h * 0.5);
-  ctx.lineTo(w, h * 0.5);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Head spot (25%), center spot (50%), foot spot (75%).
+  // Subtle head spot (25%), center spot (50%), and foot spot sticker (75%).
   const drawSpot = (px: number, py: number, r: number, fill: string) => {
     ctx.beginPath();
     ctx.arc(px, py, r, 0, Math.PI * 2);
     ctx.fillStyle = fill;
     ctx.fill();
   };
-  drawSpot(w * 0.25, h * 0.5, 4.5, 'rgba(235, 242, 247, 0.55)');
-  drawSpot(w * 0.5, h * 0.5, 3.2, 'rgba(235, 242, 247, 0.32)');
-  drawSpot(w * 0.75, h * 0.5, 6.2, '#111417');
-  drawSpot(w * 0.75, h * 0.5, 2.2, '#e5e9ee');
+  drawSpot(w * 0.25, h * 0.5, 4.2, 'rgba(232, 240, 246, 0.52)');
+  drawSpot(w * 0.5, h * 0.5, 3.0, 'rgba(232, 240, 246, 0.28)');
+  drawSpot(w * 0.75, h * 0.5, 6.0, '#111417');
+  drawSpot(w * 0.75, h * 0.5, 2.0, '#e5e9ee');
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -106,20 +86,19 @@ export function createWalnutTexture(): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#3a2318';
+  ctx.fillStyle = '#3b2418';
   ctx.fillRect(0, 0, w, h);
 
   for (let y = 0; y < h; y += 2) {
-    const wave = Math.sin(y * 0.08) * 0.5 + Math.sin(y * 0.21 + 1.3) * 0.5;
-    const alpha = 0.08 + 0.09 * Math.abs(wave);
-    ctx.fillStyle = wave > 0 ? `rgba(92, 56, 36, ${alpha})` : `rgba(22, 12, 8, ${alpha})`;
+    const wave = Math.sin(y * 0.075) * 0.5 + Math.sin(y * 0.19 + 1.1) * 0.5;
+    const alpha = 0.07 + 0.08 * Math.abs(wave);
+    ctx.fillStyle = wave > 0 ? `rgba(98, 60, 38, ${alpha})` : `rgba(20, 11, 7, ${alpha})`;
     ctx.fillRect(0, y, w, 2);
   }
-  // Subtle long pores.
-  ctx.fillStyle = 'rgba(15, 8, 5, 0.2)';
+  ctx.fillStyle = 'rgba(15, 8, 5, 0.18)';
   for (let i = 0; i < 240; i++) {
-    const px = ((i * 73) % w);
-    const py = ((i * 41) % h);
+    const px = (i * 73) % w;
+    const py = (i * 41) % h;
     const len = 18 + (i % 34);
     ctx.fillRect(px, py, len, 1);
   }
@@ -133,8 +112,33 @@ export function createWalnutTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Creates a glossy phenolic resin texture for cue ball (id = 0, pro-cup measles dots
- * so every spin axis is visually unmistakable!) or numbered object ball (1..15).
+ * Subtle maple shaft wood grain texture for American pool cues.
+ */
+export function createMapleTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#dfc39a';
+  ctx.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 2) {
+    const wave = Math.sin(x * 0.14) * 0.5 + Math.sin(x * 0.37) * 0.5;
+    ctx.fillStyle = wave > 0 ? 'rgba(255,245,225,0.12)' : 'rgba(145,105,65,0.09)';
+    ctx.fillRect(x, 0, 2, h);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Creates a glossy phenolic resin texture:
+ * - Cue ball (`id = 0`): Aramith Pro-Cup 6 crimson measles dots computed by **exact 3D
+ *   spherical angular distance** from `(±1,0,0), (0,±1,0), (0,0,±1)` — crisp undistorted
+ *   circles everywhere including the exact poles, zero UV seam artifacts!
+ * - Object balls (`1..15`): authentic tournament solids/stripes.
  */
 export function createBallTexture(id: number): THREE.CanvasTexture {
   const w = 512;
@@ -144,30 +148,56 @@ export function createBallTexture(id: number): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  const ivory = '#f3eee2';
-  ctx.fillStyle = ivory;
-  ctx.fillRect(0, 0, w, h);
+  const ivoryR = 243;
+  const ivoryG = 238;
+  const ivoryB = 226;
 
   if (id === 0) {
-    // Aramith Pro-Cup style 6 crimson dots placed orthogonally (±x, ±y, ±z).
-    const dots: Array<[number, number]> = [
-      [w * 0.25, h * 0.5],
-      [w * 0.75, h * 0.5],
-      [w * 0.0, h * 0.5],
-      [w * 0.5, h * 0.5],
-      [w * 1.0, h * 0.5],
-      [w * 0.5, h * 0.14],
-      [w * 0.5, h * 0.86],
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
+    const dotCosThreshold = Math.cos(0.185); // ~10.6° angular radius per pro-cup dot
+    const feather = 0.008;
+    const axes: Array<[number, number, number]> = [
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 1, 0],
+      [0, -1, 0],
+      [0, 0, 1],
+      [0, 0, -1],
     ];
-    for (const [dx, dy] of dots) {
-      const rx = dy < h * 0.2 || dy > h * 0.8 ? 26 : 16;
-      const ry = 16;
-      ctx.beginPath();
-      ctx.ellipse(dx, dy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#c81e1e';
-      ctx.fill();
+
+    for (let py = 0; py < h; py++) {
+      const v = (py + 0.5) / h;
+      const phi = v * Math.PI; // 0 = north pole (+y), pi = south pole (-y)
+      const sinPhi = Math.sin(phi);
+      const y = Math.cos(phi);
+      for (let px = 0; px < w; px++) {
+        const u = (px + 0.5) / w;
+        const theta = u * Math.PI * 2;
+        const x = -sinPhi * Math.cos(theta);
+        const z = sinPhi * Math.sin(theta);
+
+        let maxDot = -1;
+        for (let k = 0; k < 6; k++) {
+          const ax = axes[k];
+          const d = x * ax[0] + y * ax[1] + z * ax[2];
+          if (d > maxDot) maxDot = d;
+        }
+        // Smooth anti-aliased edge around each orthogonal dot.
+        const t = Math.max(0, Math.min(1, (maxDot - (dotCosThreshold - feather)) / (2 * feather)));
+        const idx = (py * w + px) * 4;
+        data[idx] = Math.round(ivoryR + (200 - ivoryR) * t);
+        data[idx + 1] = Math.round(ivoryG + (28 - ivoryG) * t);
+        data[idx + 2] = Math.round(ivoryB + (28 - ivoryB) * t);
+        data[idx + 3] = 255;
+      }
     }
+    ctx.putImageData(img, 0, 0);
   } else {
+    const ivory = '#f3eee2';
+    ctx.fillStyle = ivory;
+    ctx.fillRect(0, 0, w, h);
+
     const color = BALL_COLORS[id] ?? '#1d4ed8';
     const isStripe = id >= 9;
     if (isStripe) {
@@ -178,7 +208,6 @@ export function createBallTexture(id: number): THREE.CanvasTexture {
       ctx.fillRect(0, 0, w, h);
     }
 
-    // Two opposing white number medallions on the equator.
     for (const cx of [w * 0.25, w * 0.75]) {
       ctx.beginPath();
       ctx.arc(cx, h * 0.5, 34, 0, Math.PI * 2);

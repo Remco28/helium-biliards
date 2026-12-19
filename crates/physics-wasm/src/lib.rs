@@ -2,9 +2,9 @@
 //! Keeping DTOs here lets `physics-core` remain pure, zero-dependency Rust.
 
 use helium_physics_core::{
-    sample_ball_at, simulate_shot, BallSpec, BallState, ClothSpec, CueSpec, CushionSpec,
-    EnergyLedger, EventKind, HumanCoupling, ImpactReport, MotionRegime, ShotInput, TableSpec,
-    Vec3,
+    sample_ball_at, simulate_shot, solve_bank_to_pocket, solve_cue_position, solve_shot_to_pocket,
+    BallSpec, BallState, ClothSpec, CueSpec, CushionSpec, EnergyLedger, EventKind, HumanCoupling,
+    ImpactReport, MotionRegime, ShotInput, TableSpec, Vec3, Wall,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -351,4 +351,201 @@ pub fn default_table_spec_json() -> String {
         side_drop_radius: table.side_drop_radius,
     };
     serde_json::to_string(&dto).unwrap_or_else(|_| "{}".into())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ShotCalcRequestDto {
+    balls: Vec<BallInputDto>,
+    cue_ball_id: u8,
+    object_ball_id: u8,
+    pocket_id: usize,
+    offset_a: f64,
+    offset_b: f64,
+    cue_speed_mps: f64,
+    #[serde(default)]
+    overrides: EquipmentOverridesDto,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ShotCalcResponseDto {
+    ghost_ball: [f64; 3],
+    geometric_aim_deg: f64,
+    cut_angle_deg: f64,
+    physics_aim_deg: f64,
+    adjustment_deg: f64,
+    squirt_deg: f64,
+    miss_distance_m: f64,
+    pockets_ball: bool,
+}
+
+#[wasm_bindgen]
+pub fn solve_shot_json(req_json: &str) -> Result<String, JsValue> {
+    let req: ShotCalcRequestDto =
+        serde_json::from_str(req_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+    let (table, cue, human) = build_spec(&req.overrides);
+    let balls: Vec<BallState> = req
+        .balls
+        .iter()
+        .map(|b| BallState::resting(b.id, b.x, b.y, table.ball.radius))
+        .collect();
+    let (_, pocket_pos, _) = table
+        .pocket_centers()
+        .into_iter()
+        .find(|(id, _, _)| *id == req.pocket_id)
+        .ok_or_else(|| JsValue::from_str("Invalid pocketId"))?;
+    let sol = solve_shot_to_pocket(
+        table,
+        &balls,
+        req.cue_ball_id,
+        req.object_ball_id,
+        pocket_pos,
+        req.offset_a,
+        req.offset_b,
+        req.cue_speed_mps,
+        cue,
+        human,
+    )
+    .ok_or_else(|| JsValue::from_str("Could not solve shot geometry"))?;
+    serde_json::to_string(&ShotCalcResponseDto {
+        ghost_ball: vec_arr(sol.ghost_ball),
+        geometric_aim_deg: sol.geometric_aim_rad.to_degrees(),
+        cut_angle_deg: sol.cut_angle_rad.to_degrees(),
+        physics_aim_deg: sol.physics_aim_rad.to_degrees(),
+        adjustment_deg: sol.adjustment_rad.to_degrees(),
+        squirt_deg: sol.squirt_rad.to_degrees(),
+        miss_distance_m: sol.miss_distance_m,
+        pockets_ball: sol.pockets_ball,
+    })
+    .map_err(|e| JsValue::from_str(&e.to_string()))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WallCalcRequestDto {
+    balls: Vec<BallInputDto>,
+    cue_ball_id: u8,
+    wall: String,
+    pocket_id: usize,
+    offset_a: f64,
+    offset_b: f64,
+    cue_speed_mps: f64,
+    #[serde(default)]
+    overrides: EquipmentOverridesDto,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WallCalcResponseDto {
+    geometric_rail_point: [f64; 3],
+    geometric_aim_deg: f64,
+    physics_aim_deg: f64,
+    adjustment_deg: f64,
+    miss_distance_m: f64,
+    pockets_ball: bool,
+}
+
+#[wasm_bindgen]
+pub fn solve_wall_shot_json(req_json: &str) -> Result<String, JsValue> {
+    let req: WallCalcRequestDto =
+        serde_json::from_str(req_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+    let (table, cue, human) = build_spec(&req.overrides);
+    let balls: Vec<BallState> = req
+        .balls
+        .iter()
+        .map(|b| BallState::resting(b.id, b.x, b.y, table.ball.radius))
+        .collect();
+    let wall = match req.wall.as_str() {
+        "head" | "west" => Wall::HeadX,
+        "foot" | "east" => Wall::FootX,
+        "bottom" | "south" => Wall::BottomY,
+        "top" | "north" => Wall::TopY,
+        _ => return Err(JsValue::from_str("Invalid wall (use head/foot/top/bottom)")),
+    };
+    let (_, pocket_pos, _) = table
+        .pocket_centers()
+        .into_iter()
+        .find(|(id, _, _)| *id == req.pocket_id)
+        .ok_or_else(|| JsValue::from_str("Invalid pocketId"))?;
+    let sol = solve_bank_to_pocket(
+        table,
+        &balls,
+        req.cue_ball_id,
+        wall,
+        pocket_pos,
+        req.offset_a,
+        req.offset_b,
+        req.cue_speed_mps,
+        cue,
+        human,
+    )
+    .ok_or_else(|| JsValue::from_str("Could not solve wall shot"))?;
+    serde_json::to_string(&WallCalcResponseDto {
+        geometric_rail_point: vec_arr(sol.geometric_rail_point),
+        geometric_aim_deg: sol.geometric_aim_rad.to_degrees(),
+        physics_aim_deg: sol.physics_aim_rad.to_degrees(),
+        adjustment_deg: sol.adjustment_rad.to_degrees(),
+        miss_distance_m: sol.miss_distance_m,
+        pockets_ball: sol.pockets_ball,
+    })
+    .map_err(|e| JsValue::from_str(&e.to_string()))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PositionCalcRequestDto {
+    balls: Vec<BallInputDto>,
+    cue_ball_id: u8,
+    aim_deg: f64,
+    target_x: f64,
+    target_y: f64,
+    #[serde(default)]
+    overrides: EquipmentOverridesDto,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PositionOptionDto {
+    style: &'static str,
+    aim_deg: f64,
+    offset_a: f64,
+    offset_b: f64,
+    cue_speed_mps: f64,
+    error_m: f64,
+    final_pos: [f64; 3],
+}
+
+#[wasm_bindgen]
+pub fn solve_position_json(req_json: &str) -> Result<String, JsValue> {
+    let req: PositionCalcRequestDto =
+        serde_json::from_str(req_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+    let (table, cue, human) = build_spec(&req.overrides);
+    let balls: Vec<BallState> = req
+        .balls
+        .iter()
+        .map(|b| BallState::resting(b.id, b.x, b.y, table.ball.radius))
+        .collect();
+    let opts = solve_cue_position(
+        table,
+        &balls,
+        req.cue_ball_id,
+        req.aim_deg.to_radians(),
+        Vec3::new(req.target_x, req.target_y, table.ball.radius),
+        cue,
+        human,
+    );
+    let out: Vec<PositionOptionDto> = opts
+        .into_iter()
+        .map(|o| PositionOptionDto {
+            style: o.style,
+            aim_deg: o.aim_rad.to_degrees(),
+            offset_a: o.offset_a,
+            offset_b: o.offset_b,
+            cue_speed_mps: o.cue_speed_mps,
+            error_m: o.error_m,
+            final_pos: vec_arr(o.final_pos),
+        })
+        .collect();
+    serde_json::to_string(&out).map_err(|e| JsValue::from_str(&e.to_string()))
 }

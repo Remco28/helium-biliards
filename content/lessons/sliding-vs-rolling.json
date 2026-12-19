@@ -53,9 +53,9 @@
       "camera": "rail-low",
       "autoShoot": true,
       "instruction": {
-        "plain": "Watch the short orange line turn teal almost right away. The red dots start rolling smoothly almost immediately.",
-        "practical": "Gentle center hits reach natural roll within just a few inches.",
-        "technical": "v_c = 0.85 m/s, ω₀ = 0: sliding phase completes quickly with a short orange segment before transitioning to pure rolling (teal)."
+        "plain": "Watch the short orange line turn teal quickly. The red dots painted on the white ball start rolling smoothly right after.",
+        "practical": "On the path line itself, orange = sliding and teal = natural roll.",
+        "technical": "v_c = 1.20 m/s, ω₀ = 0: baseline sliding phase before transitioning to pure rolling (teal)."
       },
       "allowedControls": ["shoot", "playback", "slowmo"],
       "allowedOverlays": ["path"]
@@ -69,7 +69,7 @@
       "instruction": {
         "plain": "Now watch the orange skidding line stretch way across the table! Double the speed = four times the slide.",
         "practical": "Watch the ball's dots stay barely turning across the orange zone before picking up full roll.",
-        "technical": "v_c = 2.4 m/s, ω₀ = 0: sliding distance grows quadratically (d ∝ v₀²), staying in the sliding regime far down the table."
+        "technical": "v_c = 2.40 m/s, ω₀ = 0: exactly 2× cue speed quadruples the sliding distance (d ∝ v₀²)."
       },
       "allowedControls": ["shoot", "playback", "slowmo", "speed"],
       "allowedOverlays": ["path", "vectors"]
@@ -80,7 +80,7 @@
       "id": "soft-slide-demo",
       "label": "Soft center hit",
       "balls": [{ "id": 0, "x": -0.95, "y": 0.0 }],
-      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 0.85 },
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.20 },
       "camera": "rail-low",
       "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": false },
       "playbackSpeed": 0.5

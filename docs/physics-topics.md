@@ -54,7 +54,7 @@ All topics are organized in a **fundamentals-first teaching order** (`D-015`) �
 20. **Squirt (cue-ball deflection)** — Why hitting left/right pushes the cue ball slightly the opposite way, driven by cue front-end mass and tip offset.
 21. **Swerve & massé** — How even a slight cue elevation plus sidespin tilts the spin axis and bends the cue ball's path across the cloth.
 22. **Throw (cut-induced & spin-induced)** — Friction between colliding balls pushing the object ball off the geometric line, plus "gearing English" that cancels cut-induced throw.
-23. **Cushion physics deep dive** — Speed-dependent rubber compression & restitution, cushion nose height (`~0.635R–0.65R`), running vs. check English, spin reversal, and throw off rails.
+23. **Cushion physics deep dive** — Speed-dependent rubber compression & restitution, cushion nose height (`~0.635–0.65` of ball diameter, i.e., `~1.27R–1.30R / ~36.3 mm`), running vs. check English, spin reversal, and throw off rails.
 24. **Jump shots** — How a steep downward strike compresses the ball into the slate and rebounds it cleanly into the air (and why scooping underneath is a foul).
 25. **Energy distribution across every impact** — Complete accounting of kinetic + rotational energy through cue→ball, ball→ball, ball→rail, ball→slate, and rolling friction (heat, sound, deformation).
 

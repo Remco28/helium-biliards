@@ -28,7 +28,7 @@
       "diagramId": "chalk-friction-cone",
       "title": "Chalked vs. unchalked safe zone",
       "caption": {
-        "plain": "Same exact hit point — chalk keeps it inside the green ring, no chalk lets it slip right off.",
+        "plain": "Same exact hit point — chalk keeps it inside the teal safe ring, no chalk lets it slip right off.",
         "practical": "Notice how quickly your safe zone grows back after one quick swipe of chalk.",
         "technical": "Effective static friction cone scales as sin(α_max) = μ / √(1 + μ²), independent of cue speed."
       }
@@ -42,11 +42,11 @@
       "camera": "behind-cue-contact",
       "autoShoot": false,
       "instruction": {
-        "plain": "Look right behind the tip: it sits safely inside the green chalk ring. Press Shoot to see a smooth, crisp spin shot!",
+        "plain": "Look at the Tip Contact circle in the corner: the tip sits safely inside the teal ring. Press Shoot to watch a clean spin shot!",
         "practical": "Drag the camera slightly to inspect the contact angle right against the curved ball.",
-        "technical": "a = +0.42R, μ_t = 0.60: miscueRatio < 1.0 gives clean grip and ~1.4° end-mass squirt."
+        "technical": "a = +0.42R, μ_t = 0.60: miscueRatio ≈ 0.75 (< 1.0) gives clean grip and ~4.4° end-mass squirt (m_e = 18 g)."
       },
-      "allowedControls": ["shoot", "playback"],
+      "allowedControls": ["shoot", "playback", "offset"],
       "allowedOverlays": ["path", "geometry"]
     },
     {

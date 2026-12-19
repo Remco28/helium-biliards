@@ -19,7 +19,7 @@
       "text": {
         "plain": "Ever seen those swinging desk toys where one metal ball clicks into another and stops? Pool balls do the exact same thing — unless the cue ball still has forward spin waiting inside it.",
         "practical": "Compare hitting slightly below center (stop) with hitting above center (follow). Same line, same balls, completely different ending.",
-        "technical": "About 5.8% of translational KE dissipates into heat/sound during phenolic ball–ball collision; the bottom Energy Ledger bar visualizes every Joule after impact."
+        "technical": "About 5.8% of translational KE dissipates into heat/sound during phenolic ball–ball collision; open this setup in Sandbox to inspect the live bottom Energy Ledger bar in Joules."
       }
     },
     {
@@ -44,7 +44,7 @@
       "instruction": {
         "plain": "Hit slightly below center and the white ball hands off its energy and parks right in place.",
         "practical": "Watch the path stay orange (sliding) right up to the yellow 1-ball.",
-        "technical": "b = -0.22R, v_c = 1.65 m/s: ω_y cancels cloth spin-up so the cue ball arrives near stun (ω_y ≈ 0)."
+        "technical": "b = -0.35R, v_c = 1.65 m/s: initial backspin cancels cloth spin-up so the cue ball arrives near stun (ω_y ≈ 0)."
       },
       "allowedControls": ["shoot", "playback"],
       "allowedOverlays": ["path", "vectors"]
@@ -72,7 +72,7 @@
         { "id": 0, "x": -0.55, "y": 0.0 },
         { "id": 1, "x": 0.10, "y": 0.0 }
       ],
-      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.22, "speedMps": 1.65 },
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.35, "speedMps": 1.65 },
       "camera": "behind-cue-follow",
       "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.5

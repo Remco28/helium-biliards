@@ -510,6 +510,14 @@ export function App() {
                   );
                 }
                 if (blk.type === 'equation') {
+                  if (level !== 'technical') {
+                    return (
+                      <div key={blk.id} className="block-callout tone-tip">
+                        <div className="callout-title">{blk.label}</div>
+                        <p>{blk.caption[level]}</p>
+                      </div>
+                    );
+                  }
                   return (
                     <div key={blk.id} className="block-equation">
                       <div className="eq-label">{blk.label}</div>
@@ -744,8 +752,8 @@ export function App() {
               </div>
             )}
 
-            {/* Interactive Cue Ball Contact Widget — ONLY when allowed! */}
-            {allowedControls.has('offset') && (
+            {/* Interactive Cue Ball Contact Widget — hidden when Sandbox Drawer is open to prevent overlap! */}
+            {allowedControls.has('offset') && !(view === 'sandbox' && drawerOpen) && (
               <CueContactWidget
                 offsetA={cue.offsetA}
                 offsetB={cue.offsetB}

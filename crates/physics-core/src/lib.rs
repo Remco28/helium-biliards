@@ -5,12 +5,18 @@
 //!   - `+y`: left when looking head → foot (table width)
 //!   - `+z`: up perpendicular to the slate bed (resting ball center at `z = R`)
 
+pub mod calculators;
 pub mod collisions;
 pub mod cue_impact;
 pub mod motion;
 pub mod solver;
 pub mod types;
 pub mod vec3;
+
+pub use calculators::{
+    solve_bank_to_pocket, solve_cue_position, solve_shot_to_pocket, PositionOption, ShotSolution,
+    Wall, WallShotSolution,
+};
 
 pub use collisions::{resolve_ball_ball, resolve_ball_cushion, resolve_ball_slate};
 pub use cue_impact::apply_cue_impact;

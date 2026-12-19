@@ -2,7 +2,7 @@
 
 A 3D, lab-grade billiards physics training system built as a desktop-browser web app hosted statically on GitHub Pages.
 
-> **Status:** Milestone 2 complete — Rust/WASM physics core (`10/10` validation tests), 3D 9 ft Three.js viewport with multi-camera views & sharp overlays, validated lesson/Q&A/glossary framework (`5` starter modules + `8` glossary entries), and GitHub Pages deploy workflow live.
+> **Status:** Milestone 2+ complete — Rust/WASM physics core & inverse solvers (`13/13` tests passing), full-viewport 3D 9 ft Three.js table with two-view scripted lessons, Phase 0 visual math primer + 6 custom SVG diagrams, validated lesson/Q&A/glossary framework (`6` starter modules, `13` scripted steps, `8` glossary entries), and GitHub Pages deploy workflow live.
 
 ## Local Development
 
