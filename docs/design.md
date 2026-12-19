@@ -26,8 +26,11 @@
 ## 3. Core Modes & Interactive Tools
 
 ### Modes
-- **Tutorials / Lessons:** Structured, unlimited data-driven sections and lessons linking narrative content, interactive 3D table presets, live overlays, camera views, and glossary entries.
-- **Sandbox Mode:** Free experimentation with full control over physical parameters, ball placement, cue geometry/elevation, tip/chalk/cue specs, playback speed, slow-motion, and overlays.
+- **Dedicated Lesson Menu & Two-View Lessons (`D-017`, `D-018`):**
+  - No permanent split-pane view. Lessons stay tucked in a clean, spacious Lesson Menu when not needed.
+  - **Reading / Concept View (no live 3D table):** Spacious visual page with crisp SVG diagrams, bite-sized prose, callouts, and interactive glossary links.
+  - **Interactive Table View (full-viewport 3D table):** Scripted, step-by-step clickable progression (`Back` / `Next`) with per-step preset cameras (freely movable anytime to inspect other angles) and **strictly scoped controls/overlays** (`D-020`) to eliminate information overload (`D-021`).
+- **General Sandbox Mode:** Full-viewport 3D table with **all** physics/equipment/camera/overlay controls inside a collapsible drawer for deep tinkering.
 - **Full Game Mode (~20%):** Complete American billiards games backed by a configurable rules engine.
   - **Default physics:** Lab-grade and unforgiving.
   - **Optional "Fun" mode:** Forgiving/assisted variant for casual play, with unmistakable UI signaling that real billiards does not behave this way.
@@ -40,14 +43,15 @@
 
 ---
 
-## 4. Comprehension Levels (Cross-Cutting UX)
+## 4. Comprehension Levels & Anti-Overload Principles
 
 Instead of dividing the system into separate "Beginner", "Intermediate", and "Expert" tracks or locking users into a skill tier:
 
 - **All levels of comprehension are available at all times** via **3 levels**: **Plain**, **Practical**, and **Technical**.
 - A persistent **icon toggle in the top bar** lets the user instantly step the **explanation** rigor up or down at any point — whether reading a lesson, inspecting a physics topic, or opening a glossary entry.
 - **Scope of the toggle:** affects **explanations only** (not overlays, HUD metrics, or simulation behavior).
-- The user can simplify (**Plain**: everyday language and physical intuition), bridge to table play (**Practical**: how it shows up on shots and what to notice), or go deeper (**Technical**: exact physics terminology, variables, and equations) without losing context or changing screens.
+- **Assume zero math background (`D-019`):** Explain vectors (velocity & spin arrows), angles, perpendicular/tangent lines, and geometry gently with visual diagrams before relying on them.
+- **Information overload is a serious defect (`D-021`):** Teach in bite-sized, short-sitting pieces with generous hand-holding. Show only the controls relevant to the current lesson step (`D-020`).
 
 ---
 

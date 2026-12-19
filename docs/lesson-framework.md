@@ -49,7 +49,46 @@ Switching the global **Plain / Practical / Technical** toggle in the top bar swa
 
 ---
 
-## 3. Declarative Lesson Schema
+## 3. Two-View Lesson Schema (`D-018`, `D-020`, `D-021`)
+
+Every lesson separates **Reading View** (spacious concepts + diagrams, **no live 3D table**) from **Interactive Table View** (full-viewport 3D table driven by scripted, bite-sized steps with **strictly scoped controls**):
+
+- `blocks` render in the **Reading View** (short prose, callouts, equations, inline SVG `diagram` blocks — never a cramped sidebar!).
+- `steps` drive the **Interactive Table View** (`Step 1 of N`, `Back` / `Next` compact floating guide card):
+  - `presetId`: exact SI table setup & shot parameters
+  - `camera`: preset camera angle applied automatically on entering this step (student can freely orbit anytime and click `Reset View` to snap back)
+  - `instruction`: short 1–2 sentence bite-sized `TriLevelText` guiding what to notice
+  - `autoShoot`: whether entering the step launches the shot automatically
+  - `allowedControls`: explicit whitelist of sliders/widgets visible on this step (e.g., `["shoot", "playback", "offset"]` — **hide everything else!**)
+  - `allowedOverlays`: explicit whitelist of overlay toggles visible on this step (`"path"`, `"geometry"`, `"tangent"`, `"vectors"`)
+- `estimatedMinutes`: honest short-sitting estimate shown on the Lesson Menu card.
+
+```ts
+export type ControlId =
+  | 'shoot'
+  | 'playback'
+  | 'slowmo'
+  | 'offset'
+  | 'aim'
+  | 'elevation'
+  | 'speed'
+  | 'chalk'
+  | 'cueWeight'
+  | 'endMass';
+
+export interface LessonStep {
+  id: string;
+  title: string;
+  presetId: string;
+  instruction: TriLevelText;
+  camera?: CameraPresetId;
+  autoShoot?: boolean;
+  allowedControls: ControlId[];
+  allowedOverlays: Array<'path' | 'geometry' | 'tangent' | 'vectors'>;
+}
+```
+
+## 3b. Base Schema Types
 
 ```ts
 export type ModuleKind = 'lesson' | 'qa' | 'experiment' | 'drill';

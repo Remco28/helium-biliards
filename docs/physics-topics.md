@@ -6,6 +6,14 @@ All topics are organized in a **fundamentals-first teaching order** (`D-015`) �
 
 ---
 
+## Phase 0: Visual Math Basics — Reading the Tools (`D-019`)
+
+*(Zero assumed math background. Learn what the arrows, angles, and lines mean before diving into pool physics.)*
+
+0a. **Reading arrows & lines (Vectors, Angles & 90° Tangents)** — What the teal speed arrow and orange spin arrow actually show (direction + strength), what an angle is, what "perpendicular / 90° right angle" means, and why diagrams draw dashed ideal lines next to real curves.
+
+---
+
 ## Phase 1: The Basics — How a Ball Behaves on a Table
 
 *(Before worrying about spin tricks or exotic equipment, understand what a single ball and two colliding balls actually do.)*

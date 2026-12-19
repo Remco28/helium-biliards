@@ -4,88 +4,85 @@
   "kind": "qa",
   "phase": "qa",
   "order": 1,
+  "estimatedMinutes": 2,
   "title": "Why does chalk stop a miscue?",
   "question": "If the leather tip already looks rough, why does a pinch of blue chalk change everything?",
   "summary": {
-    "plain": "Smooth pool balls are super slippery. Chalk works like microscopic sandpaper dust trapped in the leather so the tip grips the ball instead of skidding off sideways.",
-    "practical": "Look at the red safe-hit ring on the cue-ball contact widget in the bottom right. Without chalk, that safe zone shrinks dramatically — even moderate English miscues!",
-    "technical": "No-slip strike requires tan(α) ≤ μ_t,eff. Fresh chalk raises static tip–ball friction μ_t from ~0.15 (glazed leather) to ~0.60–0.75, multiplying the playable offset radius sin(α_max) = μ/√(1+μ²) from ~0.15R to ~0.52R–0.60R."
+    "plain": "Smooth pool balls are super slippery. Chalk acts like microscopic sandpaper dust so the tip bites the ball instead of skidding off sideways.",
+    "practical": "Watch the safe-hit ring on the tip contact circle shrink from half the ball to a tiny dot when chalk disappears.",
+    "technical": "No-slip strike requires tan(α) ≤ μ_t,eff. Fresh chalk raises μ_t from ~0.15 (glazed leather) to ~0.60–0.75, multiplying safe offset radius sin(α_max) from ~0.15R to ~0.52R–0.60R."
   },
   "blocks": [
     {
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "Pool balls are made of polished hard resin. When you hit dead center, the tip pushes straight through so it doesn't matter much. The second you aim toward the edge to add spin, the curved ball surface acts like a ramp trying to throw the tip sideways.",
-        "practical": "Compare the exact same right-English shot with chalk vs. without chalk below. Switch to Behind Cue (Contact) view to see how far out on the ball the tip is aiming.",
-        "technical": "In the solver, crossing tan(α) > μ_t,eff flips the impact model from grip-locked cue-axis impulse to kinetic-friction slip (μ_k · J_n), collapsing normal speed transfer while driving sharp glancing deflection (squirt)."
+        "plain": "Pool balls are polished hard resin. When you aim dead center, you push straight into a flat face so the tip can't slip. Move out to the side for spin, and the curved surface acts like a ramp trying to slide the tip right off!",
+        "practical": "Always chalk before big English, draw, or follow. Without it, even a normal spin hit loses power and glances off wildly.",
+        "technical": "Exceeding the friction cone tan(α) > μ_t,eff switches the solver from grip-locked cue-axis impulse to kinetic-friction slip (μ_k · J_n), collapsing normal speed transfer."
       }
     },
     {
-      "type": "compare-ab",
-      "id": "cmp1",
-      "labelA": "Chalked tip (clean grip)",
-      "presetA": "miscue-chalked-demo",
-      "labelB": "Unchalked tip (miscue!)",
-      "presetB": "miscue-unchalked-demo",
+      "type": "diagram",
+      "id": "d1",
+      "diagramId": "chalk-friction-cone",
+      "title": "Chalked vs. unchalked safe zone",
       "caption": {
-        "plain": "Exact same aim, speed, and spot on the cue ball — only chalk changed.",
-        "practical": "Watch the miscue indicator light up on the contact widget and see how much energy disappears into the slip in the Energy Ledger.",
-        "technical": "Same ShotInput (a = 0.42R, θ = 0°, v_c = 2.6 m/s). μ_t = 0.60 yields miscueRatio < 1 (clean grip, ~1.4° squirt); μ_t = 0.15 triggers miscueRatio > 2.5 with sharp energy collapse."
+        "plain": "Same exact hit point — chalk keeps it inside the green ring, no chalk lets it slip right off.",
+        "practical": "Notice how quickly your safe zone grows back after one quick swipe of chalk.",
+        "technical": "Effective static friction cone scales as sin(α_max) = μ / √(1 + μ²), independent of cue speed."
       }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-chalked",
+      "title": "Fresh chalk — clean right English",
+      "presetId": "miscue-chalked-demo",
+      "camera": "behind-cue-contact",
+      "autoShoot": false,
+      "instruction": {
+        "plain": "Look right behind the tip: it sits safely inside the green chalk ring. Press Shoot to see a smooth, crisp spin shot!",
+        "practical": "Drag the camera slightly to inspect the contact angle right against the curved ball.",
+        "technical": "a = +0.42R, μ_t = 0.60: miscueRatio < 1.0 gives clean grip and ~1.4° end-mass squirt."
+      },
+      "allowedControls": ["shoot", "playback"],
+      "allowedOverlays": ["path", "geometry"]
+    },
+    {
+      "id": "s2-bald",
+      "title": "Remove the chalk — watch it miscue",
+      "presetId": "miscue-unchalked-demo",
+      "camera": "behind-cue-contact",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Same exact spot, zero chalk — the safe ring shrank to a tiny dot and the tip slipped right off! Try toggling Fresh Chalk vs. Unchalked yourself.",
+        "practical": "Notice how weak the ball rolls and how badly it misses the dashed aim line.",
+        "technical": "a = +0.42R, μ_t = 0.15: miscueRatio > 2.5 triggers slip impulse with sharp energy collapse."
+      },
+      "allowedControls": ["shoot", "chalk", "offset"],
+      "allowedOverlays": ["path", "geometry"]
     }
   ],
   "presets": [
     {
       "id": "miscue-chalked-demo",
-      "label": "Chalked tip (0.42R English)",
-      "balls": [
-        { "id": 0, "x": -0.60, "y": 0.0 }
-      ],
-      "cue": {
-        "aimDeg": 0,
-        "elevationDeg": 0,
-        "offsetA": 0.42,
-        "offsetB": 0,
-        "speedMps": 2.4
-      },
-      "overrides": {
-        "chalkMuStatic": 0.60,
-        "chalkMuKinetic": 0.18
-      },
+      "label": "Chalked tip",
+      "balls": [{ "id": 0, "x": -0.60, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0.42, "offsetB": 0, "speedMps": 2.4 },
+      "overrides": { "chalkMuStatic": 0.60, "chalkMuKinetic": 0.18 },
       "camera": "behind-cue-contact",
-      "overlays": {
-        "showPath": true,
-        "showGeometry": true,
-        "showTangent": false,
-        "showVectors": true
-      },
+      "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.25
     },
     {
       "id": "miscue-unchalked-demo",
-      "label": "Unchalked tip (miscue!)",
-      "balls": [
-        { "id": 0, "x": -0.60, "y": 0.0 }
-      ],
-      "cue": {
-        "aimDeg": 0,
-        "elevationDeg": 0,
-        "offsetA": 0.42,
-        "offsetB": 0,
-        "speedMps": 2.4
-      },
-      "overrides": {
-        "chalkMuStatic": 0.15,
-        "chalkMuKinetic": 0.08
-      },
+      "label": "Unchalked tip",
+      "balls": [{ "id": 0, "x": -0.60, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0.42, "offsetB": 0, "speedMps": 2.4 },
+      "overrides": { "chalkMuStatic": 0.15, "chalkMuKinetic": 0.08 },
       "camera": "behind-cue-contact",
-      "overlays": {
-        "showPath": true,
-        "showGeometry": true,
-        "showTangent": false,
-        "showVectors": true
-      },
+      "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.25
     }
   ],

@@ -4,35 +4,64 @@
   "kind": "lesson",
   "phase": 1,
   "order": 3,
+  "estimatedMinutes": 2,
   "title": "Straight-In Hit & Energy Transfer",
   "question": "How does a cue ball stop dead in place while launching the object ball forward?",
   "summary": {
-    "plain": "When two identical balls hit straight on with no spin, the moving ball hands nearly all its motion to the resting ball and stops right where it was.",
-    "practical": "Use slightly below center (or firmer center speed) so the cue ball is still sliding (stun) when it arrives — otherwise topspin will make it roll forward after the hit.",
-    "technical": "For collinear equal-mass spheres with restitution e_bb ≈ 0.94 and zero tangential impulse: v_cb' = ½(1 - e_bb)v ≈ 0.03v and v_ob' = ½(1 + e_bb)v ≈ 0.97v. Any residual ω_y > 0 accelerates the cue ball back forward via cloth friction after collision."
+    "plain": "Because every pool ball weighs the same, a straight-on hit with no spin hands almost all the motion to the yellow ball — stopping the white ball dead.",
+    "practical": "A true stop shot requires arriving with zero topspin. Strike just below center (or firmly at center) so it stays sliding at contact.",
+    "technical": "Collinear equal-mass impact (e_bb ≈ 0.94) gives v_cb' = ½(1 - e_bb)v ≈ 0.03v and v_ob' = ½(1 + e_bb)v ≈ 0.97v. Any residual ω_y > 0 accelerates the cue ball forward after impact via cloth friction."
   },
   "blocks": [
     {
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "Pool balls all weigh the same. Just like Newton's cradle on a desk, hitting one straight into another transfers the motion across in a millisecond. Compare the two shots below — both hit the exact same spot, just with different height on the cue ball.",
-        "practical": "A stop shot isn't just aiming center; it's arriving with zero forward spin. Watch the orange-vs-teal color change right before impact to see whether the cue ball is still sliding.",
-        "technical": "A small fraction of kinetic energy (1 - e_bb²)/2 ≈ 5.8% dissipates into heat and sound during phenolic collision. Look at the bottom Energy Ledger bar right after shooting to see the exact Joule breakdown."
+        "plain": "Ever seen those swinging desk toys where one metal ball clicks into another and stops? Pool balls do the exact same thing — unless the cue ball still has forward spin waiting inside it.",
+        "practical": "Compare hitting slightly below center (stop) with hitting above center (follow). Same line, same balls, completely different ending.",
+        "technical": "About 5.8% of translational KE dissipates into heat/sound during phenolic ball–ball collision; the bottom Energy Ledger bar visualizes every Joule after impact."
       }
     },
     {
-      "type": "compare-ab",
-      "id": "cmp1",
-      "labelA": "Stun / Stop shot",
-      "presetA": "straight-stop-shot",
-      "labelB": "Follow shot (topspin)",
-      "presetB": "straight-follow-shot",
+      "type": "diagram",
+      "id": "d1",
+      "diagramId": "straight-energy-handoff",
+      "title": "Stop shot vs. Follow shot",
       "caption": {
-        "plain": "In the stop shot, the white ball pauses right at impact. With topspin (follow), the white ball keeps spinning forward and chases after the 1-ball!",
-        "practical": "That tiny forward chase is pure friction turning spin back into speed — you don't need to hit harder to follow, just strike higher.",
-        "technical": "In the follow shot, immediately after normal impulse transfers v_x, ω_y remains large and positive; bottom slip u_x = -R·ω_y < 0 creates forward cloth friction force +μ_s m g until rolling equilibrium resumes."
+        "plain": "The only difference is whether the white ball arrives still spinning forward.",
+        "practical": "If you accidentally roll forward on a stop shot, lower the tip slightly — don't just hit harder.",
+        "technical": "In the follow shot, angular momentum L_y = I·ω_y survives the collision intact, creating slip u_x = -R·ω_y < 0 that cloth friction converts back into +x velocity."
       }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-stop",
+      "title": "Watch the dead stop shot",
+      "presetId": "straight-stop-shot",
+      "camera": "behind-cue-follow",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Hit slightly below center and the white ball hands off its energy and parks right in place.",
+        "practical": "Watch the path stay orange (sliding) right up to the yellow 1-ball.",
+        "technical": "b = -0.22R, v_c = 1.65 m/s: ω_y cancels cloth spin-up so the cue ball arrives near stun (ω_y ≈ 0)."
+      },
+      "allowedControls": ["shoot", "playback"],
+      "allowedOverlays": ["path", "vectors"]
+    },
+    {
+      "id": "s2-follow",
+      "title": "Now raise the tip for follow",
+      "presetId": "straight-follow-shot",
+      "camera": "behind-cue-follow",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Same balls, same aim — just hitting higher! Watch the white ball chase right after the yellow 1-ball.",
+        "practical": "Now try dragging the tip dot on the cue-ball widget lower or higher yourself.",
+        "technical": "b = +0.45R imparts strong positive ω_y, accelerating the cue ball forward via cloth friction after collision."
+      },
+      "allowedControls": ["shoot", "playback", "offset"],
+      "allowedOverlays": ["path", "vectors"]
     }
   ],
   "presets": [
@@ -43,20 +72,9 @@
         { "id": 0, "x": -0.55, "y": 0.0 },
         { "id": 1, "x": 0.10, "y": 0.0 }
       ],
-      "cue": {
-        "aimDeg": 0,
-        "elevationDeg": 0,
-        "offsetA": 0,
-        "offsetB": -0.22,
-        "speedMps": 1.65
-      },
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.22, "speedMps": 1.65 },
       "camera": "behind-cue-follow",
-      "overlays": {
-        "showPath": true,
-        "showGeometry": true,
-        "showTangent": false,
-        "showVectors": true
-      },
+      "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.5
     },
     {
@@ -66,20 +84,9 @@
         { "id": 0, "x": -0.55, "y": 0.0 },
         { "id": 1, "x": 0.10, "y": 0.0 }
       ],
-      "cue": {
-        "aimDeg": 0,
-        "elevationDeg": 0,
-        "offsetA": 0,
-        "offsetB": 0.45,
-        "speedMps": 1.5
-      },
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0.45, "speedMps": 1.5 },
       "camera": "behind-cue-follow",
-      "overlays": {
-        "showPath": true,
-        "showGeometry": true,
-        "showTangent": false,
-        "showVectors": true
-      },
+      "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.5
     }
   ],

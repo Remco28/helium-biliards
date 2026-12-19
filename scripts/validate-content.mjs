@@ -8,6 +8,20 @@ const HALF_L = 2.54 / 2;
 const HALF_W = 1.27 / 2;
 const R = 0.028575;
 
+const VALID_CONTROLS = new Set([
+  'shoot',
+  'playback',
+  'slowmo',
+  'offset',
+  'aim',
+  'elevation',
+  'speed',
+  'chalk',
+  'cueWeight',
+  'endMass',
+]);
+const VALID_OVERLAYS = new Set(['path', 'geometry', 'tangent', 'vectors']);
+
 const errors = [];
 
 function checkTriLevel(obj, label) {
@@ -46,6 +60,8 @@ for (const { file, data } of glossaryItems) {
 
 const lessonIds = new Set();
 const allPresetIds = new Set();
+let totalSteps = 0;
+
 for (const { file, data } of lessonItems) {
   const tag = `lessons/${file}`;
   if (data.schemaVersion !== 1) errors.push(`${tag}: schemaVersion must be 1`);
@@ -54,11 +70,15 @@ for (const { file, data } of lessonItems) {
   if (!['lesson', 'qa', 'experiment', 'drill'].includes(data.kind)) {
     errors.push(`${tag}: invalid kind "${data.kind}"`);
   }
+  if (typeof data.estimatedMinutes !== 'number' || data.estimatedMinutes <= 0) {
+    errors.push(`${tag}: estimatedMinutes must be > 0`);
+  }
   checkTriLevel(data.summary, `${tag}.summary`);
+
+  const localPresetIds = new Set();
   if (!Array.isArray(data.presets) || data.presets.length === 0) {
     errors.push(`${tag}: must define at least one table preset`);
   } else {
-    const localPresetIds = new Set();
     for (const p of data.presets) {
       localPresetIds.add(p.id);
       allPresetIds.add(p.id);
@@ -78,22 +98,34 @@ for (const { file, data } of lessonItems) {
         }
       }
     }
-    for (const blk of data.blocks || []) {
-      const btag = `${tag}.blocks[${blk.id}]`;
-      if (blk.text) checkTriLevel(blk.text, btag);
-      if (blk.caption) checkTriLevel(blk.caption, btag);
-      if (blk.type === 'shot-trigger' && !localPresetIds.has(blk.presetId)) {
-        errors.push(`${btag}: unknown presetId "${blk.presetId}"`);
+  }
+
+  for (const blk of data.blocks || []) {
+    const btag = `${tag}.blocks[${blk.id}]`;
+    if (blk.text) checkTriLevel(blk.text, btag);
+    if (blk.caption) checkTriLevel(blk.caption, btag);
+  }
+
+  if (!Array.isArray(data.steps) || data.steps.length === 0) {
+    errors.push(`${tag}: must define at least one scripted table step`);
+  } else {
+    totalSteps += data.steps.length;
+    for (const st of data.steps) {
+      const stag = `${tag}.steps[${st.id}]`;
+      if (!localPresetIds.has(st.presetId)) {
+        errors.push(`${stag}: unknown presetId "${st.presetId}"`);
       }
-      if (blk.type === 'compare-ab') {
-        if (!localPresetIds.has(blk.presetA)) errors.push(`${btag}: unknown presetA "${blk.presetA}"`);
-        if (!localPresetIds.has(blk.presetB)) errors.push(`${btag}: unknown presetB "${blk.presetB}"`);
+      checkTriLevel(st.instruction, `${stag}.instruction`);
+      for (const c of st.allowedControls || []) {
+        if (!VALID_CONTROLS.has(c)) errors.push(`${stag}: unknown control "${c}"`);
+      }
+      for (const o of st.allowedOverlays || []) {
+        if (!VALID_OVERLAYS.has(o)) errors.push(`${stag}: unknown overlay "${o}"`);
       }
     }
   }
 }
 
-// Second pass: verify cross-references across lessons and glossary.
 for (const { file, data } of lessonItems) {
   const tag = `lessons/${file}`;
   for (const gid of data.glossaryRefs || []) {
@@ -106,8 +138,8 @@ for (const { file, data } of lessonItems) {
 for (const { file, data } of glossaryItems) {
   const tag = `glossary/${file}`;
   for (const dest of data.destinations || []) {
-    if (dest.type === 'lesson' && !lessonIds.has(dest.id)) {
-      errors.push(`${tag}: broken lesson destination "${dest.id}"`);
+    if ((dest.type === 'lesson' || dest.type === 'table') && !lessonIds.has(dest.id ?? dest.lessonId)) {
+      errors.push(`${tag}: broken lesson destination`);
     }
     if (dest.type === 'sandbox' && !allPresetIds.has(dest.presetId)) {
       errors.push(`${tag}: broken sandbox preset destination "${dest.presetId}"`);
@@ -122,5 +154,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `Content valid: ${lessonItems.length} module(s), ${glossaryItems.length} glossary entry(ies), ${allPresetIds.size} preset(s).`,
+  `Content valid: ${lessonItems.length} module(s), ${totalSteps} scripted step(s), ${glossaryItems.length} glossary entry(ies), ${allPresetIds.size} preset(s).`,
 );

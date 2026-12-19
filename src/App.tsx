@@ -1,30 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
   Calculator,
-  ChevronRight,
   Compass,
   FlaskConical,
   Gamepad2,
   Pause,
   Play,
   RotateCcw,
-  Target,
+  SlidersHorizontal,
+  X,
   Zap,
 } from 'lucide-react';
 import { CueContactWidget } from './components/CueContactWidget';
 import { EnergyLedgerBar } from './components/EnergyLedgerBar';
 import { GlossaryPopover } from './components/GlossaryPopover';
+import { LessonDiagram } from './components/LessonDiagrams';
 import { GLOSSARY, GLOSSARY_BY_ID, LESSON_BY_ID, LESSONS, PRESET_BY_ID } from './content/loader';
 import type {
   CameraPresetId,
   ComprehensionLevel,
+  ControlId,
   CueShotConfig,
   EquipmentOverrides,
   GlossaryDestination,
   GlossaryEntry,
   LessonModule,
   OverlayFlags,
+  OverlayKey,
   TablePreset,
   TablePresetBall,
 } from './content/schema';
@@ -32,7 +37,10 @@ import { PhysicsClient } from './physics/physicsClient';
 import type { MotionRegime, SimResult } from './physics/types';
 import { BilliardsViewport } from './scene/BilliardsViewport';
 
-type AppMode = 'learn' | 'sandbox';
+/**
+ * Four clean full-screen views — NO permanent split pane (`D-017`, `D-018`).
+ */
+type AppView = 'menu' | 'reading' | 'lesson-table' | 'sandbox';
 
 const CAMERA_OPTIONS: Array<{ id: CameraPresetId; label: string }> = [
   { id: 'behind-cue-contact', label: 'Contact' },
@@ -71,14 +79,13 @@ const DEFAULT_OVERLAYS: OverlayFlags = {
 };
 
 export function App() {
-  const [mode, setMode] = useState<AppMode>('learn');
+  const [view, setView] = useState<AppView>('menu');
   const [level, setLevel] = useState<ComprehensionLevel>('plain');
-  const [activeLessonId, setActiveLessonId] = useState<string>(LESSONS[0]?.id ?? 'the-9ft-table');
-  const [activePresetId, setActivePresetId] = useState<string>(
-    LESSONS[0]?.presets[0]?.id ?? '',
-  );
+  const [activeLessonId, setActiveLessonId] = useState<string>(LESSONS[0]?.id ?? 'reading-arrows-and-angles');
+  const [stepIndex, setStepIndex] = useState<number>(0);
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
 
-  // Live editable table & shot state (synced from lesson preset or edited freely in Sandbox).
+  // Live table & shot state.
   const [balls, setBalls] = useState<TablePresetBall[]>(() => LESSONS[0]?.presets[0]?.balls ?? DEFAULT_BALLS);
   const [cueBallId, setCueBallId] = useState<number>(0);
   const [cue, setCue] = useState<CueShotConfig>(() => LESSONS[0]?.presets[0]?.cue ?? DEFAULT_CUE);
@@ -99,10 +106,9 @@ export function App() {
   const [simBusy, setSimBusy] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playTime, setPlayTime] = useState(0);
-  const [playbackSpeed, setPlaybackSpeed] = useState(
-    () => LESSONS[0]?.presets[0]?.playbackSpeed ?? 0.5,
-  );
+  const [playbackSpeed, setPlaybackSpeed] = useState(0.5);
   const [strokePullback, setStrokePullback] = useState(0);
+  const [pendingAutoShoot, setPendingAutoShoot] = useState(false);
 
   // Interactive glossary popover state.
   const [openGlossary, setOpenGlossary] = useState<GlossaryEntry | null>(null);
@@ -111,6 +117,8 @@ export function App() {
   const simSeqRef = useRef(0);
   const rafRef = useRef(0);
   const lastFrameTsRef = useRef(0);
+
+  const showTable = view === 'lesson-table' || view === 'sandbox';
 
   useEffect(() => {
     const client = new PhysicsClient();
@@ -121,8 +129,9 @@ export function App() {
     };
   }, []);
 
-  // Live physics simulation through Rust/WASM Web Worker whenever shot or equipment changes.
+  // Recompute simulation in Rust/WASM Web Worker whenever table state changes.
   useEffect(() => {
+    if (!showTable) return;
     const client = clientRef.current;
     if (!client) return;
     const seq = ++simSeqRef.current;
@@ -154,12 +163,27 @@ export function App() {
           setSimError(err instanceof Error ? err.message : String(err));
           setSimBusy(false);
         });
-    }, 35);
+    }, 30);
 
     return () => window.clearTimeout(timer);
-  }, [balls, cueBallId, cue, overrides]);
+  }, [showTable, balls, cueBallId, cue, overrides]);
 
-  // Smooth playback loop driven by requestAnimationFrame.
+  // Auto-shoot cleanly once the newly loaded step simulation finishes computing.
+  useEffect(() => {
+    if (pendingAutoShoot && simResult && !simBusy && showTable) {
+      setPendingAutoShoot(false);
+      setPlayTime(0);
+      setStrokePullback(0.06);
+      const t = window.setTimeout(() => {
+        setStrokePullback(0);
+        setPlayTime(0.001);
+        setIsPlaying(true);
+      }, 220);
+      return () => window.clearTimeout(t);
+    }
+  }, [pendingAutoShoot, simResult, simBusy, showTable]);
+
+  // Smooth playback loop.
   useEffect(() => {
     if (!isPlaying || !simResult) {
       cancelAnimationFrame(rafRef.current);
@@ -183,60 +207,69 @@ export function App() {
     return () => cancelAnimationFrame(rafRef.current);
   }, [isPlaying, playbackSpeed, simResult]);
 
-  const loadPreset = useCallback((preset: TablePreset, autoShoot = false) => {
+  const applyPreset = useCallback((preset: TablePreset, cameraOverride?: CameraPresetId, autoShoot = false) => {
     setIsPlaying(false);
     setPlayTime(0);
     setStrokePullback(0);
-    setActivePresetId(preset.id);
     setBalls(preset.balls.map((b) => ({ ...b })));
     setCueBallId(preset.cueBallId ?? 0);
     setCue({ ...preset.cue });
     setOverrides({ ...(preset.overrides ?? {}) });
-    setCameraPreset(preset.camera);
-    if (preset.overlays) {
-      setOverlays((prev) => ({ ...prev, ...preset.overlays }));
-    }
-    if (preset.playbackSpeed) {
-      setPlaybackSpeed(preset.playbackSpeed);
-    }
-    if (autoShoot) {
-      window.setTimeout(() => {
-        setPlayTime(0);
-        setIsPlaying(true);
-      }, 120);
-    }
+    setCameraPreset(cameraOverride ?? preset.camera);
+    setOverlays({
+      showPath: preset.overlays?.showPath ?? false,
+      showGeometry: preset.overlays?.showGeometry ?? false,
+      showTangent: preset.overlays?.showTangent ?? false,
+      showVectors: preset.overlays?.showVectors ?? false,
+    });
+    setPlaybackSpeed(preset.playbackSpeed ?? 0.5);
+    setPendingAutoShoot(autoShoot);
   }, []);
 
-  const openLesson = useCallback(
-    (lesson: LessonModule) => {
-      setMode('learn');
+  const enterReading = useCallback((lesson: LessonModule) => {
+    setIsPlaying(false);
+    setActiveLessonId(lesson.id);
+    setStepIndex(0);
+    setView('reading');
+  }, []);
+
+  const enterLessonTable = useCallback(
+    (lesson: LessonModule, idx = 0) => {
+      const safeIdx = Math.max(0, Math.min(lesson.steps.length - 1, idx));
+      const step = lesson.steps[safeIdx];
+      const preset = lesson.presets.find((p) => p.id === step?.presetId) ?? lesson.presets[0];
       setActiveLessonId(lesson.id);
-      if (lesson.presets[0]) {
-        loadPreset(lesson.presets[0], false);
+      setStepIndex(safeIdx);
+      setView('lesson-table');
+      if (preset) {
+        applyPreset(preset, step?.camera, Boolean(step?.autoShoot));
       }
     },
-    [loadPreset],
+    [applyPreset],
   );
 
   const handleGlossaryNav = useCallback(
     (dest: GlossaryDestination) => {
       if (dest.type === 'lesson') {
         const found = LESSON_BY_ID.get(dest.id);
-        if (found) openLesson(found);
+        if (found) enterReading(found);
+      } else if (dest.type === 'table') {
+        const found = LESSON_BY_ID.get(dest.lessonId);
+        if (found) enterLessonTable(found, dest.stepIndex ?? 0);
       } else if (dest.type === 'sandbox') {
         const found = PRESET_BY_ID.get(dest.presetId);
         if (found) {
-          loadPreset(found.preset, false);
-          setMode('sandbox');
+          applyPreset(found.preset);
+          setView('sandbox');
+          setDrawerOpen(true);
         }
       }
     },
-    [openLesson, loadPreset],
+    [enterReading, enterLessonTable, applyPreset],
   );
 
   const triggerShoot = () => {
     if (!simResult) return;
-    // Brief crisp visual pullback before releasing simulation playback.
     setIsPlaying(false);
     setPlayTime(0);
     setStrokePullback(0.08);
@@ -254,6 +287,30 @@ export function App() {
   };
 
   const activeLesson = LESSON_BY_ID.get(activeLessonId) ?? LESSONS[0];
+  const activeStep = activeLesson?.steps[stepIndex] ?? activeLesson?.steps[0];
+
+  const allowedControls: Set<ControlId> = useMemo(() => {
+    if (view === 'sandbox') {
+      return new Set<ControlId>([
+        'shoot',
+        'playback',
+        'slowmo',
+        'offset',
+        'aim',
+        'elevation',
+        'speed',
+        'chalk',
+        'cueWeight',
+        'endMass',
+      ]);
+    }
+    return new Set<ControlId>(activeStep?.allowedControls ?? ['shoot', 'playback']);
+  }, [view, activeStep]);
+
+  const allowedOverlays: Set<OverlayKey> = useMemo(() => {
+    if (view === 'sandbox') return new Set<OverlayKey>(['path', 'geometry', 'tangent', 'vectors']);
+    return new Set<OverlayKey>(activeStep?.allowedOverlays ?? []);
+  }, [view, activeStep]);
 
   const currentRegime: MotionRegime = useMemo(() => {
     if (!simResult || simResult.frames.length === 0 || playTime <= 0.0005) return 'stationary';
@@ -266,38 +323,55 @@ export function App() {
   }, [simResult, playTime, cueBallId]);
 
   const phaseGroups = useMemo(() => {
-    const groups: Array<{ label: string; items: LessonModule[] }> = [
-      { label: 'Phase 1 · Ball Basics', items: LESSONS.filter((l) => l.phase === 1) },
-      { label: 'Phase 2 · Cue & Contact', items: LESSONS.filter((l) => l.phase === 2) },
-      { label: 'Phase 3 · Real Effects', items: LESSONS.filter((l) => l.phase === 3) },
-      { label: 'Phase 4 · Equipment & Tools', items: LESSONS.filter((l) => l.phase === 4) },
-      { label: 'Q&A Explainers', items: LESSONS.filter((l) => l.phase === 'qa') },
+    const groups: Array<{ title: string; subtitle: string; items: LessonModule[] }> = [
+      {
+        title: 'Start Here · Visual Basics',
+        subtitle: 'No math background needed — learn the arrows, angles, and lines first.',
+        items: LESSONS.filter((l) => l.phase === 0),
+      },
+      {
+        title: 'Phase 1 · How a Ball Moves',
+        subtitle: 'Build solid fundamentals before adding spin tricks or advanced shots.',
+        items: LESSONS.filter((l) => l.phase === 1),
+      },
+      {
+        title: 'Phase 2 · Cue, Hands, Tip & Chalk',
+        subtitle: 'Coming next.',
+        items: LESSONS.filter((l) => l.phase === 2),
+      },
+      {
+        title: 'Q&A Explainers',
+        subtitle: 'Bite-sized answers to interesting questions.',
+        items: LESSONS.filter((l) => l.phase === 'qa'),
+      },
     ];
     return groups.filter((g) => g.items.length > 0);
   }, []);
 
   return (
-    <div className="app-shell">
-      {/* Global Top Dispatch Bar */}
+    <div className={`app-shell ${showTable ? 'mode-table' : 'mode-doc'}`}>
+      {/* Compact Global Top Bar */}
       <header className="top-bar">
-        <div className="brand">
+        <button type="button" className="brand-btn" onClick={() => setView('menu')}>
           <span className="brand-mark" />
           <span className="brand-name">helium-biliards</span>
-          <span className="brand-sub">9 ft lab simulator</span>
-        </div>
+        </button>
 
         <nav className="mode-tabs" aria-label="Primary modes">
           <button
             type="button"
-            className={`mode-tab ${mode === 'learn' ? 'active' : ''}`}
-            onClick={() => setMode('learn')}
+            className={`mode-tab ${view === 'menu' || view === 'reading' || view === 'lesson-table' ? 'active' : ''}`}
+            onClick={() => setView('menu')}
           >
-            <BookOpen size={14} /> Learn
+            <BookOpen size={14} /> Lessons
           </button>
           <button
             type="button"
-            className={`mode-tab ${mode === 'sandbox' ? 'active' : ''}`}
-            onClick={() => setMode('sandbox')}
+            className={`mode-tab ${view === 'sandbox' ? 'active' : ''}`}
+            onClick={() => {
+              setView('sandbox');
+              setDrawerOpen(false);
+            }}
           >
             <FlaskConical size={14} /> Sandbox
           </button>
@@ -327,507 +401,570 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Desktop Workspace */}
-      <div className="workspace">
-        {/* Left Inspector Rail */}
-        <aside className="sidebar">
-          {mode === 'learn' && activeLesson ? (
-            <>
-              <div className="lesson-picker">
-                {phaseGroups.map((group) => (
-                  <div key={group.label} className="phase-group">
-                    <div className="phase-title">{group.label}</div>
-                    {group.items.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={`lesson-nav-btn ${item.id === activeLesson.id ? 'active' : ''}`}
-                        onClick={() => openLesson(item)}
-                      >
-                        <span className="lesson-kind-dot" data-kind={item.kind} />
-                        <span className="lesson-nav-title">{item.title}</span>
-                        <ChevronRight size={13} className="nav-chev" />
-                      </button>
-                    ))}
-                  </div>
-                ))}
-              </div>
+      {/* VIEW 1: DEDICATED LESSON MENU (No live table — clean, spacious, bite-sized) */}
+      {view === 'menu' && (
+        <main className="menu-page">
+          <div className="menu-inner">
+            <div className="menu-hero">
+              <h1>Learn real pool physics, one bite-sized piece at a time.</h1>
+              <p>
+                Every lesson has two separate views: a calm visual guide with diagrams first, then a
+                full-screen interactive 3D table with only the controls you need.
+              </p>
+            </div>
 
-              <div className="lesson-content">
-                <div className="lesson-meta-row">
-                  <span className="kind-tag">{activeLesson.kind.toUpperCase()}</span>
-                  <span className="level-chip">{level}</span>
+            {phaseGroups.map((group) => (
+              <section key={group.title} className="menu-section">
+                <div className="menu-section-head">
+                  <h2>{group.title}</h2>
+                  <span>{group.subtitle}</span>
                 </div>
-                <h1 className="lesson-title">{activeLesson.title}</h1>
-                <p className="lesson-question">{activeLesson.question}</p>
-                <p className="lesson-summary">{activeLesson.summary[level]}</p>
-
-                <div className="lesson-blocks">
-                  {activeLesson.blocks.map((blk) => {
-                    if (blk.type === 'prose') {
-                      return (
-                        <p key={blk.id} className="block-prose">
-                          {blk.text[level]}
-                        </p>
-                      );
-                    }
-                    if (blk.type === 'callout') {
-                      return (
-                        <div key={blk.id} className={`block-callout tone-${blk.tone}`}>
-                          <div className="callout-title">{blk.title}</div>
-                          <p>{blk.text[level]}</p>
-                        </div>
-                      );
-                    }
-                    if (blk.type === 'equation') {
-                      return (
-                        <div key={blk.id} className="block-equation">
-                          <div className="eq-label">{blk.label}</div>
-                          <code className="eq-formula">{blk.formula}</code>
-                          <p className="eq-caption">{blk.caption[level]}</p>
-                        </div>
-                      );
-                    }
-                    if (blk.type === 'shot-trigger') {
-                      const preset = activeLesson.presets.find((p) => p.id === blk.presetId);
-                      return (
-                        <div key={blk.id} className="block-action">
-                          <button
-                            type="button"
-                            className="btn-primary full"
-                            onClick={() => preset && loadPreset(preset, true)}
-                          >
-                            <Zap size={14} /> {blk.label}
-                          </button>
-                          <p className="action-caption">{blk.caption[level]}</p>
-                        </div>
-                      );
-                    }
-                    if (blk.type === 'compare-ab') {
-                      const pA = activeLesson.presets.find((p) => p.id === blk.presetA);
-                      const pB = activeLesson.presets.find((p) => p.id === blk.presetB);
-                      return (
-                        <div key={blk.id} className="block-compare">
-                          <div className="compare-btns">
-                            <button
-                              type="button"
-                              className={`btn-compare ${activePresetId === blk.presetA ? 'active' : ''}`}
-                              onClick={() => pA && loadPreset(pA, true)}
-                            >
-                              A · {blk.labelA}
-                            </button>
-                            <button
-                              type="button"
-                              className={`btn-compare ${activePresetId === blk.presetB ? 'active' : ''}`}
-                              onClick={() => pB && loadPreset(pB, true)}
-                            >
-                              B · {blk.labelB}
-                            </button>
-                          </div>
-                          <p className="action-caption">{blk.caption[level]}</p>
-                        </div>
-                      );
-                    }
-                    return null;
-                  })}
-                </div>
-
-                {activeLesson.glossaryRefs.length > 0 && (
-                  <div className="glossary-strip">
-                    <div className="strip-label">Interactive Glossary</div>
-                    <div className="glossary-chips">
-                      {activeLesson.glossaryRefs.map((gid) => {
-                        const entry = GLOSSARY_BY_ID.get(gid);
-                        if (!entry) return null;
-                        return (
-                          <button
-                            key={gid}
-                            type="button"
-                            className="glossary-chip"
-                            onClick={() => setOpenGlossary(entry)}
-                          >
-                            {entry.term}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </>
-          ) : (
-            <div className="sandbox-panel">
-              <div className="sandbox-head">
-                <Target size={15} className="accent-icon" />
-                <h2>Physics Lab Controls</h2>
-              </div>
-
-              <section className="control-section">
-                <div className="section-label">Cue Strike</div>
-
-                <SliderRow
-                  label="Aim angle"
-                  value={cue.aimDeg}
-                  min={-180}
-                  max={180}
-                  step={0.5}
-                  unit="°"
-                  onChange={(v) => {
-                    resetShot();
-                    setCue((c) => ({ ...c, aimDeg: v }));
-                  }}
-                />
-                <SliderRow
-                  label="Cue elevation (lift butt)"
-                  value={cue.elevationDeg}
-                  min={0}
-                  max={55}
-                  step={0.5}
-                  unit="°"
-                  onChange={(v) => {
-                    resetShot();
-                    setCue((c) => ({ ...c, elevationDeg: v }));
-                  }}
-                />
-                <SliderRow
-                  label="Cue speed"
-                  value={cue.speedMps}
-                  min={0.3}
-                  max={6.0}
-                  step={0.05}
-                  unit="m/s"
-                  onChange={(v) => {
-                    resetShot();
-                    setCue((c) => ({ ...c, speedMps: v }));
-                  }}
-                />
-              </section>
-
-              <section className="control-section">
-                <div className="section-label">Equipment &amp; Tip</div>
-
-                <SliderRow
-                  label="Chalk friction (μ_t)"
-                  value={overrides.chalkMuStatic ?? 0.6}
-                  min={0.1}
-                  max={0.8}
-                  step={0.02}
-                  unit=""
-                  onChange={(v) => {
-                    resetShot();
-                    setOverrides((o) => ({ ...o, chalkMuStatic: v }));
-                  }}
-                />
-                <div className="quick-row">
-                  <button
-                    type="button"
-                    className="btn-mini"
-                    onClick={() => {
-                      resetShot();
-                      setOverrides((o) => ({ ...o, chalkMuStatic: 0.65, chalkMuKinetic: 0.18 }));
-                    }}
-                  >
-                    Fresh Chalk
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-mini danger"
-                    onClick={() => {
-                      resetShot();
-                      setOverrides((o) => ({ ...o, chalkMuStatic: 0.15, chalkMuKinetic: 0.08 }));
-                    }}
-                  >
-                    Unchalked
-                  </button>
-                </div>
-
-                <SliderRow
-                  label="Cue weight"
-                  value={(overrides.cueMassKg ?? 0.539) / 0.0283495}
-                  min={14}
-                  max={25}
-                  step={0.5}
-                  unit="oz"
-                  onChange={(oz) => {
-                    resetShot();
-                    setOverrides((o) => ({ ...o, cueMassKg: oz * 0.0283495 }));
-                  }}
-                />
-                <SliderRow
-                  label="Shaft end-mass (squirt)"
-                  value={(overrides.endMassKg ?? 0.018) * 1000}
-                  min={6}
-                  max={30}
-                  step={1}
-                  unit="g"
-                  onChange={(g) => {
-                    resetShot();
-                    setOverrides((o) => ({ ...o, endMassKg: g / 1000 }));
-                  }}
-                />
-                <div className="quick-row">
-                  <button
-                    type="button"
-                    className="btn-mini"
-                    onClick={() => {
-                      resetShot();
-                      setOverrides((o) => ({ ...o, endMassKg: 0.009 }));
-                    }}
-                  >
-                    Low-Deflection
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-mini"
-                    onClick={() => {
-                      resetShot();
-                      setOverrides((o) => ({ ...o, endMassKg: 0.020 }));
-                    }}
-                  >
-                    Std Maple
-                  </button>
-                </div>
-                <SliderRow
-                  label="Tip curvature radius"
-                  value={(overrides.tipCurvatureM ?? 0.0105) * 1000}
-                  min={8.5}
-                  max={25}
-                  step={0.5}
-                  unit="mm"
-                  onChange={(mm) => {
-                    resetShot();
-                    setOverrides((o) => ({ ...o, tipCurvatureM: mm / 1000 }));
-                  }}
-                />
-              </section>
-
-              <section className="control-section">
-                <div className="section-label">Cloth &amp; Human Coupling</div>
-                <SliderRow
-                  label="Cloth sliding μ_s"
-                  value={overrides.clothSlidingMu ?? 0.2}
-                  min={0.12}
-                  max={0.32}
-                  step={0.01}
-                  unit=""
-                  onChange={(v) => {
-                    resetShot();
-                    setOverrides((o) => ({ ...o, clothSlidingMu: v }));
-                  }}
-                />
-                <SliderRow
-                  label="Cloth rolling μ_r"
-                  value={overrides.clothRollingMu ?? 0.01}
-                  min={0.005}
-                  max={0.025}
-                  step={0.001}
-                  unit=""
-                  onChange={(v) => {
-                    resetShot();
-                    setOverrides((o) => ({ ...o, clothRollingMu: v }));
-                  }}
-                />
-                <SliderRow
-                  label="Grip firmness (modeled)"
-                  value={overrides.gripFirmness ?? 0.5}
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  unit=""
-                  onChange={(v) => {
-                    resetShot();
-                    setOverrides((o) => ({ ...o, gripFirmness: v }));
-                  }}
-                />
-              </section>
-
-              <section className="control-section">
-                <div className="section-label">All Glossary Terms</div>
-                <div className="glossary-chips">
-                  {GLOSSARY.map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      className="glossary-chip"
-                      onClick={() => setOpenGlossary(g)}
-                    >
-                      {g.term}
-                    </button>
+                <div className="menu-grid">
+                  {group.items.map((item) => (
+                    <article key={item.id} className="lesson-card">
+                      <div className="card-top">
+                        <span className={`kind-tag k-${item.kind}`}>{item.kind.toUpperCase()}</span>
+                        <span className="card-meta">
+                          ~{item.estimatedMinutes} min · {item.steps.length} steps
+                        </span>
+                      </div>
+                      <h3>{item.title}</h3>
+                      <p className="card-q">{item.question}</p>
+                      <p className="card-summary">{item.summary[level]}</p>
+                      <div className="card-actions">
+                        <button type="button" className="btn-card primary" onClick={() => enterReading(item)}>
+                          <BookOpen size={13} /> Read guide
+                        </button>
+                        <button type="button" className="btn-card" onClick={() => enterLessonTable(item, 0)}>
+                          Table view <ArrowRight size={13} />
+                        </button>
+                      </div>
+                    </article>
                   ))}
                 </div>
               </section>
-            </div>
-          )}
-        </aside>
-
-        {/* Center-Right 3D Viewport */}
-        <main className="viewport-area">
-          <BilliardsViewport
-            initialBalls={balls}
-            cueBallId={cueBallId}
-            cue={cue}
-            simResult={simResult}
-            playTime={playTime}
-            isPlaying={isPlaying}
-            cameraPreset={cameraPreset}
-            onUserOrbit={() => setCameraPreset('free')}
-            overlays={overlays}
-            strokePullback={strokePullback}
-          />
-
-          {/* Floating Camera Switcher */}
-          <div className="float-bar float-tl">
-            <Compass size={13} className="float-icon" />
-            {CAMERA_OPTIONS.map((cam) => (
-              <button
-                key={cam.id}
-                type="button"
-                className={`float-btn ${cameraPreset === cam.id ? 'active' : ''}`}
-                onClick={() => setCameraPreset(cam.id)}
-              >
-                {cam.label}
-              </button>
             ))}
-          </div>
 
-          {/* Floating Overlay Toggles */}
-          <div className="float-bar float-tr">
-            <button
-              type="button"
-              className={`float-btn ${overlays.showPath ? 'active teal' : ''}`}
-              onClick={() => setOverlays((o) => ({ ...o, showPath: !o.showPath }))}
-              title="Orange = sliding, Teal = rolling, Gold = airborne"
-            >
-              Path
-            </button>
-            <button
-              type="button"
-              className={`float-btn ${overlays.showGeometry ? 'active' : ''}`}
-              onClick={() => setOverlays((o) => ({ ...o, showGeometry: !o.showGeometry }))}
-              title="Pure geometric aim line & ghost ball"
-            >
-              Geometry
-            </button>
-            <button
-              type="button"
-              className={`float-btn ${overlays.showTangent ? 'active' : ''}`}
-              onClick={() => setOverlays((o) => ({ ...o, showTangent: !o.showTangent }))}
-              title="90° stun tangent line"
-            >
-              Tangent
-            </button>
-            <button
-              type="button"
-              className={`float-btn ${overlays.showVectors ? 'active' : ''}`}
-              onClick={() => setOverlays((o) => ({ ...o, showVectors: !o.showVectors }))}
-              title="Live velocity & spin vectors"
-            >
-              Vectors
-            </button>
-          </div>
-
-          {/* Floating Error Banner (if WASM returns error) */}
-          {simError && <div className="sim-error">{simError}</div>}
-
-          {/* Floating Interactive Cue Ball Contact Widget */}
-          <CueContactWidget
-            offsetA={cue.offsetA}
-            offsetB={cue.offsetB}
-            onChange={(a, b) => {
-              resetShot();
-              setCue((c) => ({ ...c, offsetA: a, offsetB: b }));
-            }}
-            overrides={overrides}
-            impact={simResult?.impact ?? null}
-          />
-
-          {/* Compact Path Legend */}
-          <div className="path-legend">
-            <span><i style={{ background: '#f5821f' }} /> Sliding</span>
-            <span><i style={{ background: '#2ec4b6' }} /> Rolling</span>
-            <span><i style={{ background: '#facc15' }} /> Airborne</span>
-            <span><i style={{ background: '#38bdf8' }} /> 90° Tangent</span>
+            <section className="menu-section">
+              <div className="menu-section-head">
+                <h2>Glossary</h2>
+                <span>Click any term to see it explained in {level} mode with jump links.</span>
+              </div>
+              <div className="glossary-chips">
+                {GLOSSARY.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className="glossary-chip"
+                    onClick={() => setOpenGlossary(g)}
+                  >
+                    {g.term}
+                  </button>
+                ))}
+              </div>
+            </section>
           </div>
         </main>
-      </div>
+      )}
 
-      {/* Bottom Playback & Telemetry Bar */}
-      <footer className="bottom-bar">
-        <div className="playback-controls">
-          <button type="button" className="btn-primary" onClick={triggerShoot} disabled={!simResult || simBusy}>
-            <Zap size={14} /> Shoot
-          </button>
-          <button
-            type="button"
-            className="icon-btn-box"
-            onClick={() => {
-              if (!simResult) return;
-              if (playTime >= simResult.totalTime - 0.005) {
-                setPlayTime(0.001);
-                setIsPlaying(true);
-              } else {
-                setIsPlaying((p) => !p);
-              }
-            }}
-            aria-label={isPlaying ? 'Pause' : 'Play'}
-          >
-            {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-          </button>
-          <button type="button" className="icon-btn-box" onClick={resetShot} aria-label="Reset shot">
-            <RotateCcw size={14} />
-          </button>
-
-          <div className="speed-pills">
-            {SPEED_OPTIONS.map((sp) => (
-              <button
-                key={sp}
-                type="button"
-                className={`speed-btn ${playbackSpeed === sp ? 'active' : ''}`}
-                onClick={() => setPlaybackSpeed(sp)}
-              >
-                {sp}×
+      {/* VIEW 2: SPACIOUS LESSON READING VIEW (No live 3D table) */}
+      {view === 'reading' && activeLesson && (
+        <main className="reading-page">
+          <article className="reading-inner">
+            <div className="reading-nav">
+              <button type="button" className="link-btn" onClick={() => setView('menu')}>
+                <ArrowLeft size={14} /> All lessons
               </button>
-            ))}
-          </div>
-        </div>
+              <button type="button" className="btn-primary" onClick={() => enterLessonTable(activeLesson, 0)}>
+                Try it on the 3D table <ArrowRight size={14} />
+              </button>
+            </div>
 
-        <div className="scrubber-wrap">
-          <span className="time-readout">
-            {playTime.toFixed(2)}s / {(simResult?.totalTime ?? 0).toFixed(2)}s
-          </span>
-          <div className="scrubber-track">
-            <input
-              type="range"
-              min={0}
-              max={simResult?.totalTime ?? 1}
-              step={0.005}
-              value={Math.min(playTime, simResult?.totalTime ?? 1)}
-              onChange={(e) => {
-                setIsPlaying(false);
-                setPlayTime(Number(e.target.value));
-              }}
-              aria-label="Shot timeline"
+            <div className="reading-header">
+              <div className="card-top">
+                <span className={`kind-tag k-${activeLesson.kind}`}>{activeLesson.kind.toUpperCase()}</span>
+                <span className="card-meta">
+                  ~{activeLesson.estimatedMinutes} min read · {activeLesson.steps.length} interactive steps
+                </span>
+              </div>
+              <h1>{activeLesson.title}</h1>
+              <p className="reading-question">{activeLesson.question}</p>
+              <p className="reading-summary">{activeLesson.summary[level]}</p>
+            </div>
+
+            <div className="reading-blocks">
+              {activeLesson.blocks.map((blk) => {
+                if (blk.type === 'prose') {
+                  return (
+                    <p key={blk.id} className="reading-prose">
+                      {blk.text[level]}
+                    </p>
+                  );
+                }
+                if (blk.type === 'callout') {
+                  return (
+                    <div key={blk.id} className={`block-callout tone-${blk.tone}`}>
+                      <div className="callout-title">{blk.title}</div>
+                      <p>{blk.text[level]}</p>
+                    </div>
+                  );
+                }
+                if (blk.type === 'equation') {
+                  return (
+                    <div key={blk.id} className="block-equation">
+                      <div className="eq-label">{blk.label}</div>
+                      <code className="eq-formula">{blk.formula}</code>
+                      <p className="eq-caption">{blk.caption[level]}</p>
+                    </div>
+                  );
+                }
+                if (blk.type === 'diagram') {
+                  return (
+                    <figure key={blk.id} className="reading-figure">
+                      <div className="figure-title">{blk.title}</div>
+                      <LessonDiagram diagramId={blk.diagramId} />
+                      <figcaption>{blk.caption[level]}</figcaption>
+                    </figure>
+                  );
+                }
+                return null;
+              })}
+            </div>
+
+            {activeLesson.glossaryRefs.length > 0 && (
+              <div className="reading-glossary">
+                <span className="strip-label">Key terms in this lesson</span>
+                <div className="glossary-chips">
+                  {activeLesson.glossaryRefs.map((gid) => {
+                    const entry = GLOSSARY_BY_ID.get(gid);
+                    if (!entry) return null;
+                    return (
+                      <button
+                        key={gid}
+                        type="button"
+                        className="glossary-chip"
+                        onClick={() => setOpenGlossary(entry)}
+                      >
+                        {entry.term}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="reading-footer">
+              <div>
+                <strong>Ready to see it move?</strong>
+                <span>Jump to the full-screen 3D table with {activeLesson.steps.length} guided steps.</span>
+              </div>
+              <button type="button" className="btn-primary lg" onClick={() => enterLessonTable(activeLesson, 0)}>
+                Open interactive table <ArrowRight size={15} />
+              </button>
+            </div>
+          </article>
+        </main>
+      )}
+
+      {/* VIEW 3 & 4: FULL-VIEWPORT 3D POOL TABLE (Zero split pane!) */}
+      {showTable && (
+        <>
+          <main className="viewport-area">
+            <BilliardsViewport
+              initialBalls={balls}
+              cueBallId={cueBallId}
+              cue={cue}
+              simResult={simResult}
+              playTime={playTime}
+              isPlaying={isPlaying}
+              cameraPreset={cameraPreset}
+              onUserOrbit={() => setCameraPreset('free')}
+              overlays={overlays}
+              strokePullback={strokePullback}
             />
-            {simResult &&
-              simResult.totalTime > 0 &&
-              simResult.events
-                .filter((ev) => ev.kind === 'ball_ball' || ev.kind === 'ball_cushion' || ev.kind === 'pocket_drop')
-                .map((ev, idx) => (
-                  <span
-                    key={idx}
-                    className={`event-tick kind-${ev.kind}`}
-                    style={{ left: `${(ev.time / simResult.totalTime) * 100}%` }}
-                    title={`${ev.kind} @ ${ev.time.toFixed(2)}s`}
-                  />
-                ))}
-          </div>
-        </div>
 
-        <div className="telemetry-right">
-          <span className={`regime-pill r-${currentRegime}`}>{currentRegime}</span>
-          <EnergyLedgerBar energy={simResult?.energy ?? null} />
-        </div>
-      </footer>
+            {/* Floating Top-Left: Breadcrumb + Camera Presets */}
+            <div className="float-stack-tl">
+              {view === 'lesson-table' && activeLesson && (
+                <div className="float-bar">
+                  <button type="button" className="float-btn" onClick={() => enterReading(activeLesson)}>
+                    <ArrowLeft size={12} /> Reading
+                  </button>
+                  <button type="button" className="float-btn" onClick={() => setView('menu')}>
+                    Lessons
+                  </button>
+                </div>
+              )}
+              <div className="float-bar">
+                <Compass size={13} className="float-icon" />
+                {CAMERA_OPTIONS.map((cam) => (
+                  <button
+                    key={cam.id}
+                    type="button"
+                    className={`float-btn ${cameraPreset === cam.id ? 'active' : ''}`}
+                    onClick={() => setCameraPreset(cam.id)}
+                  >
+                    {cam.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Floating Top-Right: ONLY Allowed Overlays (plus Sandbox Controls Drawer Toggle) */}
+            <div className="float-bar float-tr">
+              {allowedOverlays.has('path') && (
+                <button
+                  type="button"
+                  className={`float-btn ${overlays.showPath ? 'active teal' : ''}`}
+                  onClick={() => setOverlays((o) => ({ ...o, showPath: !o.showPath }))}
+                  title="Orange = sliding, Teal = rolling, Gold = airborne"
+                >
+                  Path
+                </button>
+              )}
+              {allowedOverlays.has('geometry') && (
+                <button
+                  type="button"
+                  className={`float-btn ${overlays.showGeometry ? 'active' : ''}`}
+                  onClick={() => setOverlays((o) => ({ ...o, showGeometry: !o.showGeometry }))}
+                >
+                  Geometry
+                </button>
+              )}
+              {allowedOverlays.has('tangent') && (
+                <button
+                  type="button"
+                  className={`float-btn ${overlays.showTangent ? 'active' : ''}`}
+                  onClick={() => setOverlays((o) => ({ ...o, showTangent: !o.showTangent }))}
+                >
+                  Tangent
+                </button>
+              )}
+              {allowedOverlays.has('vectors') && (
+                <button
+                  type="button"
+                  className={`float-btn ${overlays.showVectors ? 'active' : ''}`}
+                  onClick={() => setOverlays((o) => ({ ...o, showVectors: !o.showVectors }))}
+                >
+                  Vectors
+                </button>
+              )}
+              {view === 'sandbox' && (
+                <button
+                  type="button"
+                  className={`float-btn drawer-toggle ${drawerOpen ? 'active' : ''}`}
+                  onClick={() => setDrawerOpen((d) => !d)}
+                >
+                  <SlidersHorizontal size={12} /> Controls
+                </button>
+              )}
+            </div>
+
+            {simError && <div className="sim-error">{simError}</div>}
+
+            {/* Floating Scripted Lesson Step Card (Compact — keeps the table wide open!) */}
+            {view === 'lesson-table' && activeLesson && activeStep && (
+              <div className="step-card">
+                <div className="step-card-head">
+                  <span className="step-counter">
+                    Step {stepIndex + 1} of {activeLesson.steps.length}
+                  </span>
+                  <strong>{activeStep.title}</strong>
+                  <div className="step-nav-btns">
+                    <button
+                      type="button"
+                      className="btn-step"
+                      disabled={stepIndex === 0}
+                      onClick={() => enterLessonTable(activeLesson, stepIndex - 1)}
+                    >
+                      Back
+                    </button>
+                    {stepIndex < activeLesson.steps.length - 1 ? (
+                      <button
+                        type="button"
+                        className="btn-step next"
+                        onClick={() => enterLessonTable(activeLesson, stepIndex + 1)}
+                      >
+                        Next <ArrowRight size={12} />
+                      </button>
+                    ) : (
+                      <button type="button" className="btn-step done" onClick={() => setView('menu')}>
+                        Done
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <p className="step-instruction">{activeStep.instruction[level]}</p>
+
+                {/* Strictly scoped inline mini-controls for THIS lesson step ONLY */}
+                {(allowedControls.has('chalk') || allowedControls.has('speed')) && (
+                  <div className="step-inline-controls">
+                    {allowedControls.has('chalk') && (
+                      <div className="quick-row">
+                        <button
+                          type="button"
+                          className={`btn-mini ${(overrides.chalkMuStatic ?? 0.6) > 0.3 ? 'active' : ''}`}
+                          onClick={() => {
+                            resetShot();
+                            setOverrides((o) => ({ ...o, chalkMuStatic: 0.6, chalkMuKinetic: 0.18 }));
+                          }}
+                        >
+                          Fresh Chalk
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn-mini danger ${(overrides.chalkMuStatic ?? 0.6) <= 0.3 ? 'active' : ''}`}
+                          onClick={() => {
+                            resetShot();
+                            setOverrides((o) => ({ ...o, chalkMuStatic: 0.15, chalkMuKinetic: 0.08 }));
+                          }}
+                        >
+                          Unchalked
+                        </button>
+                      </div>
+                    )}
+                    {allowedControls.has('speed') && (
+                      <label className="step-slider">
+                        <span>Cue speed: <code>{cue.speedMps.toFixed(2)} m/s</code></span>
+                        <input
+                          type="range"
+                          min={0.6}
+                          max={3.8}
+                          step={0.05}
+                          value={cue.speedMps}
+                          onChange={(e) => {
+                            resetShot();
+                            setCue((c) => ({ ...c, speedMps: Number(e.target.value) }));
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Interactive Cue Ball Contact Widget — ONLY when allowed! */}
+            {allowedControls.has('offset') && (
+              <CueContactWidget
+                offsetA={cue.offsetA}
+                offsetB={cue.offsetB}
+                onChange={(a, b) => {
+                  resetShot();
+                  setCue((c) => ({ ...c, offsetA: a, offsetB: b }));
+                }}
+                overrides={overrides}
+                impact={simResult?.impact ?? null}
+              />
+            )}
+
+            {/* Collapsible General Sandbox Drawer */}
+            {view === 'sandbox' && drawerOpen && (
+              <aside className="sandbox-drawer">
+                <div className="drawer-head">
+                  <strong>Sandbox Controls</strong>
+                  <button type="button" className="icon-btn" onClick={() => setDrawerOpen(false)} aria-label="Close controls">
+                    <X size={15} />
+                  </button>
+                </div>
+
+                <section className="control-section">
+                  <div className="section-label">Cue Strike</div>
+                  <SliderRow
+                    label="Aim angle"
+                    value={cue.aimDeg}
+                    min={-180}
+                    max={180}
+                    step={0.5}
+                    unit="°"
+                    onChange={(v) => { resetShot(); setCue((c) => ({ ...c, aimDeg: v })); }}
+                  />
+                  <SliderRow
+                    label="Cue elevation (lift butt)"
+                    value={cue.elevationDeg}
+                    min={0}
+                    max={55}
+                    step={0.5}
+                    unit="°"
+                    onChange={(v) => { resetShot(); setCue((c) => ({ ...c, elevationDeg: v })); }}
+                  />
+                  <SliderRow
+                    label="Cue speed"
+                    value={cue.speedMps}
+                    min={0.3}
+                    max={6.0}
+                    step={0.05}
+                    unit="m/s"
+                    onChange={(v) => { resetShot(); setCue((c) => ({ ...c, speedMps: v })); }}
+                  />
+                </section>
+
+                <section className="control-section">
+                  <div className="section-label">Equipment &amp; Tip</div>
+                  <SliderRow
+                    label="Chalk friction (μ_t)"
+                    value={overrides.chalkMuStatic ?? 0.6}
+                    min={0.1}
+                    max={0.8}
+                    step={0.02}
+                    unit=""
+                    onChange={(v) => { resetShot(); setOverrides((o) => ({ ...o, chalkMuStatic: v })); }}
+                  />
+                  <div className="quick-row">
+                    <button type="button" className="btn-mini" onClick={() => { resetShot(); setOverrides((o) => ({ ...o, chalkMuStatic: 0.65, chalkMuKinetic: 0.18 })); }}>
+                      Fresh Chalk
+                    </button>
+                    <button type="button" className="btn-mini danger" onClick={() => { resetShot(); setOverrides((o) => ({ ...o, chalkMuStatic: 0.15, chalkMuKinetic: 0.08 })); }}>
+                      Unchalked
+                    </button>
+                  </div>
+                  <SliderRow
+                    label="Cue weight"
+                    value={(overrides.cueMassKg ?? 0.539) / 0.0283495}
+                    min={14}
+                    max={25}
+                    step={0.5}
+                    unit="oz"
+                    onChange={(oz) => { resetShot(); setOverrides((o) => ({ ...o, cueMassKg: oz * 0.0283495 })); }}
+                  />
+                  <SliderRow
+                    label="Shaft end-mass (squirt)"
+                    value={(overrides.endMassKg ?? 0.018) * 1000}
+                    min={6}
+                    max={30}
+                    step={1}
+                    unit="g"
+                    onChange={(g) => { resetShot(); setOverrides((o) => ({ ...o, endMassKg: g / 1000 })); }}
+                  />
+                  <div className="quick-row">
+                    <button type="button" className="btn-mini" onClick={() => { resetShot(); setOverrides((o) => ({ ...o, endMassKg: 0.009 })); }}>
+                      Low-Deflection
+                    </button>
+                    <button type="button" className="btn-mini" onClick={() => { resetShot(); setOverrides((o) => ({ ...o, endMassKg: 0.020 })); }}>
+                      Std Maple
+                    </button>
+                  </div>
+                  <SliderRow
+                    label="Tip curvature radius"
+                    value={(overrides.tipCurvatureM ?? 0.0105) * 1000}
+                    min={8.5}
+                    max={25}
+                    step={0.5}
+                    unit="mm"
+                    onChange={(mm) => { resetShot(); setOverrides((o) => ({ ...o, tipCurvatureM: mm / 1000 })); }}
+                  />
+                </section>
+
+                <section className="control-section">
+                  <div className="section-label">Cloth &amp; Human Coupling</div>
+                  <SliderRow
+                    label="Cloth sliding μ_s"
+                    value={overrides.clothSlidingMu ?? 0.2}
+                    min={0.12}
+                    max={0.32}
+                    step={0.01}
+                    unit=""
+                    onChange={(v) => { resetShot(); setOverrides((o) => ({ ...o, clothSlidingMu: v })); }}
+                  />
+                  <SliderRow
+                    label="Cloth rolling μ_r"
+                    value={overrides.clothRollingMu ?? 0.01}
+                    min={0.005}
+                    max={0.025}
+                    step={0.001}
+                    unit=""
+                    onChange={(v) => { resetShot(); setOverrides((o) => ({ ...o, clothRollingMu: v })); }}
+                  />
+                  <SliderRow
+                    label="Grip firmness (modeled)"
+                    value={overrides.gripFirmness ?? 0.5}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    unit=""
+                    onChange={(v) => { resetShot(); setOverrides((o) => ({ ...o, gripFirmness: v })); }}
+                  />
+                </section>
+              </aside>
+            )}
+          </main>
+
+          {/* Compact Bottom Playback Bar (only shows what's allowed!) */}
+          <footer className="bottom-bar">
+            <div className="playback-controls">
+              <button type="button" className="btn-primary" onClick={triggerShoot} disabled={!simResult || simBusy}>
+                <Zap size={14} /> Shoot
+              </button>
+              {allowedControls.has('playback') && (
+                <>
+                  <button
+                    type="button"
+                    className="icon-btn-box"
+                    onClick={() => {
+                      if (!simResult) return;
+                      if (playTime >= simResult.totalTime - 0.005) {
+                        setPlayTime(0.001);
+                        setIsPlaying(true);
+                      } else {
+                        setIsPlaying((p) => !p);
+                      }
+                    }}
+                    aria-label={isPlaying ? 'Pause' : 'Play'}
+                  >
+                    {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+                  </button>
+                  <button type="button" className="icon-btn-box" onClick={resetShot} aria-label="Reset shot">
+                    <RotateCcw size={14} />
+                  </button>
+                </>
+              )}
+              {allowedControls.has('slowmo') && (
+                <div className="speed-pills">
+                  {SPEED_OPTIONS.map((sp) => (
+                    <button
+                      key={sp}
+                      type="button"
+                      className={`speed-btn ${playbackSpeed === sp ? 'active' : ''}`}
+                      onClick={() => setPlaybackSpeed(sp)}
+                    >
+                      {sp}×
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {allowedControls.has('playback') ? (
+              <div className="scrubber-wrap">
+                <span className="time-readout">
+                  {playTime.toFixed(2)}s / {(simResult?.totalTime ?? 0).toFixed(2)}s
+                </span>
+                <div className="scrubber-track">
+                  <input
+                    type="range"
+                    min={0}
+                    max={simResult?.totalTime ?? 1}
+                    step={0.005}
+                    value={Math.min(playTime, simResult?.totalTime ?? 1)}
+                    onChange={(e) => {
+                      setIsPlaying(false);
+                      setPlayTime(Number(e.target.value));
+                    }}
+                    aria-label="Shot timeline"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div />
+            )}
+
+            <div className="telemetry-right">
+              <span className={`regime-pill r-${currentRegime}`}>{currentRegime}</span>
+              {view === 'sandbox' && <EnergyLedgerBar energy={simResult?.energy ?? null} />}
+            </div>
+          </footer>
+        </>
+      )}
 
       {openGlossary && (
         <GlossaryPopover

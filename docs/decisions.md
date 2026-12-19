@@ -86,3 +86,30 @@ A chronological record of locked decisions, rationale, and rejected alternatives
 - **Date:** 2026-12-19
 - **Decision:** Build an explicit, validated, data-driven framework ([lesson-framework.md](lesson-framework.md)) supporting four module kinds (`lesson`, `qa`, `experiment`, `drill`), mandatory 3-level explanations (`plain` / `practical` / `technical`), bundled SI table presets, and auto-validated glossary cross-links.
 - **Rationale:** New topics and interesting user questions will keep surfacing over time; adding a new interactive explainer should mean authoring one data file, never editing UI/routing code.
+
+### D-017 — Full-viewport table layout (no permanent split pane)
+- **Date:** 2026-12-19
+- **Decision:** Do **not** use a permanent split-pane view. Dedicate almost all screen real estate to the 3D pool table when viewing it. Hide lesson text/navigation in a dedicated Lesson Menu when not needed, and place Sandbox tinkering controls inside a collapsible drawer.
+- **Rationale:** Split panes crowd both the 3D table and the explanation text, increasing visual clutter and reducing comprehension.
+
+### D-018 — Two dedicated views per lesson (Reading View + Scripted Table View)
+- **Date:** 2026-12-19
+- **Decision:** Give every lesson **two distinct views**:
+  1. **Reading / Concept View (no live 3D table):** Spacious, diagram-rich, visual explanation page with room to breathe.
+  2. **Interactive Table View (full-viewport 3D table):** Scripted, step-by-step clickable progression (`Back` / `Next`) with preset cameras that shift per step while still allowing the student to freely orbit/inspect from any angle at any time.
+- **Rationale:** Reading carefully with diagrams and experimenting on a live 3D table are different mental modes; separating them eliminates distraction and lets each shine.
+
+### D-019 — Assume zero math/physics background (teach visuals & math too)
+- **Date:** 2026-12-19
+- **Decision:** Never assume the reader already understands vectors (velocity/spin arrows), angles, perpendicular/tangent lines, friction, or basic geometry. Teach those visual concepts explicitly in bite-sized primers right at the start of the curriculum.
+- **Rationale:** Color-coded arrows and tangent lines only teach if the student first understands what the arrows and lines represent.
+
+### D-020 — Scoped lesson sandboxes vs. general-purpose sandbox
+- **Date:** 2026-12-19
+- **Decision:** Keep the **General Sandbox** rich with every physics control for open-ended tinkering. Inside a **Lesson's Interactive Table View**, expose **only** the specific controls and overlays needed for that step — hiding everything unrelated.
+- **Rationale:** Exposing every slider and overlay during a focused lesson overwhelms learners and hides the single cause-and-effect relationship being taught.
+
+### D-021 — Anti-information-overload & bite-sized hand-holding
+- **Date:** 2026-12-19
+- **Decision:** Treat information overload as a primary design risk at all times. Break every topic into short, digestible, bite-sized sitting-friendly pieces with generous hand-holding so no learner leaves confused.
+- **Rationale:** Comprehension beats density. Smaller, clearer steps stick far better than walls of text or cluttered dashboards.

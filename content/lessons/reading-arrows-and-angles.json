@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "id": "reading-arrows-and-angles",
+  "kind": "lesson",
+  "phase": 0,
+  "order": 1,
+  "estimatedMinutes": 2,
+  "title": "Reading Arrows, Angles & Lines",
+  "question": "What do the teal arrow, orange arrow, dashed lines, and 90° corner actually mean?",
+  "summary": {
+    "plain": "No math background needed! This 2-minute visual guide shows what every arrow and line on the 3D table is telling you.",
+    "practical": "Once you can read the teal speed arrow, the orange spin axle, and the cyan 90° corner line, every later lesson clicks instantly.",
+    "technical": "Introduces the geometric primitives rendered in the 3D viewport: linear velocity vector v(t), angular velocity axis ω(t), line-of-centers collision normal n, and perpendicular tangent plane t = ±(ẑ × n)."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "Pool is full of invisible forces — how fast a ball is moving, how it is spinning, and where it wants to bounce. We draw simple arrows and lines on top of the 3D table to make those invisible things easy to see.",
+        "practical": "You only need to learn two arrows and two lines right now. Take 60 seconds with the pictures below, then tap Try It on the Table.",
+        "technical": "Because rigid-body state consists of position r, velocity v, and angular velocity ω, visualizing v and ω vectors alongside the geometric collision normal n and tangent t exposes divergence caused by friction and spin."
+      }
+    },
+    {
+      "type": "diagram",
+      "id": "d1",
+      "diagramId": "vectors-intro",
+      "title": "The two arrows (vectors)",
+      "caption": {
+        "plain": "A “vector” is just a fancy word for an arrow that shows two things at once: which way something points, and how strong it is (longer = stronger).",
+        "practical": "Watch the teal arrow shorten as a ball slows down. Watch the orange arrow stick straight up for sidespin, or tilt sideways for topspin and backspin.",
+        "technical": "Linear velocity v is drawn proportional to ‖v‖; angular velocity ω uses the right-hand rule along the instantaneous rotation axis (length proportional to ‖ω‖ in rad/s)."
+      }
+    },
+    {
+      "type": "diagram",
+      "id": "d2",
+      "diagramId": "angles-and-tangent",
+      "title": "What “90°” and “tangent” mean",
+      "caption": {
+        "plain": "A 90° angle is simply a square corner — like the corner of a piece of paper or a tabletop. The bright cyan tangent line makes a square corner with the object ball's path.",
+        "practical": "The dashed white line shows where simple geometry thinks the ball should go. Whenever the solid colored line disagrees with the dashed line, real physics (spin or friction) is at work!",
+        "technical": "The dashed center-to-center ray defines the collision normal n. The tangent line runs perpendicular (t · n = 0), marking the exact theoretical separation angle for an elastic, non-spinning equal-mass impact."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-speed-arrow",
+      "title": "Watch the teal speed arrow",
+      "presetId": "vec-step-speed",
+      "camera": "behind-cue-follow",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Watch the teal arrow sticking out of the white ball. It points where the ball is moving and shrinks as the ball slows down.",
+        "practical": "Hit Shoot again whenever you want, or drag the 3D table to inspect the arrow from the side.",
+        "technical": "Linear velocity vector v(t) rendered at ball center in slow motion (0.25×) with only path and vectors enabled."
+      },
+      "allowedControls": ["shoot", "playback", "slowmo"],
+      "allowedOverlays": ["path", "vectors"]
+    },
+    {
+      "id": "s2-spin-arrow",
+      "title": "Now watch the orange spin axle",
+      "presetId": "vec-step-spin",
+      "camera": "overhead",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "This shot hits the right side of the ball. Look at the orange arrow pointing straight up — that's the invisible axle it spins around.",
+        "practical": "Pure sidespin acts like a spinning top. Notice the path stays straight when the cue is held flat.",
+        "technical": "Off-center horizontal strike (a = +0.35R, θ = 0°) generates vertical ω_z > 0 (CCW from above), orienting the orange ω axis upward (+z)."
+      },
+      "allowedControls": ["shoot", "playback", "slowmo"],
+      "allowedOverlays": ["path", "vectors"]
+    },
+    {
+      "id": "s3-tangent-line",
+      "title": "Spot the 90° square corner",
+      "presetId": "vec-step-tangent",
+      "camera": "overhead",
+      "autoShoot": false,
+      "instruction": {
+        "plain": "The dashed line is simple geometry. The bright cyan line makes a square 90° corner with where the yellow ball wants to go. Press Shoot to watch!",
+        "practical": "Notice how the white cue ball hugs the cyan line right at the collision.",
+        "technical": "Pure stun cut shot showing collision normal n, ghost-ball contact point, and perpendicular tangent line t."
+      },
+      "allowedControls": ["shoot", "playback"],
+      "allowedOverlays": ["geometry", "tangent", "path"]
+    }
+  ],
+  "presets": [
+    {
+      "id": "vec-step-speed",
+      "label": "Straight speed arrow",
+      "balls": [{ "id": 0, "x": -0.75, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.6 },
+      "camera": "behind-cue-follow",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.25
+    },
+    {
+      "id": "vec-step-spin",
+      "label": "Vertical spin axle",
+      "balls": [{ "id": 0, "x": -0.70, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0.35, "offsetB": 0, "speedMps": 1.5 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.25
+    },
+    {
+      "id": "vec-step-tangent",
+      "label": "90° square corner",
+      "balls": [
+        { "id": 0, "x": -0.50, "y": -0.028575 },
+        { "id": 1, "x": 0.05, "y": 0.0 }
+      ],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.25, "speedMps": 1.65 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": true, "showTangent": true, "showVectors": false },
+      "playbackSpeed": 0.5
+    }
+  ],
+  "glossaryRefs": ["tangent-line", "sliding"],
+  "relatedIds": ["the-9ft-table", "sliding-vs-rolling"],
+  "tags": ["start-here", "math", "vectors", "angles", "tangent"]
+}
