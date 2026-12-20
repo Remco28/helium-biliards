@@ -41,11 +41,18 @@ interface BilliardsViewportProps {
   onUserOrbit: () => void;
   overlays: OverlayFlags;
   strokePullback: number;
-  /** Optional interactive table picking hooks for Calculators mode. */
+  /** Optional interactive table picking hooks for Calculators & Full Game. */
   onPickBall?: (ballId: number) => void;
   onPickWall?: (wall: 'head' | 'foot' | 'top' | 'bottom') => void;
   onPickPocket?: (pocketId: number) => void;
   onPickSpot?: (x: number, y: number) => void;
+  /** Allow cloth spot picks up to the cushion nose (used in Aim mode, not ball placement). */
+  allowEdgeSpotPick?: boolean;
+  /** Enable mouse-drag power pullback directly along the 3D cue stick. */
+  canPullCue?: boolean;
+  cueSpeedRange?: { min: number; max: number };
+  onPullCueSpeed?: (speedMps: number) => void;
+  onPullCueShoot?: (speedMps: number) => void;
   highlightBallId?: number | null;
   highlightPocketId?: number | null;
   highlightWall?: 'head' | 'foot' | 'top' | 'bottom' | null;
@@ -1092,6 +1099,11 @@ export function BilliardsViewport({
   onPickWall,
   onPickPocket,
   onPickSpot,
+  allowEdgeSpotPick = false,
+  canPullCue = false,
+  cueSpeedRange,
+  onPullCueSpeed,
+  onPullCueShoot,
   highlightBallId,
   highlightPocketId,
   highlightWall,
@@ -1100,8 +1112,34 @@ export function BilliardsViewport({
   const containerRef = useRef<HTMLDivElement>(null);
   const onUserOrbitRef = useRef(onUserOrbit);
   onUserOrbitRef.current = onUserOrbit;
-  const pickCallbacksRef = useRef({ onPickBall, onPickWall, onPickPocket, onPickSpot });
-  pickCallbacksRef.current = { onPickBall, onPickWall, onPickPocket, onPickSpot };
+  const cueRef = useRef(cue);
+  cueRef.current = cue;
+  const pickCallbacksRef = useRef({
+    onPickBall,
+    onPickWall,
+    onPickPocket,
+    onPickSpot,
+    allowEdgeSpotPick,
+  });
+  pickCallbacksRef.current = {
+    onPickBall,
+    onPickWall,
+    onPickPocket,
+    onPickSpot,
+    allowEdgeSpotPick,
+  };
+  const pullConfigRef = useRef({
+    canPullCue,
+    cueSpeedRange: cueSpeedRange ?? { min: 0.4, max: 5.5 },
+    onPullCueSpeed,
+    onPullCueShoot,
+  });
+  pullConfigRef.current = {
+    canPullCue,
+    cueSpeedRange: cueSpeedRange ?? { min: 0.4, max: 5.5 },
+    onPullCueSpeed,
+    onPullCueShoot,
+  };
 
   const sceneRef = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -1138,6 +1176,12 @@ export function BilliardsViewport({
     followSuspended: boolean;
     lastDisplayCbPos: THREE.Vector3 | null;
     lastTipSig: string;
+    lastCameraPreset: CameraPresetId | null;
+    userDistScale: number;
+    lastCueAnchorPhys: THREE.Vector3 | null;
+    lastCueDirPhys: THREE.Vector3 | null;
+    dragPullbackM: number;
+    cueInteractive: boolean;
     applyCameraPreset: (() => void) | null;
   } | null>(null);
 
@@ -1179,7 +1223,13 @@ export function BilliardsViewport({
     controls.minDistance = 0.14;
     controls.maxDistance = 6.5;
     controls.target.set(0, 0.02, 0);
-    const onWheel = () => onUserOrbitRef.current();
+    // Keep Contact/Follow active on wheel zoom instead of dropping to Free (C11).
+    const onWheel = (e: WheelEvent) => {
+      const cur = sceneRef.current;
+      if (!cur) return;
+      const factor = e.deltaY > 0 ? 1.1 : 0.909;
+      cur.userDistScale = Math.min(2.8, Math.max(0.35, cur.userDistScale * factor));
+    };
     renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
 
     // Balanced overhead + gentle side fill lighting so cabinet apron & legs stay readable (`T13`, `P6`).
@@ -1351,6 +1401,12 @@ export function BilliardsViewport({
       followSuspended: false,
       lastDisplayCbPos: null,
       lastTipSig: '0.0065:0.0105',
+      lastCameraPreset: null,
+      userDistScale: 1.0,
+      lastCueAnchorPhys: null,
+      lastCueDirPhys: null,
+      dragPullbackM: 0,
+      cueInteractive: false,
       applyCameraPreset: null,
     };
 
@@ -1373,42 +1429,244 @@ export function BilliardsViewport({
     };
     renderLoop();
 
-    // Click-to-pick raycasting using real table pocket/rail meshes (`P3`) + local `followSuspended` (`A5`)!
+    // Click-to-pick raycasting (C3/C9/C14d/C14e) + direct 3D cue-stick power pullback!
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     const bedPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    let activePointerId: number | null = null;
     let downX = 0;
     let downY = 0;
     let dragged = false;
+    let lastHoverTs = 0;
+    let pullState: {
+      pointerId: number;
+      startX: number;
+      startY: number;
+      startSpeed: number;
+      backX: number;
+      backY: number;
+      pullPx: number;
+      lastSpeed: number;
+    } | null = null;
+
+    const toNdc = (clientX: number, clientY: number) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      return rect;
+    };
+
+    const repositionCueFromPull = (cur: NonNullable<typeof sceneRef.current>) => {
+      if (!cur.lastCueAnchorPhys || !cur.lastCueDirPhys) return;
+      const tipOriginPhys = cur.lastCueAnchorPhys
+        .clone()
+        .addScaledVector(cur.lastCueDirPhys, -(0.012 + cur.dragPullbackM));
+      cur.cueMesh.position.copy(physToThree(tipOriginPhys.x, tipOriginPhys.y, tipOriginPhys.z));
+      const backPoint = tipOriginPhys.clone().addScaledVector(cur.lastCueDirPhys, -1.0);
+      cur.cueMesh.lookAt(physToThree(backPoint.x, backPoint.y, backPoint.z));
+      if (cur.cueGhost.visible) {
+        cur.cueGhost.position.copy(cur.cueMesh.position);
+        cur.cueGhost.quaternion.copy(cur.cueMesh.quaternion);
+      }
+    };
+
+    const finishPull = (commitShoot: boolean) => {
+      const ps = pullState;
+      if (!ps) return;
+      pullState = null;
+      controls.enabled = true;
+      const cur = sceneRef.current;
+      if (cur) {
+        cur.dragPullbackM = 0;
+        repositionCueFromPull(cur);
+        cur.followSuspended = false;
+      }
+      renderer.domElement.style.cursor = '';
+      try {
+        if (renderer.domElement.hasPointerCapture(ps.pointerId)) {
+          renderer.domElement.releasePointerCapture(ps.pointerId);
+        }
+      } catch {
+        // ignore synthetic capture release issues
+      }
+      if (commitShoot && ps.pullPx >= 18 && pullConfigRef.current.onPullCueShoot) {
+        pullConfigRef.current.onPullCueShoot(ps.lastSpeed);
+      } else if (Math.abs(ps.lastSpeed - ps.startSpeed) >= 0.01) {
+        pullConfigRef.current.onPullCueSpeed?.(ps.startSpeed);
+      }
+    };
+
+    const onEscapePull = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && pullState) {
+        e.preventDefault();
+        e.stopPropagation();
+        finishPull(false);
+      }
+    };
+
     const onDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const cur = sceneRef.current;
+      if (!cur) return;
+
+      // Direct 3D cue-stick pullback (capture phase intercepts before OrbitControls!).
+      if (
+        pullConfigRef.current.canPullCue &&
+        cur.cueInteractive &&
+        cur.cueMesh.visible &&
+        cur.lastCueAnchorPhys &&
+        cur.lastCueDirPhys
+      ) {
+        const rect = toNdc(e.clientX, e.clientY);
+        raycaster.setFromCamera(pointerNdc, camera);
+        const cueHits = raycaster.intersectObjects(cur.cueMesh.children, true);
+        if (cueHits.length > 0) {
+          const p0 = physToThree(cur.lastCueAnchorPhys.x, cur.lastCueAnchorPhys.y, cur.lastCueAnchorPhys.z).project(camera);
+          const p1Phys = cur.lastCueAnchorPhys.clone().addScaledVector(cur.lastCueDirPhys, -0.35);
+          const p1 = physToThree(p1Phys.x, p1Phys.y, p1Phys.z).project(camera);
+          let bx = (p1.x - p0.x) * (rect.width / 2);
+          let by = -(p1.y - p0.y) * (rect.height / 2);
+          const blen = Math.hypot(bx, by);
+          if (blen < 6) {
+            bx = 0;
+            by = 1;
+          } else {
+            bx /= blen;
+            by /= blen;
+          }
+          pullState = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            startSpeed: cueRef.current.speedMps,
+            backX: bx,
+            backY: by,
+            pullPx: 0,
+            lastSpeed: cueRef.current.speedMps,
+          };
+          controls.enabled = false;
+          cur.followSuspended = true;
+          renderer.domElement.style.cursor = 'grabbing';
+          try {
+            renderer.domElement.setPointerCapture(e.pointerId);
+          } catch {
+            // ignore synthetic capture failures
+          }
+          e.stopPropagation();
+          return;
+        }
+      }
+
+      activePointerId = e.pointerId;
       downX = e.clientX;
       downY = e.clientY;
       dragged = false;
-      if (sceneRef.current) sceneRef.current.followSuspended = true;
+      cur.followSuspended = true;
     };
+
     const onMove = (e: PointerEvent) => {
-      if (e.buttons === 0 || dragged) return;
-      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) {
-        dragged = true;
-        onUserOrbitRef.current();
-      }
-    };
-    const onUp = (e: PointerEvent) => {
-      // M3: always release local follow suspension on pointerup (including after orbit drags!).
-      if (sceneRef.current) sceneRef.current.followSuspended = false;
-      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
-      const cbs = pickCallbacksRef.current;
-      if (!cbs.onPickBall && !cbs.onPickWall && !cbs.onPickPocket && !cbs.onPickSpot) return;
       const cur = sceneRef.current;
       if (!cur) return;
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      if (pullState && e.pointerId === pullState.pointerId) {
+        const proj = (e.clientX - pullState.startX) * pullState.backX + (e.clientY - pullState.startY) * pullState.backY;
+        const pullPx = Math.max(0, Math.min(220, proj));
+        pullState.pullPx = pullPx;
+        cur.dragPullbackM = (pullPx / 220) * 0.22;
+        repositionCueFromPull(cur);
+        const { min, max } = pullConfigRef.current.cueSpeedRange;
+        const raw = min + (pullPx / 200) * (max - min);
+        const nextSpeed = Number(Math.min(max, Math.max(min, raw)).toFixed(2));
+        if (Math.abs(nextSpeed - pullState.lastSpeed) >= 0.01) {
+          pullState.lastSpeed = nextSpeed;
+          pullConfigRef.current.onPullCueSpeed?.(nextSpeed);
+        }
+        return;
+      }
+
+      if (activePointerId === e.pointerId && !dragged) {
+        if (e.buttons !== 0 && Math.hypot(e.clientX - downX, e.clientY - downY) > 5) {
+          dragged = true;
+          onUserOrbitRef.current();
+        }
+        return;
+      }
+
+      if (e.buttons !== 0) {
+        if (!cur.followSuspended) cur.followSuspended = true;
+        return;
+      }
+
+      // Hover cursor affordance for cue pullback & clickable balls/rails/pockets/cloth (C14e).
+      const now = performance.now();
+      if (now - lastHoverTs < 45) return;
+      lastHoverTs = now;
+      const cbs = pickCallbacksRef.current;
+      const hasPickers = Boolean(cbs.onPickBall || cbs.onPickWall || cbs.onPickPocket || cbs.onPickSpot);
+      if (!pullConfigRef.current.canPullCue && !hasPickers) {
+        if (renderer.domElement.style.cursor) renderer.domElement.style.cursor = '';
+        return;
+      }
+      toNdc(e.clientX, e.clientY);
+      raycaster.setFromCamera(pointerNdc, camera);
+      if (
+        pullConfigRef.current.canPullCue &&
+        cur.cueInteractive &&
+        cur.cueMesh.visible &&
+        raycaster.intersectObjects(cur.cueMesh.children, true).length > 0
+      ) {
+        renderer.domElement.style.cursor = 'grab';
+        return;
+      }
+      if (!hasPickers) {
+        renderer.domElement.style.cursor = '';
+        return;
+      }
+      const ballSet = new Set<THREE.Object3D>();
+      const targets: THREE.Object3D[] = [];
+      for (const [id, m] of cur.ballMeshes.entries()) {
+        if (m.visible && !cur.logicallyPocketed.has(id)) {
+          ballSet.add(m);
+          targets.push(m);
+        }
+      }
+      targets.push(...cur.pocketHitMeshes, ...cur.railHitMeshes, ...cur.blockerHitMeshes);
+      const hits = raycaster.intersectObjects(targets, false);
+      let actionable = false;
+      if (hits.length > 0) {
+        const obj = hits[0].object;
+        if (ballSet.has(obj) && cbs.onPickBall) actionable = true;
+        else if (obj.userData.pocketId !== undefined && cbs.onPickPocket) actionable = true;
+        else if (obj.userData.wallName !== undefined && cbs.onPickWall) actionable = true;
+        else if (obj.userData.pickKind === 'bed' && cbs.onPickSpot) actionable = true;
+      }
+      renderer.domElement.style.cursor = actionable ? 'pointer' : '';
+    };
+
+    const onUp = (e: PointerEvent) => {
+      if (pullState && e.pointerId === pullState.pointerId) {
+        finishPull(e.button === 0);
+        return;
+      }
+      // M3: always release local follow suspension on pointerup (including after orbit drags!).
+      const cur = sceneRef.current;
+      if (cur) cur.followSuspended = false;
+      if (e.button !== 0 || activePointerId !== e.pointerId) return;
+      const wasDragged = dragged;
+      activePointerId = null;
+      dragged = false;
+      // C3: honor `dragged` flag even when orbit drag returns within 5 px of start!
+      if (wasDragged || Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
+      const cbs = pickCallbacksRef.current;
+      if (!cbs.onPickBall && !cbs.onPickWall && !cbs.onPickPocket && !cbs.onPickSpot) return;
+      if (!cur) return;
+      toNdc(e.clientX, e.clientY);
       raycaster.setFromCamera(pointerNdc, camera);
 
       const geom = cur.tableGeom;
       const hx = geom.length / 2;
       const hy = geom.width / 2;
+      const bedMargin = cbs.allowEdgeSpotPick ? 0 : geom.ballRadius;
 
       // M2: raycast ONE combined list (active balls, pocket meshes, cushions, and bed/slate/walnut blockers)
       // and act strictly on the nearest visible surface hit — never picking pockets through cloth/cushions!
@@ -1443,7 +1701,7 @@ export function BilliardsViewport({
         if (obj.userData.pickKind === 'bed' && cbs.onPickSpot) {
           const px = hit.point.x;
           const py = -hit.point.z;
-          if (Math.abs(px) <= hx - geom.ballRadius && Math.abs(py) <= hy - geom.ballRadius) {
+          if (Math.abs(px) <= hx - bedMargin && Math.abs(py) <= hy - bedMargin) {
             cbs.onPickSpot(px, py);
           }
           return;
@@ -1457,20 +1715,39 @@ export function BilliardsViewport({
       if (!raycaster.ray.intersectPlane(bedPlane, pt)) return;
       const px = pt.x;
       const py = -pt.z;
-      if (cbs.onPickSpot && Math.abs(px) <= hx - geom.ballRadius && Math.abs(py) <= hy - geom.ballRadius) {
+      if (cbs.onPickSpot && Math.abs(px) <= hx - bedMargin && Math.abs(py) <= hy - bedMargin) {
         cbs.onPickSpot(px, py);
       }
     };
-    renderer.domElement.addEventListener('pointerdown', onDown);
+
+    const onCancel = (e: PointerEvent) => {
+      if (pullState && e.pointerId === pullState.pointerId) {
+        finishPull(false);
+        return;
+      }
+      if (activePointerId === e.pointerId) {
+        activePointerId = null;
+        dragged = false;
+      }
+      if (sceneRef.current) sceneRef.current.followSuspended = false;
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onDown, true);
     renderer.domElement.addEventListener('pointermove', onMove);
     renderer.domElement.addEventListener('pointerup', onUp);
+    renderer.domElement.addEventListener('pointercancel', onCancel);
+    renderer.domElement.addEventListener('lostpointercapture', onCancel);
+    window.addEventListener('keydown', onEscapePull, true);
 
     // Full deduplicated GPU cleanup on unmount (`T6`!).
     return () => {
       renderer.domElement.removeEventListener('wheel', onWheel);
-      renderer.domElement.removeEventListener('pointerdown', onDown);
+      renderer.domElement.removeEventListener('pointerdown', onDown, true);
       renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerup', onUp);
+      renderer.domElement.removeEventListener('pointercancel', onCancel);
+      renderer.domElement.removeEventListener('lostpointercapture', onCancel);
+      window.removeEventListener('keydown', onEscapePull, true);
       cancelAnimationFrame(rafId);
       ro.disconnect();
       controls.dispose();
@@ -1827,8 +2104,13 @@ export function BilliardsViewport({
         cueAnchorOrigin = contactWorld.clone().addScaledVector(tang, tipR).addScaledVector(dCue, -sideH);
       }
 
+      // Save anchor/direction for smooth 60 fps cue-stick power pullback drags.
+      ctx.lastCueAnchorPhys = cueAnchorOrigin.clone();
+      ctx.lastCueDirPhys = dCue.clone();
+      ctx.cueInteractive = !showSim && !inFollowThrough && !hubHero;
+
       // Clamp follow-through against moving cue-ball advance so slow shots never bury the ferrule inside the ball!
-      let shiftAlongBack = 0.012 + strokePullback;
+      let shiftAlongBack = 0.012 + strokePullback + ctx.dragPullbackM;
       if (inFollowThrough) {
         const rawAdvance = (playTime / 0.11) * 0.055;
         const cbNow = cbFrameNow
@@ -1940,15 +2222,16 @@ export function BilliardsViewport({
       highlightBallId !== null && highlightBallId !== undefined ? frameMap?.get(highlightBallId) : undefined;
     placeBallVectors(targetFrame, ctx.obVelArrow, ctx.obSpinArrow, ctx.obSpinGroup, 0.50, 0.19);
 
-    // 6) Smooth Follow-cam tracking during active playback (`P4`, respects local `followSuspended`!).
+    // 6) Smooth Follow-cam tracking during active playback (`P4`, respects local `followSuspended` & wheel zoom!).
     if (cameraPreset === 'behind-cue-follow' && showSim && !ctx.followSuspended) {
       const cbf = frameMap?.get(cueBallId);
       if (cbf && cbf.pocketId === null && cbf.regime !== 'off_table') {
+        const s = ctx.userDistScale;
         const phi = (cue.aimDeg * Math.PI) / 180;
         const fx = Math.cos(phi);
         const fy = Math.sin(phi);
         const target = physToThree(cbf.pos[0] + fx * 0.45, cbf.pos[1] + fy * 0.45, 0.02);
-        const desiredPos = physToThree(cbf.pos[0] - fx * 0.85, cbf.pos[1] - fy * 0.85, 0.42);
+        const desiredPos = physToThree(cbf.pos[0] - fx * 0.85 * s, cbf.pos[1] - fy * 0.85 * s, 0.42 * s);
         ctx.camera.position.lerp(desiredPos, 0.14);
         ctx.controls.target.lerp(target, 0.18);
       }
@@ -2385,7 +2668,12 @@ export function BilliardsViewport({
     if (!ctx) return;
 
     const applyPreset = () => {
+      if (cameraPreset !== ctx.lastCameraPreset) {
+        ctx.lastCameraPreset = cameraPreset;
+        ctx.userDistScale = 1.0;
+      }
       if (cameraPreset === 'free') return;
+      const s = ctx.userDistScale;
       const aspect = Math.max(0.8, ctx.camera.aspect || 1.6);
       const vFov = (ctx.camera.fov * Math.PI) / 180;
       const tanV = Math.tan(vFov / 2);
@@ -2408,14 +2696,14 @@ export function BilliardsViewport({
       if (cameraPreset === 'behind-cue-contact') {
         const rx = Math.sin(phi);
         const ry = -Math.cos(phi);
-        const distBack = 0.38;
-        const sideOffset = 0.12;
+        const distBack = 0.38 * s;
+        const sideOffset = 0.12 * s;
         const elevOffset = Math.sin((cue.elevationDeg * Math.PI) / 180) * 0.20;
         ctx.camera.position.copy(
           physToThree(
             initCb.x - fx * distBack + rx * sideOffset,
             initCb.y - fy * distBack + ry * sideOffset,
-            R + 0.115 + elevOffset,
+            R + (0.115 + elevOffset) * s,
           ),
         );
         ctx.controls.target.copy(physToThree(initCb.x + fx * 0.03, initCb.y + fy * 0.03, R + 0.035));
@@ -2424,21 +2712,22 @@ export function BilliardsViewport({
         ctx.followSuspended = false;
         // Use currently displayed CB frame when pausing/switching into Follow (`P4`)!
         const liveCb = ctx.lastDisplayCbPos ?? new THREE.Vector3(initCb.x, initCb.y, initCb.z ?? R);
-        ctx.camera.position.copy(physToThree(liveCb.x - fx * 0.85, liveCb.y - fy * 0.85, 0.42));
+        ctx.camera.position.copy(physToThree(liveCb.x - fx * 0.85 * s, liveCb.y - fy * 0.85 * s, 0.42 * s));
         ctx.controls.target.copy(physToThree(liveCb.x + fx * 0.65, liveCb.y + fy * 0.65, 0.02));
       } else if (cameraPreset === 'overhead') {
         // Reserve clear space along the bottom edge so HUD cards never occlude the near corner pockets (G2).
-        const neededY = Math.max(
-          3.2,
-          (ctx.footprint.outerW * 1.18) / tanH,
-          (ctx.footprint.outerH * 1.48) / tanV,
-        );
+        const neededY =
+          Math.max(
+            3.2,
+            (ctx.footprint.outerW * 1.18) / tanH,
+            (ctx.footprint.outerH * 1.48) / tanV,
+          ) * s;
         ctx.camera.position.set(0, neededY, 0.28);
         ctx.controls.target.set(0, 0, 0.26);
       } else if (cameraPreset === 'rail-low') {
-        const neededZ = Math.max(1.85, (ctx.footprint.outerW * 0.80) / tanH);
+        const neededZ = Math.max(1.85, (ctx.footprint.outerW * 0.80) / tanH) * s;
         const shiftX = Math.max(-0.35, Math.min(0.35, initCb.x * 0.25));
-        ctx.camera.position.set(shiftX, 0.42, neededZ);
+        ctx.camera.position.set(shiftX, 0.42 * s, neededZ);
         ctx.controls.target.set(shiftX * 0.65, 0.02, 0.0);
       }
       ctx.controls.update();

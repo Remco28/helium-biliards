@@ -11,6 +11,7 @@ import {
 } from '../game/useFullGameController';
 import { formatTableCode } from '../net/protocol';
 import type { SimResult } from '../physics/types';
+import { AimControl } from './AimControl';
 import { HeliumMini } from './BrandMark';
 import { CueContactWidget } from './CueContactWidget';
 
@@ -70,7 +71,13 @@ export function FullGameTopLeft({
 
   return (
     <div className="t-tl">
-      <button type="button" className="m-btn compact" onClick={onPause}>
+      <button
+        type="button"
+        className="m-btn compact"
+        onClick={onPause}
+        aria-label="Pause menu (Esc)"
+        title="Pause menu (Esc)"
+      >
         <span className="m-key">ESC</span>
       </button>
       <div className="t-pill">
@@ -329,36 +336,6 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
   } = props;
 
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const [aimDraft, setAimDraft] = useState<string>(cue.aimDeg.toFixed(2));
-  const [editingAim, setEditingAim] = useState(false);
-  const canInteractNow = Boolean(match && isMyTurn && !shotBusy && !isAnimatingLive);
-
-  useEffect(() => {
-    if (!canInteractNow) setEditingAim(false);
-  }, [canInteractNow]);
-
-  useEffect(() => {
-    if (!editingAim) setAimDraft(cue.aimDeg.toFixed(2));
-  }, [cue.aimDeg, editingAim]);
-
-  const wrapAim = (deg: number): number => {
-    if (!Number.isFinite(deg)) return 0;
-    const mod = ((((deg + 180) % 360) + 360) % 360) - 180;
-    const res = mod === -180 && deg > 0 ? 180 : mod;
-    return Number(res.toFixed(2));
-  };
-
-  const commitAimDraft = (raw: string) => {
-    const parsed = Number(raw);
-    if (raw.trim() !== '' && Number.isFinite(parsed) && Math.abs(parsed) <= 1e6) {
-      const wrapped = wrapAim(parsed);
-      setCue((c) => ({ ...c, aimDeg: wrapped }));
-      setAimDraft(wrapped.toFixed(2));
-    } else {
-      setAimDraft(cue.aimDeg.toFixed(2));
-    }
-    setEditingAim(false);
-  };
 
   // LOBBY / MATCH SETUP
   if (!match) {
@@ -539,7 +516,12 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
 
   // ACTIVE MATCH
   const objectBalls = match.balls.filter((b) => b.id !== 0);
-  const canInteract = isMyTurn && !shotBusy && !isAnimatingLive;
+  const canInteract = isMyTurn && !shotBusy && !isAnimatingLive && !isReplayingLast;
+  const canShootNow = isMyTurn && !shotBusy && !isAnimatingLive;
+  const hasTweaks =
+    Math.abs(cue.offsetA) >= 0.005 ||
+    Math.abs(cue.offsetB) >= 0.005 ||
+    Math.abs(cue.elevationDeg) >= 0.05;
   const canCallShot = match.config.callShot && !match.isBreakShot;
   const turnHeading =
     match.winner !== null
@@ -554,7 +536,7 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
               : `OPPONENT'S TURN · ${match.players[match.turn]}`
         : `${match.players[match.turn]}'S TURN`;
 
-  const shootDisabled = !canInteract || onlineStatus === 'duplicate-tab';
+  const shootDisabled = !canShootNow || onlineStatus === 'duplicate-tab';
   const shootLabel = isAnimatingLive
     ? 'IN MOTION...'
     : shotBusy
@@ -682,82 +664,24 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
           </div>
         )}
 
+        {isReplayingLast && (
+          <div className="game-status">
+            Replaying previous shot — click <strong>Done</strong> to adjust your next shot.
+          </div>
+        )}
+
         {/* Aim / Speed / Elevation sliders */}
         {canInteract && (
           <div className="t-step-controls">
-            <div className="step-slider">
-              <span className="step-slider-row">
-                <span>Aim angle</span>
-                <span className="nudge-group">
-                  <button
-                    type="button"
-                    className="btn-nudge"
-                    onClick={() => setCue((c) => ({ ...c, aimDeg: wrapAim(c.aimDeg - 0.5) }))}
-                    title="Nudge aim −0.50°"
-                  >
-                    −0.5°
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-nudge"
-                    onClick={() => setCue((c) => ({ ...c, aimDeg: wrapAim(c.aimDeg - 0.05) }))}
-                    title="Fine nudge aim −0.05°"
-                  >
-                    −0.05°
-                  </button>
-                  <input
-                    type="number"
-                    className="aim-num-input"
-                    aria-label="Aim angle in degrees"
-                    step={0.01}
-                    min={-180}
-                    max={180}
-                    value={aimDraft}
-                    onFocus={() => setEditingAim(true)}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAimDraft(val);
-                      const parsed = Number(val);
-                      if (val.trim() !== '' && Number.isFinite(parsed) && Math.abs(parsed) <= 1e6) {
-                        setCue((c) => ({ ...c, aimDeg: wrapAim(parsed) }));
-                      }
-                    }}
-                    onBlur={(e) => commitAimDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.currentTarget.blur();
-                      }
-                    }}
-                  />
-                  <span className="aim-deg-unit">°</span>
-                  <button
-                    type="button"
-                    className="btn-nudge"
-                    onClick={() => setCue((c) => ({ ...c, aimDeg: wrapAim(c.aimDeg + 0.05) }))}
-                    title="Fine nudge aim +0.05°"
-                  >
-                    +0.05°
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-nudge"
-                    onClick={() => setCue((c) => ({ ...c, aimDeg: wrapAim(c.aimDeg + 0.5) }))}
-                    title="Nudge aim +0.50°"
-                  >
-                    +0.5°
-                  </button>
-                </span>
-              </span>
-              <input
-                type="range"
-                aria-label="Aim angle slider"
-                min={-180}
-                max={180}
-                step={0.05}
-                value={cue.aimDeg}
-                onChange={(e) => setCue((c) => ({ ...c, aimDeg: Number(e.target.value) }))}
-              />
-            </div>
+            <AimControl
+              label="Aim angle"
+              value={cue.aimDeg}
+              min={-180}
+              max={180}
+              wrap
+              sliderStep={0.05}
+              onChange={(aimDeg) => setCue((c) => ({ ...c, aimDeg }))}
+            />
             <div className="game-slider-split">
               <label className="step-slider">
                 <span className="step-slider-row">
@@ -766,6 +690,7 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
                 </span>
                 <input
                   type="range"
+                  aria-label="Shot speed slider"
                   min={0.4}
                   max={5.5}
                   step={0.05}
@@ -780,6 +705,7 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
                 </span>
                 <input
                   type="range"
+                  aria-label="Cue lift slider"
                   min={0}
                   max={45}
                   step={0.5}
@@ -787,6 +713,20 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
                   onChange={(e) => setCue((c) => ({ ...c, elevationDeg: Number(e.target.value) }))}
                 />
               </label>
+            </div>
+            <div className="tweaks-foot">
+              <span className="game-hint">Drag cue stick backward to pull &amp; shoot</span>
+              <button
+                type="button"
+                className="btn-nudge"
+                disabled={!hasTweaks}
+                onClick={() =>
+                  setCue((c) => ({ ...c, offsetA: 0, offsetB: 0, elevationDeg: 0 }))
+                }
+                title="Reset tip contact to center and lift to 0° (keeps aim & speed)"
+              >
+                Reset tweaks
+              </button>
             </div>
           </div>
         )}
@@ -900,7 +840,7 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
             onClick={onShoot}
             disabled={shootDisabled}
           >
-            {canInteract && <span className="m-key">SPACE</span>}
+            {canShootNow && <span className="m-key">SPACE</span>}
             <Zap size={15} />
             {shootLabel}
           </button>

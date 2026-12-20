@@ -17,6 +17,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { dispatchShotAudio, getSfxMuted, playLabSfx, preloadPoolAudio, setSfxMuted } from './audio/sfx';
+import { AimControl, SpeedControl } from './components/AimControl';
 import { HeliumMini, HeliumTile } from './components/BrandMark';
 import { CueContactWidget } from './components/CueContactWidget';
 import { EnergyLedgerBar } from './components/EnergyLedgerBar';
@@ -79,10 +80,10 @@ const POCKET_NAMES: Record<number, string> = {
   5: 'Foot-Left',
 };
 
-const CAMERA_OPTIONS: Array<{ id: CameraPresetId; label: string }> = [
-  { id: 'behind-cue-contact', label: 'Contact' },
-  { id: 'behind-cue-follow', label: 'Follow' },
-  { id: 'overhead', label: 'Overhead' },
+const CAMERA_OPTIONS: Array<{ id: CameraPresetId; label: string; keyHint?: string }> = [
+  { id: 'behind-cue-contact', label: 'Contact', keyHint: '2' },
+  { id: 'behind-cue-follow', label: 'Follow', keyHint: '3' },
+  { id: 'overhead', label: 'Overhead', keyHint: '1' },
   { id: 'rail-low', label: 'Rail Low' },
   { id: 'free', label: 'Free' },
 ];
@@ -231,6 +232,23 @@ export function App() {
   const audioTimeRef = useRef(0);
   const firedAudioRef = useRef<Set<number>>(new Set());
   const readerPaneRef = useRef<HTMLDivElement>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
+  const wasModalOpenRef = useRef(false);
+
+  // Restore focus cleanly when Pause or Quick Switcher closes (C5).
+  useEffect(() => {
+    const anyModal = pauseOpen || switcherOpen;
+    if (anyModal && !wasModalOpenRef.current) {
+      lastFocusedRef.current = document.activeElement as HTMLElement | null;
+    } else if (!anyModal && wasModalOpenRef.current) {
+      const prev = lastFocusedRef.current;
+      lastFocusedRef.current = null;
+      if (prev && prev.isConnected) {
+        window.setTimeout(() => prev.focus(), 0);
+      }
+    }
+    wasModalOpenRef.current = anyModal;
+  }, [pauseOpen, switcherOpen]);
 
   // Warm decoded 48 kHz WAV buffers on first user gesture for zero-latency foley.
   useEffect(() => {
@@ -691,13 +709,17 @@ export function App() {
     ],
   );
 
-  // Global keyboard shortcuts: ESC Pause/close, J Quick Lesson Switch, C Camera cycle, Space Shoot.
+  // Global keyboard shortcuts: ESC Pause/close, J Quick Lesson Switch, C Camera cycle, 1/2/3 Cameras, Space Shoot.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const target = e.target as HTMLElement | null;
       const isRangeInput =
         target?.tagName === 'INPUT' && (target as HTMLInputElement).type === 'range';
+      const isButtonLike =
+        target?.tagName === 'BUTTON' ||
+        target?.tagName === 'A' ||
+        target?.getAttribute('role') === 'button';
       const inInput =
         target?.tagName === 'INPUT' ||
         target?.tagName === 'TEXTAREA' ||
@@ -720,7 +742,16 @@ export function App() {
         return;
       }
 
-      if (e.code === 'Space' && (!inInput || isRangeInput) && (showInteractiveTable || view === 'full-game') && !pauseOpen && !switcherOpen && !openGlossary) {
+      // C2: never hijack Space when a focused button/link owns native Space activation!
+      if (
+        e.code === 'Space' &&
+        !isButtonLike &&
+        (!inInput || isRangeInput) &&
+        (showInteractiveTable || view === 'full-game') &&
+        !pauseOpen &&
+        !switcherOpen &&
+        !openGlossary
+      ) {
         e.preventDefault();
         if (view === 'full-game') game.shoot();
         else triggerShoot();
@@ -754,12 +785,30 @@ export function App() {
         return;
       }
 
-      if ((e.key === 'c' || e.key === 'C') && (showInteractiveTable || view === 'full-game') && !pauseOpen && !switcherOpen) {
-        e.preventDefault();
-        setCameraPreset((prev) => {
-          const idx = CAMERA_OPTIONS.findIndex((o) => o.id === prev);
-          return CAMERA_OPTIONS[(idx + 1) % CAMERA_OPTIONS.length].id;
-        });
+      if ((showInteractiveTable || view === 'full-game') && !pauseOpen && !switcherOpen && !openGlossary) {
+        if (e.key === 'c' || e.key === 'C') {
+          e.preventDefault();
+          setCameraPreset((prev) => {
+            const idx = CAMERA_OPTIONS.findIndex((o) => o.id === prev);
+            return CAMERA_OPTIONS[(idx + 1) % CAMERA_OPTIONS.length].id;
+          });
+          return;
+        }
+        if (e.key === '1') {
+          e.preventDefault();
+          setCameraPreset('overhead');
+          return;
+        }
+        if (e.key === '2') {
+          e.preventDefault();
+          setCameraPreset('behind-cue-contact');
+          return;
+        }
+        if (e.key === '3') {
+          e.preventDefault();
+          setCameraPreset('behind-cue-follow');
+          return;
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1279,7 +1328,7 @@ export function App() {
           VIEWS 3–6: FULL-VIEWPORT 3D TABLE (Lesson Table, Sandbox, Calc, Game)
           ================================================================= */}
       {(showInteractiveTable || view === 'full-game') && (
-        <div className="table-shell">
+        <div className="table-shell" inert={pauseOpen || switcherOpen}>
           <div className="hazard-bar" />
 
           <main className="viewport-area arena-bg">
@@ -1311,7 +1360,7 @@ export function App() {
                       setCalcTargetBall(bid);
                       void runCalculator('shot', bid);
                     }
-                  : view === 'full-game' && game.match && game.isMyTurn && !game.shotBusy && !game.isAnimatingLive
+                  : view === 'full-game' && game.match && game.isMyTurn && !game.shotBusy && !game.isAnimatingLive && !game.isReplayingLast
                     ? game.pickMode === 'call' && game.match.config.callShot && !game.match.isBreakShot
                       ? (bid) => {
                           if (bid !== 0) game.setCalledBallId(bid);
@@ -1344,6 +1393,7 @@ export function App() {
                       game.isMyTurn &&
                       !game.shotBusy &&
                       !game.isAnimatingLive &&
+                      !game.isReplayingLast &&
                       game.pickMode === 'call' &&
                       game.match.config.callShot &&
                       !game.match.isBreakShot
@@ -1357,7 +1407,7 @@ export function App() {
                       setCalcTargetSpot(pt);
                       void runCalculator('position', undefined, undefined, undefined, pt);
                     }
-                  : view === 'full-game' && game.match && game.isMyTurn && !game.shotBusy && !game.isAnimatingLive
+                  : view === 'full-game' && game.match && game.isMyTurn && !game.shotBusy && !game.isAnimatingLive && !game.isReplayingLast
                     ? game.pickMode === 'place' && game.match.ballInHand
                       ? (x, y) => game.placeCueBall(x, y)
                       : game.pickMode === 'aim'
@@ -1365,6 +1415,40 @@ export function App() {
                         : undefined
                     : undefined
               }
+              allowEdgeSpotPick={view === 'full-game' && game.pickMode === 'aim'}
+              canPullCue={
+                view === 'full-game'
+                  ? Boolean(game.match && game.isMyTurn && !game.shotBusy && !game.isAnimatingLive && !game.isReplayingLast)
+                  : allowedControls.has('speed') && allowedControls.has('shoot') && !hasShot && !simBusy
+              }
+              cueSpeedRange={
+                view === 'full-game'
+                  ? { min: 0.4, max: 5.5 }
+                  : view === 'sandbox'
+                    ? { min: 0.3, max: 6.0 }
+                    : view === 'calculators'
+                      ? { min: 0.5, max: 5.0 }
+                      : { min: 0.6, max: 3.8 }
+              }
+              onPullCueSpeed={(speedMps) => {
+                if (view === 'full-game') {
+                  game.setCue((c) => ({ ...c, speedMps }));
+                } else {
+                  resetShot();
+                  if (view === 'calculators') invalidateCalcResults();
+                  setCue((c) => ({ ...c, speedMps }));
+                }
+              }}
+              onPullCueShoot={(speedMps) => {
+                if (view === 'full-game') {
+                  game.shootAtSpeed(speedMps);
+                } else {
+                  resetShot();
+                  if (view === 'calculators') invalidateCalcResults();
+                  autoShootPendingRef.current = true;
+                  setCue((c) => ({ ...c, speedMps }));
+                }
+              }}
               highlightBallId={
                 view === 'calculators' && calcMode === 'shot'
                   ? calcTargetBall
@@ -1407,6 +1491,8 @@ export function App() {
               <button
                 type="button"
                 className="m-btn compact"
+                aria-label="Pause menu (Esc)"
+                title="Pause menu (Esc)"
                 onClick={() => {
                   setPauseOpen(true);
                   playLabSfx('ui');
@@ -1511,7 +1597,7 @@ export function App() {
             <div className="t-tr">
               <div className="t-row">
                 <div className="hud-group" role="group" aria-label="Camera presets">
-                  <span className="hud-icon-tag" title="Press C to cycle">
+                  <span className="hud-icon-tag" title="Keys: 1 Overhead · 2 Contact · 3 Follow · C Cycle">
                     <Compass size={12} />
                   </span>
                   {CAMERA_OPTIONS.map((cam) => (
@@ -1520,6 +1606,7 @@ export function App() {
                       type="button"
                       className={`hud-seg-btn ${cameraPreset === cam.id ? 'active' : ''}`}
                       onClick={() => setCameraPreset(cam.id)}
+                      title={cam.keyHint ? `${cam.label} camera (key ${cam.keyHint})` : `${cam.label} camera`}
                     >
                       {cam.label}
                     </button>
@@ -1697,23 +1784,18 @@ export function App() {
                           </label>
                         )}
                         {allowedControls.has('aim') && (
-                          <label className="step-slider">
-                            <span className="step-slider-row">
-                              <span>Aim angle</span>
-                              <span>{cue.aimDeg.toFixed(1)}°</span>
-                            </span>
-                            <input
-                              type="range"
-                              min={-30}
-                              max={30}
-                              step={0.25}
-                              value={cue.aimDeg}
-                              onChange={(e) => {
-                                resetShot();
-                                setCue((c) => ({ ...c, aimDeg: Number(e.target.value) }));
-                              }}
-                            />
-                          </label>
+                          <AimControl
+                            label="Aim angle"
+                            value={cue.aimDeg}
+                            min={-30}
+                            max={30}
+                            wrap={false}
+                            sliderStep={0.05}
+                            onChange={(aimDeg) => {
+                              resetShot();
+                              setCue((c) => ({ ...c, aimDeg }));
+                            }}
+                          />
                         )}
                         {allowedControls.has('elevation') && (
                           <label className="step-slider">
@@ -1948,42 +2030,55 @@ export function App() {
                     )}
 
                     <div className="t-step-controls">
-                      <label className="step-slider">
-                        <span className="step-slider-row">
-                          <span>Aim</span>
-                          <span>{cue.aimDeg.toFixed(1)}°</span>
-                        </span>
-                        <input
-                          type="range"
-                          min={-180}
-                          max={180}
-                          step={0.5}
-                          value={cue.aimDeg}
-                          onChange={(e) => {
-                            resetShot();
-                            invalidateCalcResults();
-                            setCue((c) => ({ ...c, aimDeg: Number(e.target.value) }));
-                          }}
-                        />
-                      </label>
-                      <label className="step-slider">
-                        <span className="step-slider-row">
-                          <span>Speed</span>
-                          <span>{cue.speedMps.toFixed(2)} m/s</span>
-                        </span>
-                        <input
-                          type="range"
+                      <AimControl
+                        label="Aim angle"
+                        value={cue.aimDeg}
+                        min={-180}
+                        max={180}
+                        wrap
+                        sliderStep={0.05}
+                        onChange={(aimDeg) => {
+                          resetShot();
+                          invalidateCalcResults();
+                          setCue((c) => ({ ...c, aimDeg }));
+                        }}
+                      />
+                      <div className="game-slider-split">
+                        <SpeedControl
+                          label="Speed"
+                          value={cue.speedMps}
                           min={0.5}
                           max={5.0}
-                          step={0.05}
-                          value={cue.speedMps}
-                          onChange={(e) => {
+                          sliderStep={0.05}
+                          onChange={(speedMps) => {
                             resetShot();
                             invalidateCalcResults();
-                            setCue((c) => ({ ...c, speedMps: Number(e.target.value) }));
+                            setCue((c) => ({ ...c, speedMps }));
                           }}
                         />
-                      </label>
+                        <label className="step-slider">
+                          <span className="step-slider-row">
+                            <span>Lift</span>
+                            <code>{cue.elevationDeg.toFixed(1)}°</code>
+                          </span>
+                          <input
+                            type="range"
+                            aria-label="Cue lift slider"
+                            min={0}
+                            max={45}
+                            step={0.5}
+                            value={cue.elevationDeg}
+                            onChange={(e) => {
+                              resetShot();
+                              invalidateCalcResults();
+                              setCue((c) => ({ ...c, elevationDeg: Number(e.target.value) }));
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {cue.elevationDeg > 0 && (
+                        <span className="game-hint">Manual lift active · Solve &amp; Aim resets to flat cue (0°).</span>
+                      )}
                     </div>
                   </div>
                 ) : (
@@ -2013,7 +2108,7 @@ export function App() {
                     (view === 'lesson-table' && activeLesson?.id === 'energy-distribution' && hasShot)) && (
                     <EnergyLedgerBar energy={simResult?.energy ?? null} />
                   )}
-                  {view !== 'sandbox' && allowedControls.has('offset') && (
+                  {(view !== 'sandbox' || !drawerOpen) && allowedControls.has('offset') && (
                     <CueContactWidget
                       offsetA={cue.offsetA}
                       offsetB={cue.offsetB}
@@ -2136,17 +2231,36 @@ export function App() {
                   <EnergyLedgerBar energy={simResult?.energy ?? null} />
 
                   <section className="control-section">
-                    <div className="section-label">Cue Strike</div>
-                    <SliderRow
+                    <div className="section-label-row">
+                      <span className="section-label">Cue Strike</span>
+                      <button
+                        type="button"
+                        className="btn-nudge"
+                        disabled={
+                          Math.abs(cue.offsetA) < 0.005 &&
+                          Math.abs(cue.offsetB) < 0.005 &&
+                          Math.abs(cue.elevationDeg) < 0.05
+                        }
+                        onClick={() => {
+                          resetShot();
+                          setCue((c) => ({ ...c, offsetA: 0, offsetB: 0, elevationDeg: 0 }));
+                        }}
+                        title="Reset tip contact to center and lift to 0° (keeps aim & speed)"
+                      >
+                        Reset tweaks
+                      </button>
+                    </div>
+                    <AimControl
                       label="Aim angle"
                       value={cue.aimDeg}
                       min={-180}
                       max={180}
-                      step={0.5}
-                      unit="°"
-                      onChange={(v) => {
+                      wrap
+                      compact
+                      sliderStep={0.05}
+                      onChange={(aimDeg) => {
                         resetShot();
-                        setCue((c) => ({ ...c, aimDeg: v }));
+                        setCue((c) => ({ ...c, aimDeg }));
                       }}
                     />
                     <SliderRow
@@ -2173,6 +2287,7 @@ export function App() {
                         setCue((c) => ({ ...c, speedMps: v }));
                       }}
                     />
+                    <span className="game-hint">Tip: drag 3D cue backward to pull &amp; shoot</span>
                   </section>
 
                   <section className="control-section">
@@ -2359,11 +2474,12 @@ export function App() {
             className="console-modal blueprint-bg"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
-            aria-label="Pause Menu"
+            aria-modal="true"
+            aria-labelledby="pause-modal-title"
           >
             <div className="hazard-bar" />
             <div className="modal-head">
-              <h2>
+              <h2 id="pause-modal-title">
                 <HeliumMini compact /> Paused
               </h2>
               <button
@@ -2383,6 +2499,7 @@ export function App() {
                   </p>
                   <button
                     type="button"
+                    autoFocus
                     className="modal-nav-btn yellow"
                     onClick={() => {
                       const act = pendingPauseLeave;
@@ -2405,6 +2522,7 @@ export function App() {
                 <>
                   <button
                     type="button"
+                    autoFocus
                     className="modal-nav-btn yellow"
                     onClick={closePause}
                   >
@@ -2485,11 +2603,12 @@ export function App() {
             className="console-modal wide blueprint-bg"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
-            aria-label="Quick Lesson Switcher"
+            aria-modal="true"
+            aria-labelledby="switcher-modal-title"
           >
             <div className="hazard-bar" />
             <div className="modal-head">
-              <h2>
+              <h2 id="switcher-modal-title">
                 <HeliumMini compact /> Switch Lesson
               </h2>
               <button

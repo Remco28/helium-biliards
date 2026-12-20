@@ -912,41 +912,58 @@ export function useFullGameController({
     [isMyTurn, shotBusy],
   );
 
-  const shoot = useCallback(() => {
-    const cur = matchRef.current;
-    if (!cur || !isMyTurn || shotBusy || (activeSimRef.current && !isReplayingRef.current)) return;
+  const shootWithCue = useCallback(
+    (shotCue: CueShotConfig) => {
+      const cur = matchRef.current;
+      if (!cur || !isMyTurn || shotBusy || (activeSimRef.current && !isReplayingRef.current)) return;
 
-    const called: CalledShot = {
-      ...(calledBallId !== null ? { ballId: calledBallId } : {}),
-      ...(calledPocketId !== null ? { pocketId: calledPocketId } : {}),
-    };
+      const called: CalledShot = {
+        ...(calledBallId !== null ? { ballId: calledBallId } : {}),
+        ...(calledPocketId !== null ? { pocketId: calledPocketId } : {}),
+      };
 
-    if (modeRef.current === 'online' && syncStateRef.current) {
-      try {
-        const { nextState, message } = buildShotMessage(syncStateRef.current, {
-          aimRad: (cue.aimDeg * Math.PI) / 180,
-          elevationRad: (cue.elevationDeg * Math.PI) / 180,
-          offsetA: cue.offsetA,
-          offsetB: cue.offsetB,
-          cueSpeedMps: cue.speedMps,
-          calledBallId,
-          calledPocketId,
-        });
-        // Do NOT persist stamp before shot settles (prevents reload mid-shot split-brain).
-        commitSyncState(nextState, false);
-        if (tableRef.current) {
-          void tableRef.current.sendShot(message).catch((err) => {
-            setOnlineError(err instanceof Error ? err.message : 'Failed to send shot.');
+      if (modeRef.current === 'online' && syncStateRef.current) {
+        try {
+          const { nextState, message } = buildShotMessage(syncStateRef.current, {
+            aimRad: (shotCue.aimDeg * Math.PI) / 180,
+            elevationRad: (shotCue.elevationDeg * Math.PI) / 180,
+            offsetA: shotCue.offsetA,
+            offsetB: shotCue.offsetB,
+            cueSpeedMps: shotCue.speedMps,
+            calledBallId,
+            calledPocketId,
           });
+          // Do NOT persist stamp before shot settles (prevents reload mid-shot split-brain).
+          commitSyncState(nextState, false);
+          if (tableRef.current) {
+            void tableRef.current.sendShot(message).catch((err) => {
+              setOnlineError(err instanceof Error ? err.message : 'Failed to send shot.');
+            });
+          }
+        } catch (err) {
+          setOnlineError(err instanceof Error ? err.message : 'Cannot shoot right now.');
+          return;
         }
-      } catch (err) {
-        setOnlineError(err instanceof Error ? err.message : 'Cannot shoot right now.');
-        return;
       }
-    }
 
-    void runAndAnimateShot(cur, cue, called, false);
-  }, [isMyTurn, shotBusy, calledBallId, calledPocketId, cue, commitSyncState, runAndAnimateShot]);
+      void runAndAnimateShot(cur, shotCue, called, false);
+    },
+    [isMyTurn, shotBusy, calledBallId, calledPocketId, commitSyncState, runAndAnimateShot],
+  );
+
+  const shoot = useCallback(() => {
+    shootWithCue(cue);
+  }, [shootWithCue, cue]);
+
+  const shootAtSpeed = useCallback(
+    (speedMps: number) => {
+      const clamped = Number(Math.min(5.5, Math.max(0.4, speedMps)).toFixed(2));
+      const nextCue = { ...cue, speedMps: clamped };
+      setCue(nextCue);
+      shootWithCue(nextCue);
+    },
+    [cue, shootWithCue],
+  );
 
   const startReplayLast = useCallback(() => {
     if (!lastSim || shotBusy || (activeSimRef.current && !isReplayingRef.current)) return;
@@ -1063,6 +1080,7 @@ export function useFullGameController({
     placeCueBall,
     aimTowardSpot,
     shoot,
+    shootAtSpeed,
     startReplayLast,
     stopReplayLast,
     copyInviteLink,

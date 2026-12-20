@@ -335,7 +335,8 @@ html, body, #root {
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 800;
-  padding: 4px 9px;
+  min-height: 24px;
+  padding: 2px 9px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -348,7 +349,8 @@ html, body, #root {
 }
 .lvl-toggle.sm button {
   font-size: 9.5px;
-  padding: 2px 6px;
+  min-height: 24px;
+  padding: 2px 7px;
 }
 
 /* ==========================================================================
@@ -984,7 +986,8 @@ html, body, #root {
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 800;
-  padding: 4px 8px;
+  min-height: 24px;
+  padding: 3px 8px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -1161,6 +1164,8 @@ html, body, #root {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
 }
 .step-slider input[type='range'],
 .drawer-body input[type='range'],
@@ -1331,33 +1336,88 @@ html, body, #root {
 }
 .contact-collapse-btn {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   border: 1.5px solid var(--m-ink);
   background: var(--m-yellow);
   color: var(--m-ink);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 12px;
+  line-height: 1;
   font-weight: 900;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 2px;
   cursor: pointer;
 }
 .badge-ok { color: var(--m-green-stamp); font-weight: 900; }
 .badge-err { color: var(--m-red-stamp); font-weight: 900; }
 .badge-warn { color: var(--m-amber); font-weight: 900; }
-.contact-svg { cursor: crosshair; touch-action: none; }
+.contact-svg {
+  cursor: crosshair;
+  touch-action: none;
+  border-radius: 4px;
+}
+.contact-svg:focus-visible {
+  outline: 2.5px solid var(--m-blue);
+  outline-offset: 2px;
+}
+.contact-dir-lbl {
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  font-weight: 900;
+  fill: rgba(18, 21, 24, 0.72);
+  pointer-events: none;
+  user-select: none;
+}
+.contact-plain-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
 .contact-plain {
   font-family: var(--font-body);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 800;
-  text-align: center;
+  text-align: left;
+}
+.contact-center-btn {
+  flex-shrink: 0;
+  font-size: 9px;
 }
 .contact-metrics {
   width: 100%;
   display: flex;
   justify-content: space-between;
+  gap: 4px;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 800;
+}
+.contact-metrics.inputs {
+  align-items: center;
+  gap: 8px;
+}
+.contact-axis-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.contact-axis-field span {
+  font-size: 9.5px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+.tip-num-input {
+  width: 100%;
+  min-width: 38px;
+  flex: 1;
 }
 .contact-metrics.secondary {
   border-top: 1.5px dashed rgba(18, 21, 24, 0.25);
@@ -1765,8 +1825,8 @@ html, body, #root {
   transform: rotate(-0.25deg);
 }
 .contact-widget:not(.embedded) {
-  width: 158px;
-  padding: 7px 8px;
+  width: 184px;
+  padding: 7px 9px;
 }
 .game-variant-grid {
   display: grid;
@@ -1783,6 +1843,10 @@ html, body, #root {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+  align-items: end;
+}
+.game-slider-split .step-slider-row {
+  min-height: 24px;
 }
 .t-step-head .btn-mini,
 .game-status .btn-mini {
@@ -1904,13 +1968,43 @@ html, body, #root {
   font-weight: 700;
   color: rgba(18, 21, 24, 0.72);
 }
+.section-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.tweaks-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
 .nudge-group {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+.nudge-group.compact-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 2px;
+  margin-bottom: 2px;
+}
+.aim-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 .btn-nudge {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
   border: 1.5px solid var(--m-ink);
   border-radius: 2px;
   background: #ffffff;
@@ -1918,14 +2012,20 @@ html, body, #root {
   font-family: var(--font-mono);
   font-size: 9.5px;
   font-weight: 900;
-  padding: 1px 4px;
+  padding: 2px 5px;
   cursor: pointer;
+  white-space: nowrap;
 }
-.btn-nudge:hover {
+.btn-nudge:hover:not(:disabled) {
   background: var(--m-yellow);
 }
+.btn-nudge:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .aim-num-input {
-  width: 64px;
+  width: 60px;
+  min-height: 24px;
   border: 1.5px solid var(--m-ink);
   border-radius: 2px;
   background: #ffffff;
@@ -1933,10 +2033,13 @@ html, body, #root {
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 900;
-  padding: 1px 4px;
+  padding: 2px 4px;
   text-align: right;
   font-variant-numeric: tabular-nums;
   -moz-appearance: textfield;
+}
+.speed-num-input {
+  width: 52px;
 }
 .aim-num-input::-webkit-inner-spin-button,
 .aim-num-input::-webkit-outer-spin-button {
@@ -1945,7 +2048,6 @@ html, body, #root {
 }
 .aim-deg-unit {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 900;
-  margin-left: -2px;
 }

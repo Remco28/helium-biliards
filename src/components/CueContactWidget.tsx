@@ -1,7 +1,9 @@
-import { useRef, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { EquipmentOverrides } from '../content/schema';
 import type { ImpactReport } from '../physics/types';
 import { CrashTestTargetSVG } from './BrandMark';
+
+const MAX_OFFSET_R = 0.92;
 
 interface CueContactWidgetProps {
   offsetA: number;
@@ -16,14 +18,34 @@ interface CueContactWidgetProps {
   onToggleExpand?: () => void;
 }
 
+/** Clamp tip offset vector and re-check AFTER rounding to 0.01R so quantized pairs never exceed 0.92R. */
+function clampOffsetPair(rawA: number, rawB: number): [number, number] {
+  let a = Number.isFinite(rawA) ? rawA : 0;
+  let b = Number.isFinite(rawB) ? rawB : 0;
+  const mag = Math.hypot(a, b);
+  if (mag > MAX_OFFSET_R) {
+    a = (a / mag) * MAX_OFFSET_R;
+    b = (b / mag) * MAX_OFFSET_R;
+  }
+  a = Number(a.toFixed(2));
+  b = Number(b.toFixed(2));
+  const qMag = Math.hypot(a, b);
+  if (qMag > MAX_OFFSET_R) {
+    const scale = MAX_OFFSET_R / qMag;
+    a = Math.trunc(a * scale * 100) / 100;
+    b = Math.trunc(b * scale * 100) / 100;
+  }
+  return [Object.is(a, -0) ? 0 : a, Object.is(b, -0) ? 0 : b];
+}
+
 function describeTipSpot(a: number, b: number): string {
+  if (Math.abs(a) < 0.005 && Math.abs(b) < 0.005) return 'Center ball';
   const parts: string[] = [];
-  if (Math.abs(a) < 0.08 && Math.abs(b) < 0.08) return 'Center ball';
-  if (b > 0.08) parts.push('High (follow)');
-  else if (b < -0.08) parts.push('Low (draw)');
-  if (a > 0.08) parts.push('Right');
-  else if (a < -0.08) parts.push('Left');
-  return parts.join(' · ');
+  if (b >= 0.05) parts.push('High (follow)');
+  else if (b <= -0.05) parts.push('Low (draw)');
+  if (a >= 0.05) parts.push('Right');
+  else if (a <= -0.05) parts.push('Left');
+  return parts.length > 0 ? parts.join(' · ') : 'Near center';
 }
 
 export function CueContactWidget({
@@ -37,7 +59,19 @@ export function CueContactWidget({
   onToggleExpand,
 }: CueContactWidgetProps) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const dragging = useRef(false);
+  const activePointerId = useRef<number | null>(null);
+  const [draftA, setDraftA] = useState(offsetA.toFixed(2));
+  const [draftB, setDraftB] = useState(offsetB.toFixed(2));
+  const [editingA, setEditingA] = useState(false);
+  const [editingB, setEditingB] = useState(false);
+
+  useEffect(() => {
+    if (!editingA) setDraftA(offsetA.toFixed(2));
+  }, [offsetA, editingA]);
+
+  useEffect(() => {
+    if (!editingB) setDraftB(offsetB.toFixed(2));
+  }, [offsetB, editingB]);
 
   const muStatic = overrides.chalkMuStatic ?? 0.6;
   const tipRadius = overrides.tipRadiusM ?? 0.0065;
@@ -46,6 +80,7 @@ export function CueContactWidget({
   const safeSin = muEff / Math.sqrt(1 + muEff * muEff);
   const isOutside = Math.hypot(offsetA, offsetB) > safeSin;
   const isMiscue = isOutside || Boolean(impact?.miscued);
+  const isCentered = Math.abs(offsetA) < 0.005 && Math.abs(offsetB) < 0.005;
 
   // Compact expandable corner badge (R3 #5: B)
   if (!embedded && !expanded && onToggleExpand) {
@@ -61,7 +96,7 @@ export function CueContactWidget({
         className="contact-compact"
         onClick={onToggleExpand}
         title="Click to expand interactive Tip Contact target"
-        aria-label="Expand Tip Contact"
+        aria-label={`Expand Tip Contact (${describeTipSpot(offsetA, offsetB)})`}
       >
         <svg width={sz} height={sz} viewBox={`0 0 ${sz} ${sz}`}>
           <circle cx={c} cy={c} r={r} fill="#f7f5ef" stroke="#111518" strokeWidth="1.8" />
@@ -83,10 +118,10 @@ export function CueContactWidget({
     );
   }
 
-  const size = embedded ? 136 : 112;
+  const size = embedded ? 142 : 122;
   const cx = size / 2;
   const cy = size / 2;
-  const rBall = embedded ? 52 : 43;
+  const rBall = embedded ? 50 : 42;
   const rSafe = Math.min(rBall, safeSin * rBall);
 
   const updateFromEvent = (e: PointerEvent<SVGSVGElement>) => {
@@ -96,18 +131,49 @@ export function CueContactWidget({
     const x = e.clientX - rect.left - rect.width / 2;
     const y = e.clientY - rect.top - rect.height / 2;
     const scale = size / rect.width;
-    let a = (x * scale) / rBall;
-    let b = (-y * scale) / rBall;
-    const mag = Math.hypot(a, b);
-    if (mag > 0.92) {
-      a = (a / mag) * 0.92;
-      b = (b / mag) * 0.92;
+    const [a, b] = clampOffsetPair((x * scale) / rBall, (-y * scale) / rBall);
+    onChange(a, b);
+  };
+
+  const endDrag = (e?: PointerEvent<SVGSVGElement>) => {
+    if (e && activePointerId.current !== null && e.pointerId !== activePointerId.current) return;
+    activePointerId.current = null;
+  };
+
+  const onSvgKeyDown = (e: KeyboardEvent<SVGSVGElement>) => {
+    const step = e.shiftKey ? 0.01 : 0.05;
+    let next: [number, number] | null = null;
+    if (e.key === 'ArrowLeft') next = clampOffsetPair(offsetA - step, offsetB);
+    else if (e.key === 'ArrowRight') next = clampOffsetPair(offsetA + step, offsetB);
+    else if (e.key === 'ArrowUp') next = clampOffsetPair(offsetA, offsetB + step);
+    else if (e.key === 'ArrowDown') next = clampOffsetPair(offsetA, offsetB - step);
+    else if (e.key === 'Home' || e.key === '0') next = [0, 0];
+    if (!next) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onChange(next[0], next[1]);
+  };
+
+  const commitAxis = (axis: 'a' | 'b', raw: string) => {
+    const parsed = Number(raw);
+    if (raw.trim() !== '' && Number.isFinite(parsed)) {
+      const [na, nb] = axis === 'a' ? clampOffsetPair(parsed, offsetB) : clampOffsetPair(offsetA, parsed);
+      onChange(na, nb);
+      setDraftA(na.toFixed(2));
+      setDraftB(nb.toFixed(2));
+    } else if (axis === 'a') {
+      setDraftA(offsetA.toFixed(2));
+    } else {
+      setDraftB(offsetB.toFixed(2));
     }
-    onChange(Number(a.toFixed(2)), Number(b.toFixed(2)));
+    if (axis === 'a') setEditingA(false);
+    else setEditingB(false);
   };
 
   const tipX = cx + offsetA * rBall;
   const tipY = cy - offsetB * rBall;
+  const spotLabel = describeTipSpot(offsetA, offsetB);
+  const ariaLabel = `Cue tip target: ${spotLabel}, side ${offsetA >= 0 ? '+' : ''}${offsetA.toFixed(2)}R, height ${offsetB >= 0 ? '+' : ''}${offsetB.toFixed(2)}R${isMiscue ? ', miscue risk' : ', safe'}. Use arrow keys to adjust, Shift for 0.01R steps, Home or 0 to center.`;
 
   return (
     <div className={`contact-widget ${embedded ? 'embedded' : ''}`}>
@@ -123,6 +189,7 @@ export function CueContactWidget({
               className="contact-collapse-btn"
               onClick={onToggleExpand}
               aria-label="Collapse Tip Contact"
+              title="Collapse Tip Contact"
             >
               −
             </button>
@@ -135,19 +202,29 @@ export function CueContactWidget({
         height={size}
         viewBox={`0 0 ${size} ${size}`}
         className="contact-svg"
+        tabIndex={0}
+        role="group"
+        aria-label={ariaLabel}
+        onKeyDown={onSvgKeyDown}
         onPointerDown={(e) => {
-          dragging.current = true;
-          (e.currentTarget as Element).setPointerCapture(e.pointerId);
+          if (e.button !== 0) return;
+          activePointerId.current = e.pointerId;
+          try {
+            (e.currentTarget as Element).setPointerCapture(e.pointerId);
+          } catch {
+            // ignore synthetic capture failures
+          }
           updateFromEvent(e);
         }}
         onPointerMove={(e) => {
-          if (dragging.current) updateFromEvent(e);
+          if (activePointerId.current === e.pointerId) updateFromEvent(e);
         }}
-        onPointerUp={() => {
-          dragging.current = false;
-        }}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
         onDoubleClick={() => onChange(0, 0)}
       >
+        <title>Drag, use arrow keys (Shift for 0.01R), or double-click to center</title>
         <defs>
           <radialGradient id="cb-shade-mix" cx="38%" cy="32%" r="68%">
             <stop offset="0%" stopColor="#fbf8f1" />
@@ -155,6 +232,11 @@ export function CueContactWidget({
             <stop offset="100%" stopColor="#b8b0a0" />
           </radialGradient>
         </defs>
+        {/* Cardinal orientation labels (never obscure the safe-grip zone) */}
+        <text x={cx} y={9} textAnchor="middle" className="contact-dir-lbl">TOP</text>
+        <text x={cx} y={size - 2} textAnchor="middle" className="contact-dir-lbl">LOW</text>
+        <text x={4} y={cy + 3} textAnchor="start" className="contact-dir-lbl">L</text>
+        <text x={size - 4} y={cy + 3} textAnchor="end" className="contact-dir-lbl">R</text>
         <circle cx={cx} cy={cy} r={rBall} fill="url(#cb-shade-mix)" stroke="#121518" strokeWidth="2.2" />
         {/* 0.5R guide ring + clock face crosshairs */}
         <circle cx={cx} cy={cy} r={rBall * 0.5} fill="none" stroke="rgba(18,21,24,0.16)" strokeWidth="1" />
@@ -171,12 +253,75 @@ export function CueContactWidget({
           strokeDasharray="3.5 2.5"
         />
         {/* Prop 6: Crash-test black/yellow target dot */}
-        <CrashTestTargetSVG cx={tipX} cy={tipY} r={8} />
+        <CrashTestTargetSVG cx={tipX} cy={tipY} r={7.5} />
       </svg>
-      <div className="contact-plain">{describeTipSpot(offsetA, offsetB)}</div>
-      <div className="contact-metrics">
-        <span>a {offsetA >= 0 ? `+${offsetA.toFixed(2)}` : offsetA.toFixed(2)}R</span>
-        <span>b {offsetB >= 0 ? `+${offsetB.toFixed(2)}` : offsetB.toFixed(2)}R</span>
+      <div className="contact-plain-row">
+        <span className="contact-plain">{spotLabel}</span>
+        <button
+          type="button"
+          className="btn-nudge contact-center-btn"
+          disabled={isCentered}
+          onClick={() => onChange(0, 0)}
+          title="Reset tip strike to center ball (double-click dial or press 0 / Home)"
+        >
+          Center
+        </button>
+      </div>
+      <div className="contact-metrics inputs">
+        <label className="contact-axis-field">
+          <span>a</span>
+          <input
+            type="number"
+            className="aim-num-input tip-num-input"
+            aria-label="Horizontal tip offset a in ball radii"
+            step={0.01}
+            min={-MAX_OFFSET_R}
+            max={MAX_OFFSET_R}
+            value={draftA}
+            onFocus={() => setEditingA(true)}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setDraftA(raw);
+              const parsed = Number(raw);
+              if (raw.trim() !== '' && Number.isFinite(parsed)) {
+                const [na, nb] = clampOffsetPair(parsed, offsetB);
+                onChange(na, nb);
+              }
+            }}
+            onBlur={(e) => commitAxis('a', e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
+          <span>R</span>
+        </label>
+        <label className="contact-axis-field">
+          <span>b</span>
+          <input
+            type="number"
+            className="aim-num-input tip-num-input"
+            aria-label="Vertical tip offset b in ball radii"
+            step={0.01}
+            min={-MAX_OFFSET_R}
+            max={MAX_OFFSET_R}
+            value={draftB}
+            onFocus={() => setEditingB(true)}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setDraftB(raw);
+              const parsed = Number(raw);
+              if (raw.trim() !== '' && Number.isFinite(parsed)) {
+                const [na, nb] = clampOffsetPair(offsetA, parsed);
+                onChange(na, nb);
+              }
+            }}
+            onBlur={(e) => commitAxis('b', e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
+          <span>R</span>
+        </label>
       </div>
       {impact && (
         <div className="contact-metrics secondary">
