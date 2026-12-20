@@ -1291,6 +1291,7 @@ export function App() {
               initialBalls={view === 'full-game' ? HUB_RACK_BALLS : balls}
               cueBallId={view === 'full-game' ? 0 : cueBallId}
               cue={view === 'full-game' ? HUB_CUE : cue}
+              equipmentOverrides={view === 'full-game' ? undefined : overrides}
               simResult={view === 'full-game' ? null : simResult}
               playTime={view === 'full-game' ? 0 : playTime}
               isPlaying={view === 'full-game' ? false : isPlaying}

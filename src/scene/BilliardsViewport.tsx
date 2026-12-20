@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type {
   CameraPresetId,
   CueShotConfig,
+  EquipmentOverrides,
   OverlayFlags,
   TablePresetBall,
 } from '../content/schema';
@@ -29,6 +30,8 @@ interface BilliardsViewportProps {
   initialBalls: TablePresetBall[];
   cueBallId: number;
   cue: CueShotConfig;
+  /** Optional equipment overrides so tip shape (dime/nickel/flat) & chalk color reflect live (`G6b`, `C3`). */
+  equipmentOverrides?: EquipmentOverrides;
   simResult: SimResult | null;
   playTime: number;
   isPlaying: boolean;
@@ -869,10 +872,31 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): {
   return { group, pocketHitMeshes, railHitMeshes, blockerHitMeshes };
 }
 
+/** Build closed leather cue tip + spherical crown matching live `tipRadiusM` / `tipCurvatureM` (`G6b`). */
+function buildTipCrownGeometry(tipR: number, crownR: number, sideH = 0.003): THREE.BufferGeometry {
+  const safeTipR = Math.max(0.004, Math.min(0.0085, tipR));
+  const safeCrownR = Math.max(safeTipR * 1.02, crownR);
+  const maxTheta = Math.asin(safeTipR / safeCrownR);
+  const profile: THREE.Vector2[] = [
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(safeTipR, 0),
+    new THREE.Vector2(safeTipR, sideH),
+  ];
+  for (let i = 1; i <= 12; i++) {
+    const th = maxTheta * (1 - i / 12);
+    const r = Math.sin(th) * safeCrownR;
+    const h = sideH + (Math.cos(th) - Math.cos(maxTheta)) * safeCrownR;
+    profile.push(new THREE.Vector2(r, h));
+  }
+  const geo = new THREE.LatheGeometry(profile, 24);
+  geo.rotateX(-Math.PI / 2); // +Y height becomes -Z forward tip peak!
+  return geo;
+}
+
 /**
- * American pool cue oriented with tip peak near `z = -0.0052` and butt extending along **`+Z`**:
+ * American pool cue oriented with tip peak along `-Z` and butt extending along **`+Z`**:
  * - ALL cylinders use `rotateX(-Math.PI / 2)` so `radiusTop` sits at `-Z` (front) and tapers smoothly thicker rearward!
- * - Closed `LatheGeometry` leather tip matches physics `tip_radius = 6.5 mm` & `crown_curvature = 10.5 mm`,
+ * - Closed `LatheGeometry` leather tip matches physics `tip_radius` & `crown_curvature`,
  *   welded directly to the ferrule face at `z = 0.000` (`0.0 mm` gap!).
  */
 function buildCueMesh(tipColor = 0x3b76a8): THREE.Group {
@@ -880,24 +904,8 @@ function buildCueMesh(tipColor = 0x3b76a8): THREE.Group {
   const mapleTex = createMapleTexture();
   const walnutTex = createWalnutTexture();
 
-  // Closed leather tip + spherical crown (r_tip = 6.5 mm, r_crown = 10.5 mm).
-  const tipR = 0.0065;
-  const crownR = 0.0105;
-  const sideH = 0.003;
-  const maxTheta = Math.asin(tipR / crownR);
-  const profile: THREE.Vector2[] = [
-    new THREE.Vector2(0, 0),
-    new THREE.Vector2(tipR, 0),
-    new THREE.Vector2(tipR, sideH),
-  ];
-  for (let i = 1; i <= 10; i++) {
-    const th = maxTheta * (1 - i / 10);
-    const r = Math.sin(th) * crownR;
-    const h = sideH + (Math.cos(th) - Math.cos(maxTheta)) * crownR;
-    profile.push(new THREE.Vector2(r, h));
-  }
-  const tipGeo = new THREE.LatheGeometry(profile, 24);
-  tipGeo.rotateX(-Math.PI / 2); // +Y height becomes -Z forward tip peak!
+  // Closed leather tip + spherical crown (default r_tip = 6.5 mm, r_crown = 10.5 mm).
+  const tipGeo = buildTipCrownGeometry(0.0065, 0.0105, 0.003);
   const tipMat = new THREE.MeshStandardMaterial({ color: tipColor, roughness: 0.94 });
   const tip = new THREE.Mesh(tipGeo, tipMat);
   tip.name = 'cueTip';
@@ -1071,6 +1079,7 @@ export function BilliardsViewport({
   initialBalls,
   cueBallId,
   cue,
+  equipmentOverrides,
   simResult,
   playTime,
   isPlaying,
@@ -1128,6 +1137,7 @@ export function BilliardsViewport({
     footprint: TableFootprint;
     followSuspended: boolean;
     lastDisplayCbPos: THREE.Vector3 | null;
+    lastTipSig: string;
     applyCameraPreset: (() => void) | null;
   } | null>(null);
 
@@ -1340,6 +1350,7 @@ export function BilliardsViewport({
       footprint,
       followSuspended: false,
       lastDisplayCbPos: null,
+      lastTipSig: '0.0065:0.0105',
       applyCameraPreset: null,
     };
 
@@ -1498,6 +1509,12 @@ export function BilliardsViewport({
       ctx.blockerHitMeshes = rebuilt.blockerHitMeshes;
       ctx.tableGeom = activeGeom;
       ctx.footprint = buildTableFootprint(activeGeom);
+      // Refit shadow frustum if table dimensions ever change (`LOW 7`).
+      const sb = new THREE.Box3(
+        new THREE.Vector3(-ctx.footprint.outerW - 0.1, -0.82, -ctx.footprint.outerH - 0.1),
+        new THREE.Vector3(ctx.footprint.outerW + 0.1, 0.35, ctx.footprint.outerH + 0.1),
+      );
+      fitDirectionalShadowCamera(ctx.keyLight, sb, 0.32);
     }
 
     const geom = ctx.tableGeom;
@@ -1771,13 +1788,27 @@ export function BilliardsViewport({
         ? new THREE.Vector3(...simResult!.impact.contactNormal).normalize()
         : basis.contactNormal;
 
-      // True crown-sphere center alignment (`C1`, A1): r_tip=6.5 mm, r_crown=10.5 mm, sideH=3 mm.
-      const tipR = 0.0065;
-      const crownR = 0.0105;
+      // True crown-sphere center alignment (`C1`, `G6b`): uses live `tipRadiusM` & `tipCurvatureM`!
+      const tipR = Math.max(0.004, Math.min(0.0085, equipmentOverrides?.tipRadiusM ?? 0.0065));
+      const crownR = Math.max(tipR * 1.02, equipmentOverrides?.tipCurvatureM ?? 0.0105);
       const sideH = 0.003;
-      const maxTheta = Math.asin(tipR / crownR); // ~38.2°
+      const tipSig = `${tipR.toFixed(5)}:${crownR.toFixed(5)}`;
+      if (ctx.lastTipSig !== tipSig) {
+        ctx.lastTipSig = tipSig;
+        const newTipGeo = buildTipCrownGeometry(tipR, crownR, sideH);
+        const mainTip = ctx.cueMesh.getObjectByName('cueTip') as THREE.Mesh | undefined;
+        const ghostTip = ctx.cueGhost.getObjectByName('cueTip') as THREE.Mesh | undefined;
+        if (mainTip) {
+          mainTip.geometry.dispose();
+          mainTip.geometry = newTipGeo;
+        }
+        if (ghostTip) {
+          ghostTip.geometry = newTipGeo; // shared geometry owned by mainTip; disposed on replace/unmount
+        }
+      }
+      const maxTheta = Math.asin(tipR / crownR);
       const cosMax = Math.cos(maxTheta);
-      const zSphereFromOrigin = cosMax * crownR - sideH; // +5.252 mm rearward from ferrule origin
+      const zSphereFromOrigin = cosMax * crownR - sideH;
       const cosAlpha = Math.max(1e-4, Math.min(1, -dCue.dot(contactNormal)));
       const alphaRad = Math.acos(cosAlpha);
 
@@ -1811,15 +1842,17 @@ export function BilliardsViewport({
       const backPoint = tipOriginPhys.clone().addScaledVector(dCue, -1.0);
       ctx.cueMesh.lookAt(physToThree(backPoint.x, backPoint.y, backPoint.z));
 
-      // Tip chalk recovery strictly for off-center hits (`C3`); neutral chalk blue otherwise.
+      // Tip chalk color: authoritative `chalkMuStatic` when provided (handles dead-center hits too, `G6b`/`C3`!).
       const tipObj = ctx.cueMesh.getObjectByName('cueTip') as THREE.Mesh | undefined;
       if (tipObj && tipObj.material instanceof THREE.MeshStandardMaterial) {
-        let inferredLowChalk = false;
-        if (simResult && simResult.impact.miscueRatio > 0.05 && simResult.impact.strikeNormalAngleDeg > 2) {
+        let lowChalk = false;
+        if (equipmentOverrides?.chalkMuStatic !== undefined) {
+          lowChalk = equipmentOverrides.chalkMuStatic < 0.35;
+        } else if (simResult && simResult.impact.miscueRatio > 0.05 && simResult.impact.strikeNormalAngleDeg > 2) {
           const tanA = Math.tan((simResult.impact.strikeNormalAngleDeg * Math.PI) / 180);
-          inferredLowChalk = tanA / simResult.impact.miscueRatio < 0.35;
+          lowChalk = tanA / simResult.impact.miscueRatio < 0.35;
         }
-        tipObj.material.color.setHex(inferredLowChalk ? 0x6b4f3a : 0x3b76a8);
+        tipObj.material.color.setHex(lowChalk ? 0x6b4f3a : 0x3b76a8);
       }
 
       // Stencil-masked ghost clone activates strictly when tapered cue intersects a solid rail (`C2`, A6).
@@ -1920,7 +1953,7 @@ export function BilliardsViewport({
         ctx.controls.target.lerp(target, 0.18);
       }
     }
-  }, [initialBalls, cueBallId, cue, simResult, playTime, isPlaying, overlays.showVectors, strokePullback, highlightBallId, hubHero, cameraPreset]);
+  }, [initialBalls, cueBallId, cue, equipmentOverrides, simResult, playTime, isPlaying, overlays.showVectors, strokePullback, highlightBallId, hubHero, cameraPreset]);
 
   // Rebuild sharp layered 3D overlays (exact event splitting, smooth capped tubes, unified footprint!).
   useEffect(() => {
