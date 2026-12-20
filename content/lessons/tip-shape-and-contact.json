@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "id": "tip-shape-and-contact",
+  "kind": "lesson",
+  "phase": 2,
+  "order": 3,
+  "estimatedMinutes": 2,
+  "title": "Tip Shape & Contact Precision",
+  "question": "Does a dime-shaped, nickel-shaped, or flat leather tip really change how you hit the cue ball?",
+  "summary": {
+    "plain": "A rounder tip meets the ball at a smaller, sharper spot (easier spin near the edges), while a flattened tip spreads the contact out and slips sooner if edges glaze over.",
+    "practical": "Players shape tips to a nickel (balanced) or dime (tighter spin precision). Never let a tip mushroom flat without scuffing and chalking.",
+    "technical": "Tip radius r_tip (default 6.5 mm / 13 mm dia) and crown curvature R_tip (dime ≈ 9.1 mm, nickel ≈ 10.5 mm, flat ≥ 50 mm) gently modulate contact compliance and effective static friction bonus in the miscue cone."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "Look at the end of a pool cue up close: it isn't flat like a broomstick — it's curved like the edge of a coin. A rounder curve (dime) grabs tightly with a pinpoint spot, whereas a flattened tip can contact unpredictably off its edge.",
+        "practical": "A nickel curve is the most forgiving everyday shape. Keep it lightly scuffed so chalk powder actually has rough leather fibers to cling to.",
+        "technical": "In the core model, effective static friction includes a small curvature compliance term (tip_radius / tip_curvature) capped at 0.45 × 0.04, keeping realistic limits while preserving crisp tip-radius geometry."
+      }
+    },
+    {
+      "type": "callout",
+      "id": "c1",
+      "tone": "tip",
+      "title": "Tip shape helps, chalk does the heavy lifting",
+      "text": {
+        "plain": "A great tip shape gives you a clean, predictable contact spot — but chalk creates almost all of the anti-slip grip.",
+        "practical": "If you start miscuing repeatedly, scuff and chalk first before blaming your aim.",
+        "technical": "Moving from flat (R_tip = 50 mm) to dime (R_tip = 9.1 mm) yields only a small Δμ_t,eff boost compared to chalking (μ_t: 0.15 → 0.60+)."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-nickel-contact",
+      "title": "Inspect a nickel-shaped tip contact",
+      "presetId": "tip-nickel-demo",
+      "camera": "behind-cue-contact",
+      "autoShoot": false,
+      "instruction": {
+        "plain": "Here is our default 13 mm tip with a nickel curve right near the edge of the safe ring. Press Shoot to see it grip cleanly.",
+        "practical": "Try dragging the tip dot slightly farther outward and see how quickly the safe ring approaches.",
+        "technical": "r_tip = 6.5 mm, R_tip = 10.5 mm (nickel), offset a = +0.50R, μ_t = 0.60 — clean no-slip strike."
+      },
+      "allowedControls": ["shoot", "playback", "offset", "chalk"],
+      "allowedOverlays": ["path", "vectors"]
+    },
+    {
+      "id": "s2-flat-edge",
+      "title": "Now try a worn, flat tip on the same hit",
+      "presetId": "tip-flat-demo",
+      "camera": "behind-cue-contact",
+      "autoShoot": false,
+      "instruction": {
+        "plain": "Same ball, same spot — now using a flattened tip with worn chalk! Press Shoot and watch it struggle to grab.",
+        "practical": "A glazed, flat tip loses margin for error at the exact moment you need strong English.",
+        "technical": "R_tip = 50 mm (flat) + μ_t,s = 0.50, offset a = +0.52R — pushed right onto the miscue threshold."
+      },
+      "allowedControls": ["shoot", "playback", "chalk"],
+      "allowedOverlays": ["path", "vectors"]
+    }
+  ],
+  "presets": [
+    {
+      "id": "tip-nickel-demo",
+      "label": "Nickel tip clean grip",
+      "balls": [{ "id": 0, "x": -0.65, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0.50, "offsetB": 0, "speedMps": 1.7 },
+      "overrides": { "tipRadiusM": 0.0065, "tipCurvatureM": 0.0105, "chalkMuStatic": 0.60 },
+      "camera": "behind-cue-contact",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.4
+    },
+    {
+      "id": "tip-flat-demo",
+      "label": "Flat worn tip edge",
+      "balls": [{ "id": 0, "x": -0.65, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0.52, "offsetB": 0, "speedMps": 1.7 },
+      "overrides": { "tipRadiusM": 0.0065, "tipCurvatureM": 0.050, "chalkMuStatic": 0.50 },
+      "camera": "behind-cue-contact",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.4
+    }
+  ],
+  "glossaryRefs": ["cue-ball", "miscue", "english", "friction"],
+  "relatedIds": ["tip-offset-clock-face", "qa-why-miscue"],
+  "tags": ["cue-contact", "tip-shape", "equipment", "chalk"]
+}

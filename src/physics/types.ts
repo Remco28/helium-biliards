@@ -169,4 +169,5 @@ export interface PositionOptionResult {
   cueSpeedMps: number;
   errorM: number;
   finalPos: [number, number, number];
+  reachable: boolean;
 }

@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "id": "tip-offset-clock-face",
+  "kind": "lesson",
+  "phase": 2,
+  "order": 1,
+  "estimatedMinutes": 2,
+  "title": "Tip Offset & the Clock Face",
+  "question": "Where on the cue ball do you strike to create follow, draw, stun, or sidespin?",
+  "summary": {
+    "plain": "Picture a clock face painted on the back of the cue ball: 12 o'clock rolls forward (follow), 6 o'clock pulls back (draw), and 9 or 3 o'clock adds sideways spin.",
+    "practical": "Stay inside the safe chalk ring (roughly half a radius from center) until you are confident with your stroke — drifting outside it triggers a miscue.",
+    "technical": "Tip offset (a, b) in the cue's cross-sectional frame produces lever arm r_c and torque τ = r_c × J_cue: vertical b controls ω_y (follow/draw) while horizontal a controls ω_z (English) and horizontal squirt."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "When you push a ball dead center, it glides straight ahead with no spin. Push off-center, and you twist the ball at the same time — just like brushing the edge of a globe to make it spin.",
+        "practical": "Use the simple clock face shown below when reading shot instructions or clicking the tip widget in Sandbox and Calculators.",
+        "technical": "Wait — remember that offset (a, b) is normalized to ball radius R. Because contact angle satisfies sin(α) = √(a² + b²), hitting farther than ~0.52R with chalked static friction μ_t ≈ 0.60 approaches the miscue limit."
+      }
+    },
+    {
+      "type": "diagram",
+      "id": "d1",
+      "diagramId": "tip-clock-face",
+      "title": "The cue-ball clock face",
+      "caption": {
+        "plain": "The dashed teal circle marks the safe grip zone with fresh chalk. Stay inside it for reliable spins.",
+        "practical": "Start every new shot by asking: do I want 12 (follow), center (stun), 6 (draw), or a touch of 9/3 (English)?",
+        "technical": "At (a, b), torque magnitude scales with √(a² + b²) · R · J_cue while angular impulse acts strictly perpendicular to both r_c and cue axis d_cue."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-draw-hit",
+      "title": "6 o'clock: backspin (draw)",
+      "presetId": "clock-draw-demo",
+      "camera": "behind-cue-contact",
+      "autoShoot": false,
+      "instruction": {
+        "plain": "Look down the shaft at the cue ball! The dot sits low at 6 o'clock. Press Shoot to watch the cue ball bite the cloth and pull back toward you!",
+        "practical": "Watch how the contact view shows exactly where the tip meets the cue ball before the shot moves.",
+        "technical": "a = 0, b = -0.50R (below center, well inside chalk cone): imparts strong negative ω_y so the cue ball draws back after colliding."
+      },
+      "allowedControls": ["shoot", "playback", "offset"],
+      "allowedOverlays": ["path", "vectors"]
+    },
+    {
+      "id": "s2-english-hit",
+      "title": "3 o'clock: right English (sidespin)",
+      "presetId": "clock-english-demo",
+      "camera": "behind-cue-contact",
+      "autoShoot": false,
+      "instruction": {
+        "plain": "Now move to 3 o'clock on the right side. Press Shoot and watch the orange spin axle stand straight up like a spinning top!",
+        "practical": "Drag the tip dot anywhere around the clock face and re-shoot to feel every spin direction right away.",
+        "technical": "a = +0.45R, b = 0: pure horizontal offset generates ω_z (vertical spin axis) plus slight leftward squirt."
+      },
+      "allowedControls": ["shoot", "playback", "offset"],
+      "allowedOverlays": ["path", "vectors"]
+    }
+  ],
+  "presets": [
+    {
+      "id": "clock-draw-demo",
+      "label": "6 o'clock draw demo",
+      "balls": [
+        { "id": 0, "x": -0.55, "y": 0.0 },
+        { "id": 1, "x": 0.05, "y": 0.0 }
+      ],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.50, "speedMps": 2.2 },
+      "camera": "behind-cue-contact",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.5
+    },
+    {
+      "id": "clock-english-demo",
+      "label": "3 o'clock right English",
+      "balls": [{ "id": 0, "x": -0.70, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0.45, "offsetB": 0, "speedMps": 1.6 },
+      "camera": "behind-cue-contact",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.35
+    }
+  ],
+  "glossaryRefs": ["cue-ball", "follow", "draw", "english", "stun", "miscue"],
+  "relatedIds": ["straight-in-stun", "cue-elevation", "qa-why-miscue"],
+  "tags": ["cue-contact", "spin", "offset", "clock-face", "draw", "follow"]
+}

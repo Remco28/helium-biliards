@@ -11,6 +11,8 @@
     "technical": "Cue-ball deflection angle ψ arises from lateral momentum exchange between the ball mass m and the cue's effective front-end mass m_e: tan(ψ) ≈ -(2.5 a c) / (1 + m/m_e + 2.5(1 - a²)), where a is normalized horizontal offset and c = √(1 - a² - b²)."
   },
   "destinations": [
-    { "type": "lesson", "id": "qa-why-miscue", "label": "Q&A: Chalk & Miscue" }
+    { "type": "lesson", "id": "squirt-deflection", "label": "Lesson: Squirt (Cue-Ball Deflection)" },
+    { "type": "lesson", "id": "cue-weight-and-end-mass", "label": "Lesson: Cue Weight & End-Mass" },
+    { "type": "lesson", "id": "qa-why-miscue", "label": "Q&A: Why does chalk stop a miscue?" }
   ]
 }

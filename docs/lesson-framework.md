@@ -25,11 +25,11 @@ Each glossary entry stores:
 - `id`, `term`, `aliases` (auto-matching inside lesson text)
 - `summary` with **all 3 comprehension levels**: `plain`, `practical`, `technical`
 - `symbol` / `units` (optional, e.g., `μ_s`, dimensionless)
-- `destinations`: typed deep links into the app:
-  - `{ type: "lesson", id: "sliding-vs-rolling" }`
-  - `{ type: "sandbox", presetId: "stun-to-roll-9ft" }`
-  - `{ type: "calculator", tool: "shot" | "wall" | "positioning", presetId?: string }`
-  - `{ type: "glossary", id: "natural-roll" }`
+- `destinations`: typed deep links supported today in `src/content/schema.ts`:
+  - `{ type: "lesson", id: "sliding-vs-rolling", label: "Lesson: Sliding vs. Rolling" }`
+  - `{ type: "table", lessonId: "sliding-vs-rolling", stepIndex: 1, label: "Table: Watch friction grab" }`
+  - `{ type: "sandbox", presetId: "stun-slide-demo", label: "Sandbox: Sliding vs. rolling" }`
+  - *(Planned future destination types: `"calculator"` and `"glossary"` cross-jumps.)*
 
 ---
 
@@ -100,76 +100,87 @@ export type CameraPresetId =
   | 'rail-low'             // Low side view for jump/hop & sliding→rolling
   | 'free';                // User-positioned 3D camera
 
-export interface CustomCamera {
-  preset: CameraPresetId;
-  position?: [number, number, number]; // SI meters (table-centered frame)
-  target?: [number, number, number];
-  fov?: number;
-}
-
 export interface TablePreset {
   id: string;
-  tablePresetId: string; // e.g., "wpa-9ft-default"
+  label: string;
   balls: Array<{
     id: number;            // 0 = cue ball, 1..15 = object balls
     x: number;             // meters
     y: number;
     z?: number;            // defaults to R (resting on slate)
   }>;
-  cue?: {
+  cueBallId?: number;      // defaults to 0
+  cue: {
     aimDeg: number;
     elevationDeg: number;  // 0 = level, >0 = butt raised
     offsetA: number;       // normalized [-1, 1] horizontal tip offset
     offsetB: number;       // normalized [-1, 1] vertical tip offset
     speedMps: number;      // cue speed at impact (m/s)
   };
-  equipmentOverrides?: {
+  overrides?: {
     cueMassKg?: number;
     endMassKg?: number;
     tipRadiusM?: number;
-    chalkFriction?: number;
+    tipCurvatureM?: number;
+    chalkMuStatic?: number;
+    chalkMuKinetic?: number;
     clothSlidingMu?: number;
     clothRollingMu?: number;
+    clothSpinMu?: number;
     cushionHeightRatio?: number;
+    gripFirmness?: number;
+    bridgeLengthM?: number;
   };
-  camera: CustomCamera;
-  overlays?: {
-    showVectors?: boolean;
-    showGhostBall?: boolean;
-    showGeometricLine?: boolean;
-    showPhysicsLine?: boolean;
-    showTangentLine?: boolean;
-    showContactZoom?: boolean;
-    showMiscueCone?: boolean;
-    showEnergyBar?: boolean;
-  };
+  camera: CameraPresetId;
+  overlays?: Partial<{
+    showPath: boolean;
+    showGeometry: boolean;
+    showTangent: boolean;
+    showVectors: boolean;
+  }>;
   playbackSpeed?: number;  // e.g., 0.25 for quarter-speed slow motion
 }
 
 export type LessonBlock =
   | { type: 'prose'; id: string; text: TriLevelText }
   | { type: 'callout'; id: string; tone: 'note' | 'myth' | 'tip'; title: string; text: TriLevelText }
-  | { type: 'equation'; id: string; label: string; latex: string; caption: TriLevelText }
-  | { type: 'shot-trigger'; id: string; label: string; presetId: string; description: TriLevelText }
-  | { type: 'parameter-slider'; id: string; parameter: string; min: number; max: number; step: number; unit: string; caption: TriLevelText }
-  | { type: 'compare-ab'; id: string; labelA: string; presetA: string; labelB: string; presetB: string; caption: TriLevelText }
-  | { type: 'diagram'; id: string; diagramId: string; caption: TriLevelText };
+  | { type: 'equation'; id: string; label: string; formula: string; caption: TriLevelText }
+  | { type: 'diagram'; id: string; diagramId: string; title: string; caption: TriLevelText };
+  // Planned future block types: shot-trigger, parameter-slider, compare-ab
 
 export interface LessonModule {
   schemaVersion: 1;
-  id: string;                 // stable slug, e.g. "sliding-vs-rolling"
+  id: string;                     // stable slug, e.g. "sliding-vs-rolling"
   kind: ModuleKind;
-  phase: 1 | 2 | 3 | 4 | 'qa'; // curriculum grouping or standalone Q&A shelf
+  phase: 0 | 1 | 2 | 3 | 4 | 'qa'; // curriculum phase (0 = visual math basics) or standalone Q&A shelf
   order: number;
+  estimatedMinutes: number;       // honest short-sitting estimate
   title: string;
-  question: string;           // One concrete observable question this answers
+  question: string;               // One concrete observable question this answers
   summary: TriLevelText;
-  blocks: LessonBlock[];
-  presets: TablePreset[];     // Interactive table scenes bundled right with the lesson
-  glossaryRefs: string[];     // Explicit term IDs (auto-linking also matches aliases)
+  blocks: LessonBlock[];          // View 1: Spacious Reading View (no live 3D table)
+  steps: LessonStep[];            // View 2: Scripted Interactive Table View
+  presets: TablePreset[];         // Interactive table scenes bundled right with the lesson
+  glossaryRefs: string[];         // Explicit term IDs verified by validate-content.mjs
   relatedIds: string[];
   tags: string[];
-  sourceNotes?: string[];     // Literature / Dr. Dave / Mathavan references for verification
+  sourceNotes?: string[];         // Literature / Dr. Dave / Mathavan references for verification
+}
+
+export type GlossaryDestination =
+  | { type: 'lesson'; id: string; label: string }
+  | { type: 'table'; lessonId: string; stepIndex?: number; label: string }
+  | { type: 'sandbox'; presetId: string; label: string };
+
+export interface GlossaryEntry {
+  schemaVersion: 1;
+  id: string;
+  term: string;
+  aliases: string[];
+  symbol?: string;
+  units?: string;
+  summary: TriLevelText;
+  destinations: GlossaryDestination[];
 }
 ```
 
@@ -179,11 +190,12 @@ export interface LessonModule {
 
 1. Drop a new file into `content/lessons/<slug>.json` (or use a template helper / CLI later).
 2. Add any brand-new terms to `content/glossary/<term>.json` (with `plain`, `practical`, and `technical` explanations + destination links).
-3. Run the automated **content validator**:
-   - Verifies schema compliance (`schemaVersion`, required `TriLevelText` fields — no missing level!).
-   - Verifies every `glossaryRefs` and `relatedIds` target actually exists (zero dead links!).
-   - Verifies every `preset` is physically valid (balls inside playing surface, zero ball overlaps, valid parameter ranges).
-   - Optionally runs the Rust/WASM solver on every lesson preset in headless tests to confirm the shot doesn't break or clip!
+3. Run `npm run validate` (`scripts/validate-content.mjs`):
+   - Verifies schema compliance (`schemaVersion`, `kind`, `phase`, `order`, `estimatedMinutes`, required `TriLevelText` fields — no missing level!).
+   - Verifies every `glossaryRefs`, `relatedIds`, and glossary `destinations` target actually exists (zero dead links!).
+   - Verifies every `preset` is physically valid (balls inside the 9 ft playing bed, zero ball overlaps, valid `control`/`overlay`/`camera` whitelists).
+   - Warns on declared `glossaryRefs` that aren't referenced anywhere in the lesson text/aliases and validates `diagramId`s against known SVGs.
+   - Companion Rust test (`crates/physics-core/tests/presets.rs`) executes every lesson preset through the real solver to confirm zero NaN/Inf, zero off-table escapes, and balanced energy ledgers.
 4. The app automatically discovers the module at build time via `import.meta.glob` — zero manual route registration.
 
 ---

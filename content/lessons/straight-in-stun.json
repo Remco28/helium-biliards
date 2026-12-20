@@ -3,7 +3,7 @@
   "id": "straight-in-stun",
   "kind": "lesson",
   "phase": 1,
-  "order": 3,
+  "order": 5,
   "estimatedMinutes": 2,
   "title": "Straight-In Hit & Energy Transfer",
   "question": "How does a cue ball stop dead in place while launching the object ball forward?",
@@ -44,7 +44,7 @@
       "instruction": {
         "plain": "Hit slightly below center and the white ball hands off its energy and parks right in place.",
         "practical": "Watch the path stay orange (sliding) right up to the yellow 1-ball.",
-        "technical": "b = -0.55R, v_c = 1.65 m/s: initial backspin cancels cloth spin-up so the cue ball arrives at true stun (ω_y ≈ 0) and parks dead (+0.1 cm)."
+        "technical": "b = -0.55R, v_c = 1.65 m/s: initial backspin cancels cloth spin-up so the cue ball arrives near true stun (ω_y ≈ 0) and parks right beside the impact spot (+2.9 cm)."
       },
       "allowedControls": ["shoot", "playback"],
       "allowedOverlays": ["path", "vectors"]
@@ -90,7 +90,7 @@
       "playbackSpeed": 0.5
     }
   ],
-  "glossaryRefs": ["stun", "sliding", "natural-roll"],
+  "glossaryRefs": ["stun", "sliding", "follow"],
   "relatedIds": ["sliding-vs-rolling", "cut-angles-ghost-ball"],
   "tags": ["basics", "collision", "energy", "stun", "follow"]
 }

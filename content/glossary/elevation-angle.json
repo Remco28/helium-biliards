@@ -11,7 +11,7 @@
     "technical": "Cue elevation θ rotates the strike axis d_cue = cos(θ)·f_xy - sin(θ)·ẑ. Downward impulse triggers an oblique ball–slate collision (e_bs, μ_bs); when post-bounce v_z > 0 the ball becomes airborne. Combining θ > 0 with horizontal offset a tilts ω₀ along the travel axis, generating lateral cloth friction (swerve/massé)."
   },
   "destinations": [
-    { "type": "lesson", "id": "the-9ft-table", "label": "Lesson: The 9 ft Table" },
-    { "type": "sandbox", "presetId": "cut-stun-tangent", "label": "Sandbox: Experiment with cue elevation" }
+    { "type": "lesson", "id": "cue-elevation", "label": "Lesson: Cue Elevation (Jump & Swerve)" },
+    { "type": "table", "lessonId": "cue-elevation", "stepIndex": 1, "label": "Table: Watch a jump rebound" }
   ]
 }

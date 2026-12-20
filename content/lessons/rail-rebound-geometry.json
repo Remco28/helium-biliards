@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "id": "rail-rebound-geometry",
+  "kind": "lesson",
+  "phase": 1,
+  "order": 7,
+  "estimatedMinutes": 3,
+  "title": "Rail Rebound Geometry",
+  "question": "Does a ball really bounce off a pool table cushion like light off a mirror?",
+  "summary": {
+    "plain": "Close — but real rubber cushions compress, push down from above center, and grab sidespin, bending rebounds wider or tighter than pure mirror angles.",
+    "practical": "Running English widens the bounce angle and keeps speed alive. Check English kills speed and makes the ball rebound much steeper toward straight back.",
+    "technical": "Simple 2D reflection assumes e_c = 1 and μ_c = 0. Real cushions contact at nose height h_c ≈ 0.635·(2R) with speed-dependent restitution e_c(v_n) and rubber friction μ_c = 0.14 (Mathavan 3D sub-stepped impulse)."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "If you roll a cue ball into a rail with no sideways spin, it bounces out almost like a mirror reflection — only slightly shorter because soft rubber absorbs a bit of energy. Add sideways spin, though, and the rubber grabs the ball and twists its rebound angle sharply.",
+        "practical": "A classic tip from the diamond system: aim at the point one ball-radius inside the cushion nose (where the ball's center actually turns around), not the wooden rail behind it.",
+        "technical": "Speed-dependent compression lowers e_c(v_n) = 0.86 - 0.025·|v_n| (clamped ≥ 0.55), causing hard bank shots to rebound shorter (closer to normal) than soft ones."
+      }
+    },
+    {
+      "type": "diagram",
+      "id": "d1",
+      "diagramId": "rail-reflection",
+      "title": "Mirror angle vs. running & check English",
+      "caption": {
+        "plain": "Spinning WITH the rebound opens the angle wider; spinning AGAINST it tightens the angle sharply.",
+        "practical": "Try the Wall Calculator after this lesson to see exactly how much physics shifts your aim from the mirror line.",
+        "technical": "At the elevated cushion nose (dz = h_c - R ≈ +7.7 mm), tangential slip v_t = v_rail + (r_c × ω)_rail produces stick-or-slip impulse J_t ≤ μ_c·J_n."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-clean-bank",
+      "title": "No sidespin: near-mirror bounce",
+      "presetId": "rail-clean-rebound",
+      "camera": "overhead",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Watch the cue ball hit the top rail cleanly with no sidespin. It bounces back nearly like a mirror — slightly tighter from rubber energy loss.",
+        "practical": "Always check the rebound angle on slow vs. fast hits too; harder hits compress the rubber deeper.",
+        "technical": "offsetA = 0, speed = 1.9 m/s into top cushion (y = +W/2): baseline rebound with no vertical ω_z."
+      },
+      "allowedControls": ["shoot", "playback", "speed"],
+      "allowedOverlays": ["path", "vectors"]
+    },
+    {
+      "id": "s2-running-english",
+      "title": "Now add running sidespin!",
+      "presetId": "rail-running-spin",
+      "camera": "overhead",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Same aim into the rail — now hitting the right side of the cue ball so the spin kicks it forward along the rail. Watch it shoot out dramatically wider!",
+        "practical": "Try dragging the tip dot to the opposite side (left / check English) and watch the rebound suddenly kill speed and bounce much straighter back.",
+        "technical": "offsetA = +0.45R (right English approaching the +y top rail while moving toward +x) creates CCW spin (+ω_z), driving running English (+x friction push from the rubber nose)."
+      },
+      "allowedControls": ["shoot", "playback", "offset"],
+      "allowedOverlays": ["path", "vectors"]
+    }
+  ],
+  "presets": [
+    {
+      "id": "rail-clean-rebound",
+      "label": "Clean rail rebound",
+      "balls": [{ "id": 0, "x": -0.60, "y": -0.15 }],
+      "cue": { "aimDeg": 48, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.9 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.5
+    },
+    {
+      "id": "rail-running-spin",
+      "label": "Running English rebound",
+      "balls": [{ "id": 0, "x": -0.60, "y": -0.15 }],
+      "cue": { "aimDeg": 48, "elevationDeg": 0, "offsetA": 0.45, "offsetB": 0, "speedMps": 1.9 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.5
+    }
+  ],
+  "glossaryRefs": ["english", "cushion-nose", "diamond-system", "cue-ball"],
+  "relatedIds": ["the-9ft-table", "tip-offset-clock-face"],
+  "tags": ["basics", "rail", "cushion", "bank", "english"]
+}

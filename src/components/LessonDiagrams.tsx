@@ -18,6 +18,14 @@ export function LessonDiagram({ diagramId }: { diagramId: string }) {
       return <StraightEnergyHandoffDiagram />;
     case 'chalk-friction-cone':
       return <ChalkFrictionConeDiagram />;
+    case 'tip-clock-face':
+      return <TipClockFaceDiagram />;
+    case 'cue-elevation':
+      return <CueElevationDiagram />;
+    case 'rail-reflection':
+      return <RailReflectionDiagram />;
+    case 'throw-gear':
+      return <ThrowGearDiagram />;
     default:
       return null;
   }
@@ -302,6 +310,149 @@ function ChalkFrictionConeDiagram() {
       <text x="522" y="96" fill="#eef1f4" fontSize="12.5" fontWeight="600" fontFamily="Inter, sans-serif">Tiny safe zone</text>
       <text x="522" y="116" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">Same spot slips right off</text>
       <text x="522" y="133" fill="#ef4444" fontSize="11.5" fontWeight="600" fontFamily="Inter, sans-serif">and causes a miscue!</text>
+    </svg>
+  );
+}
+
+function TipClockFaceDiagram() {
+  return (
+    <svg viewBox="0 0 680 210" className="lesson-svg" role="img" aria-label="Cue ball clock face showing follow, stun, draw, and English tip offsets">
+      <rect x="4" y="4" width="672" height="202" rx="2" fill="#14171b" stroke="#2a2f37" />
+      <circle cx="155" cy="105" r="78" fill="#f0ebe0" stroke="#9aa3af" strokeWidth="1.5" />
+      {/* Safe chalk ring (~0.52R) */}
+      <circle cx="155" cy="105" r="44" fill="rgba(46,196,182,0.16)" stroke="#0e8a7d" strokeWidth="1.6" strokeDasharray="4 3" />
+      <line x1="77" y1="105" x2="233" y2="105" stroke="rgba(18,20,23,0.18)" />
+      <line x1="155" y1="27" x2="155" y2="183" stroke="rgba(18,20,23,0.18)" />
+      {/* Tip dots */}
+      <circle cx="155" cy="67" r="6.5" fill="#2ec4b6" stroke="#111315" />
+      <circle cx="155" cy="105" r="6" fill="#eef1f4" stroke="#111315" strokeWidth="1.8" />
+      <circle cx="155" cy="143" r="6.5" fill="#f5821f" stroke="#111315" />
+      <circle cx="117" cy="105" r="6.5" fill="#38bdf8" stroke="#111315" />
+      <circle cx="193" cy="105" r="6.5" fill="#38bdf8" stroke="#111315" />
+      <text x="155" y="46" textAnchor="middle" fill="#111315" fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">12</text>
+      <text x="155" y="170" textAnchor="middle" fill="#111315" fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">6</text>
+      <text x="95" y="109" textAnchor="middle" fill="#111315" fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">9</text>
+      <text x="215" y="109" textAnchor="middle" fill="#111315" fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">3</text>
+
+      <text x="280" y="54" fill="#2ec4b6" fontSize="13" fontWeight="700" fontFamily="JetBrains Mono, monospace">12 O’CLOCK — FOLLOW (TOPSPIN)</text>
+      <text x="280" y="72" fill="#cbd5e1" fontSize="12" fontFamily="Inter, sans-serif">Ball rolls forward faster; chases past impact.</text>
+
+      <text x="280" y="102" fill="#eef1f4" fontSize="13" fontWeight="700" fontFamily="JetBrains Mono, monospace">CENTER — PURE STUN / SLIDE</text>
+      <text x="280" y="120" fill="#cbd5e1" fontSize="12" fontFamily="Inter, sans-serif">Leaves straight off the tip with zero initial spin.</text>
+
+      <text x="280" y="148" fill="#f5821f" fontSize="13" fontWeight="700" fontFamily="JetBrains Mono, monospace">6 O’CLOCK — DRAW (BACKSPIN)</text>
+      <text x="280" y="166" fill="#cbd5e1" fontSize="12" fontFamily="Inter, sans-serif">Pulls backward after hitting an object ball.</text>
+
+      <text x="280" y="190" fill="#38bdf8" fontSize="12.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">9 &amp; 3 O’CLOCK — LEFT / RIGHT ENGLISH (SIDESPIN)</text>
+    </svg>
+  );
+}
+
+function CueElevationDiagram() {
+  return (
+    <svg viewBox="0 0 680 206" className="lesson-svg" role="img" aria-label="Level cue versus raised cue butt hitting downward into the slate">
+      <defs>
+        <marker id="el-or" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5821f" />
+        </marker>
+        <marker id="el-tl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#2ec4b6" />
+        </marker>
+      </defs>
+      <rect x="4" y="4" width="326" height="198" rx="2" fill="#14171b" stroke="#2a2f37" />
+      <text x="18" y="28" fill="#2ec4b6" fontSize="12" fontWeight="700" fontFamily="JetBrains Mono, monospace">LEVEL CUE (θ ≈ 0°)</text>
+      <line x1="20" y1="146" x2="312" y2="146" stroke="#2a627d" strokeWidth="4" />
+      <line x1="56" y1="118" x2="188" y2="118" stroke="#d4b88c" strokeWidth="6" strokeLinecap="round" />
+      <circle cx="222" cy="118" r="26" fill="#f0ebe0" stroke="#9aa3af" />
+      <line x1="250" y1="118" x2="304" y2="118" stroke="#2ec4b6" strokeWidth="2.8" markerEnd="url(#el-tl)" />
+      <text x="18" y="176" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">All push stays flat across the cloth.</text>
+      <text x="18" y="191" fill="#9aa3af" fontSize="11" fontFamily="Inter, sans-serif">Pure sidespin travels straight (no swerve).</text>
+
+      <rect x="350" y="4" width="326" height="198" rx="2" fill="#14171b" stroke="#f5821f" />
+      <text x="364" y="28" fill="#f5821f" fontSize="12" fontWeight="700" fontFamily="JetBrains Mono, monospace">RAISED BUTT (θ = 35°–45°)</text>
+      <line x1="366" y1="146" x2="658" y2="146" stroke="#2a627d" strokeWidth="4" />
+      <line x1="398" y1="54" x2="508" y2="108" stroke="#d4b88c" strokeWidth="6" strokeLinecap="round" />
+      <circle cx="534" cy="118" r="26" fill="#f0ebe0" stroke="#9aa3af" />
+      <path d="M 538 144 Q 584 62 642 96" fill="none" stroke="#f5821f" strokeWidth="2.8" strokeDasharray="5 3" markerEnd="url(#el-or)" />
+      <text x="364" y="176" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">Pushes downward into slate; ball bounces up.</text>
+      <text x="364" y="191" fill="#f5821f" fontSize="11" fontFamily="Inter, sans-serif">With side offset: tilts spin axis → swerve/massé.</text>
+    </svg>
+  );
+}
+
+function RailReflectionDiagram() {
+  return (
+    <svg viewBox="0 0 680 202" className="lesson-svg" role="img" aria-label="Mirror angle rail reflection versus running and check English">
+      <defs>
+        <marker id="rr-wht" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#eef1f4" />
+        </marker>
+        <marker id="rr-tl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#2ec4b6" />
+        </marker>
+        <marker id="rr-or" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5821f" />
+        </marker>
+      </defs>
+      <rect x="4" y="4" width="672" height="194" rx="2" fill="#14171b" stroke="#2a2f37" />
+      <rect x="20" y="18" width="640" height="22" fill="#3a2318" stroke="#63402d" />
+      <rect x="20" y="40" width="640" height="142" fill="#1a4e67" stroke="#2a627d" />
+      {/* Virtual cushion nose line (1 radius below rail) */}
+      <line x1="20" y1="62" x2="660" y2="62" stroke="rgba(255,255,255,0.22)" strokeDasharray="4 4" />
+      {/* Normal line */}
+      <line x1="340" y1="40" x2="340" y2="176" stroke="rgba(255,255,255,0.28)" strokeDasharray="4 4" />
+      {/* Incoming shot */}
+      <line x1="160" y1="168" x2="324" y2="69" stroke="#eef1f4" strokeWidth="2.6" markerEnd="url(#rr-wht)" />
+      <circle cx="340" cy="62" r="18" fill="rgba(240,235,224,0.22)" stroke="#eef1f4" strokeWidth="1.5" strokeDasharray="3 3" />
+      {/* Mirror ideal */}
+      <line x1="340" y1="62" x2="518" y2="168" stroke="#eef1f4" strokeWidth="2" strokeDasharray="6 4" markerEnd="url(#rr-wht)" />
+      {/* Running English widens */}
+      <line x1="340" y1="62" x2="592" y2="146" stroke="#2ec4b6" strokeWidth="2.8" markerEnd="url(#rr-tl)" />
+      {/* Check English narrows */}
+      <line x1="340" y1="62" x2="438" y2="172" stroke="#f5821f" strokeWidth="2.8" markerEnd="url(#rr-or)" />
+
+      <text x="530" y="130" fill="#2ec4b6" fontSize="11.5" fontWeight="700" fontFamily="Inter, sans-serif">Running spin (wider)</text>
+      <text x="480" y="176" fill="#eef1f4" fontSize="11" fontFamily="Inter, sans-serif">Mirror angle</text>
+      <text x="352" y="176" fill="#f5821f" fontSize="11.5" fontWeight="700" fontFamily="Inter, sans-serif">Check spin (tighter)</text>
+      <text x="36" y="112" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">The ball center bounces</text>
+      <text x="36" y="128" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">one ball-radius off the nose.</text>
+    </svg>
+  );
+}
+
+function ThrowGearDiagram() {
+  return (
+    <svg viewBox="0 0 680 194" className="lesson-svg" role="img" aria-label="Cut-induced throw nudging the object ball off the ghost-ball line">
+      <defs>
+        <marker id="tg-wht" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#eef1f4" />
+        </marker>
+        <marker id="tg-yel" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#e8b923" />
+        </marker>
+        <marker id="tg-or" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5821f" />
+        </marker>
+      </defs>
+      <rect x="4" y="4" width="672" height="186" rx="2" fill="#14171b" stroke="#2a2f37" />
+      <rect x="20" y="18" width="640" height="158" fill="#1a4e67" stroke="#2a627d" />
+      {/* Incoming cue ball */}
+      <line x1="88" y1="120" x2="256" y2="120" stroke="#eef1f4" strokeWidth="2.4" strokeDasharray="6 4" markerEnd="url(#tg-wht)" />
+      <circle cx="284" cy="120" r="24" fill="rgba(240,235,224,0.18)" stroke="#eef1f4" strokeWidth="1.6" strokeDasharray="4 3" />
+      {/* Object ball */}
+      <circle cx="326" cy="96" r="24" fill="#e8b923" stroke="#111315" strokeWidth="1.2" />
+      <text x="319" y="101" fill="#111315" fontSize="13" fontWeight="700" fontFamily="Inter, sans-serif">1</text>
+      {/* Pure geometry line */}
+      <line x1="326" y1="96" x2="548" y2="38" stroke="#eef1f4" strokeWidth="2" strokeDasharray="6 4" markerEnd="url(#tg-wht)" />
+      {/* Real thrown line (exaggerated slightly for visibility) */}
+      <line x1="326" y1="96" x2="562" y2="72" stroke="#f5821f" strokeWidth="3" markerEnd="url(#tg-or)" />
+      {/* Friction arrow at contact */}
+      <line x1="306" y1="106" x2="322" y2="122" stroke="#e8b923" strokeWidth="2.4" markerEnd="url(#tg-yel)" />
+
+      <text x="488" y="34" fill="#eef1f4" fontSize="11.5" fontFamily="Inter, sans-serif">Ghost-ball geometry</text>
+      <text x="488" y="92" fill="#f5821f" fontSize="12" fontWeight="700" fontFamily="Inter, sans-serif">Real path (thrown slightly)</text>
+      <text x="58" y="54" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">Rubbing friction drags the</text>
+      <text x="58" y="70" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">object ball a few degrees sideways.</text>
     </svg>
   );
 }

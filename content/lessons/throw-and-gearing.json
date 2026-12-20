@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "id": "throw-and-gearing",
+  "kind": "lesson",
+  "phase": 3,
+  "order": 2,
+  "estimatedMinutes": 3,
+  "title": "Throw & Gearing English",
+  "question": "Why does rubbing friction between two balls nudge the target ball off its straight-line aim?",
+  "summary": {
+    "plain": "When the white cue ball hits a yellow ball at an angle, their smooth surfaces briefly grip and drag the yellow ball slightly sideways off the dashed geometry line.",
+    "practical": "Slow cut shots throw the most. Add a touch of outside sidespin ('gearing English') so the two touching edges roll together like gears, canceling the rub!",
+    "technical": "Tangential Coulomb impulse J_t ≤ μ_bb(v_slip)·J_n creates cut-induced throw (peaking near ~20°–35° cuts at slow speeds). Setting ω_z so v_slip,t = 0 yields gearing English and eliminates throw."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "Pure geometry assumes pool balls are magically slippery like wet ice. Real phenolic resin balls grab slightly when they brush past each other — pulling the object ball slightly fuller than your ghost-ball line expects.",
+        "practical": "Two tricks instantly tame throw: hitting firmer cuts down the friction grip, and applying just the right outside sidespin matches the two ball surfaces like meshing gears.",
+        "technical": "Velocity-dependent friction μ_bb(v) decays from 0.095 (static) toward 0.035 (dynamic) with decay speed 1.5 m/s, matching published throw attenuation at firm speeds."
+      }
+    },
+    {
+      "type": "diagram",
+      "id": "d1",
+      "diagramId": "throw-gear",
+      "title": "Cut-induced throw at ball–ball contact",
+      "caption": {
+        "plain": "Orange shows the real thrown path pulled gently off the dashed pure-geometry line.",
+        "practical": "Compare a slow cut against a firm cut, then watch the Shot Calculator compensate automatically.",
+        "technical": "Outside English imparting opposing surface motion at the contact patch shrinks v_rel,t → 0 (gearing condition: ω_z = +v·sin(cut)/R)."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-slow-throw",
+      "title": "Slow cut shot (maximum throw)",
+      "presetId": "throw-slow-cut",
+      "camera": "overhead",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Watch closely at the hit: the yellow ball drifts slightly off the dashed straight-line geometry! That gap is throw.",
+        "practical": "Try increasing the Speed slider and pressing Shoot again to watch the throw shrink.",
+        "technical": "Slow speed (1.0 m/s) keeps slip velocity low so μ_bb(v_slip) remains high, maximizing cut-induced throw."
+      },
+      "allowedControls": ["shoot", "playback", "speed", "offset"],
+      "allowedOverlays": ["path", "geometry", "vectors"]
+    },
+    {
+      "id": "s2-gearing-spin",
+      "title": "Add outside gearing English",
+      "presetId": "throw-gearing-cut",
+      "camera": "overhead",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Now add a gentle touch of outside spin so the two touching edges match speed smoothly like tiny gears.",
+        "practical": "Notice the Shot Calculator automatically calculates both throw and squirt together for any tip offset you pick.",
+        "technical": "Modest outside English lowers tangential slip speed at ball–ball contact, suppressing cut-induced throw."
+      },
+      "allowedControls": ["shoot", "playback", "offset"],
+      "allowedOverlays": ["path", "geometry", "vectors"]
+    }
+  ],
+  "presets": [
+    {
+      "id": "throw-slow-cut",
+      "label": "Slow cut maximum throw",
+      "balls": [
+        { "id": 0, "x": -0.55, "y": -0.029 },
+        { "id": 1, "x": 0.10, "y": 0.0 }
+      ],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.0 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.4
+    },
+    {
+      "id": "throw-gearing-cut",
+      "label": "Gearing English cut",
+      "balls": [
+        { "id": 0, "x": -0.55, "y": -0.029 },
+        { "id": 1, "x": 0.10, "y": 0.0 }
+      ],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0.22, "offsetB": 0, "speedMps": 1.2 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.4
+    }
+  ],
+  "glossaryRefs": ["throw", "ghost-ball", "object-ball", "cut-angle", "english", "friction"],
+  "relatedIds": ["cut-angles-ghost-ball", "squirt-deflection"],
+  "tags": ["real-world", "throw", "gearing", "cut-shot", "friction"]
+}

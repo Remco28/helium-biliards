@@ -227,16 +227,29 @@ pub fn resolve_ball_cushion(
     (e_before - e_after).max(0.0)
 }
 
-/// Check whether a ball at `pos` is inside any of the 6 pocket capture mouths.
+/// Check whether a ball at `pos` is genuinely unsupported over any of the 6 pocket drop rims
+/// (requiring the ball center to actually enter past the slate mouth line so balls rolling
+/// along the rail or approaching angled jaws are never sucked in magnetically!).
 pub fn pocket_at(pos: Vec3, table: &TableSpec) -> Option<usize> {
     if pos.z > table.ball.radius * 2.5 {
         return None; // Flying cleanly over rail/pocket.
     }
+    let hx = table.half_length();
+    let hy = table.half_width();
+    let corner_half = 0.5 * table.corner_pocket_mouth;
     for (id, center, radius) in table.pocket_centers() {
         let dx = pos.x - center.x;
         let dy = pos.y - center.y;
         if dx * dx + dy * dy <= radius * radius {
-            return Some(id);
+            let is_side = id == 1 || id == 4;
+            let past_mouth = if is_side {
+                pos.y.abs() >= hy - 0.002
+            } else {
+                pos.x.abs() + pos.y.abs() >= (hx + hy) - corner_half + 0.012
+            };
+            if past_mouth {
+                return Some(id);
+            }
         }
     }
     None
@@ -261,4 +274,88 @@ pub fn in_pocket_mouth_opening(pos: Vec3, table: &TableSpec) -> bool {
         return true;
     }
     false
+}
+
+/// 12 angled rubber pocket-jaw segments (8 corner + 4 side) anchoring straight at the
+/// cushion nose endpoints so balls hitting a facing jaw rattle/hang authentically instead
+/// of passing through sharp square corners.
+///
+/// Corner jaws run outward at 45° (parallel diagonal channel matching current rendered
+/// corner openings); side jaws run outward at a 104° obtuse angle (14° funnel taper).
+pub fn pocket_jaws(table: &TableSpec) -> [(Vec3, Vec3); 12] {
+    let hx = table.half_length();
+    let hy = table.half_width();
+    let ch = 0.5 * table.corner_pocket_mouth;
+    let sh = 0.5 * table.side_pocket_mouth;
+    let c_len = 0.055;
+    let s_len = 0.055;
+    let inv_s2 = core::f64::consts::FRAC_1_SQRT_2;
+    let (s_sin, s_cos) = 76.0_f64.to_radians().sin_cos(); // 104° obtuse facing from long rail
+
+    let corner_pair = |sx: f64, sy: f64| -> [(Vec3, Vec3); 2] {
+        // Long-rail nose extending outward into corner pocket cavity.
+        let a0 = Vec3::new(sx * (hx - ch), sy * hy, 0.0);
+        let a1 = Vec3::new(a0.x + sx * c_len * inv_s2, a0.y + sy * c_len * inv_s2, 0.0);
+        // Short-rail nose extending outward into corner pocket cavity.
+        let b0 = Vec3::new(sx * hx, sy * (hy - ch), 0.0);
+        let b1 = Vec3::new(b0.x + sx * c_len * inv_s2, b0.y + sy * c_len * inv_s2, 0.0);
+        [(a0, a1), (b0, b1)]
+    };
+
+    let side_pair = |sy: f64| -> [(Vec3, Vec3); 2] {
+        let l0 = Vec3::new(-sh, sy * hy, 0.0);
+        let l1 = Vec3::new(l0.x + s_len * s_cos, l0.y + sy * s_len * s_sin, 0.0);
+        let r0 = Vec3::new(sh, sy * hy, 0.0);
+        let r1 = Vec3::new(r0.x - s_len * s_cos, r0.y + sy * s_len * s_sin, 0.0);
+        [(l0, l1), (r0, r1)]
+    };
+
+    let c0 = corner_pair(-1.0, -1.0);
+    let c1 = corner_pair(1.0, -1.0);
+    let c2 = corner_pair(-1.0, 1.0);
+    let c3 = corner_pair(1.0, 1.0);
+    let s0 = side_pair(-1.0);
+    let s1 = side_pair(1.0);
+    [c0[0], c0[1], c1[0], c1[1], c2[0], c2[1], c3[0], c3[1], s0[0], s0[1], s1[0], s1[1]]
+}
+
+/// Test a ball against all 12 pocket jaw segments. Returns the inward unit normal
+/// of the closest impacted jaw if the ball is touching/penetrating and moving into it.
+pub fn hit_pocket_jaw(pos: Vec3, vel: Vec3, table: &TableSpec) -> Option<Vec3> {
+    if pos.z > table.ball.radius * 2.2 {
+        return None;
+    }
+    let hx = table.half_length();
+    let hy = table.half_width();
+    // Fast spatial reject away from both long walls and both short walls.
+    if pos.x.abs() < hx - 0.16 && pos.y.abs() < hy - 0.14 {
+        return None;
+    }
+    let r = table.ball.radius;
+    let r_sq = r * r;
+    let p = Vec3::new(pos.x, pos.y, 0.0);
+    let v = Vec3::new(vel.x, vel.y, 0.0);
+
+    let mut best_dist_sq = r_sq;
+    let mut best_n: Option<Vec3> = None;
+    for (a, b) in pocket_jaws(table) {
+        let ab = b - a;
+        let len_sq = ab.norm_xy_sq();
+        let t = if len_sq > 1e-12 {
+            ((p - a).dot(ab) / len_sq).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let q = a + ab * t;
+        let d_vec = p - q;
+        let d_sq = d_vec.norm_xy_sq();
+        if d_sq <= best_dist_sq && d_sq > 1e-16 {
+            let n = d_vec / d_sq.sqrt();
+            if v.dot(n) < -1e-9 {
+                best_dist_sq = d_sq;
+                best_n = Some(n);
+            }
+        }
+    }
+    best_n
 }

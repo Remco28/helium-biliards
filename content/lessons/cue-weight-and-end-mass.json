@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "id": "cue-weight-and-end-mass",
+  "kind": "lesson",
+  "phase": 2,
+  "order": 4,
+  "estimatedMinutes": 2,
+  "title": "Cue Weight & End-Mass",
+  "question": "Does a heavier pool cue hit harder — and why do low-deflection shafts matter?",
+  "summary": {
+    "plain": "Total cue weight affects how effortlessly you transfer speed, while the weight at the very front tip (end-mass) controls how far sideways the cue ball pushes off line.",
+    "practical": "A slightly heavier cue adds modest power for the same stroke speed. A lighter front end makes aiming with sidespin much easier.",
+    "technical": "Center launch speed scales as M_eff/(M_eff + m) with diminishing returns above ~0.50 kg (18 oz), whereas squirt angle ψ depends sharply on the front-end mass m_e (≈ 0.018 kg maple vs. ≈ 0.009 kg low-deflection)."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "Think of a heavy hammer versus a light wooden mallet: the heavy one keeps moving through a nail more easily. Pool cues work the same way — except a pool ball is already light (6 oz), so moving from an 18 oz cue to a 21 oz cue changes ball speed by only a small percentage.",
+        "practical": "What changes your game dramatically more is end-mass — how heavy the first few inches behind the tip are. Lighter front ends bend away from sidespin hits cleanly instead of shoving the cue ball offline.",
+        "technical": "Because M_eff = 0.539 kg is already > 3× ball mass m = 0.170 kg, bumping cue mass from 0.51 kg (18 oz) to 0.60 kg (21 oz) raises launch speed by only ~3–4% at equal V_c. By contrast, halving m_e from 0.018 kg to 0.009 kg nearly halves squirt angle ψ."
+      }
+    },
+    {
+      "type": "callout",
+      "id": "c1",
+      "tone": "myth",
+      "title": "Heavier cue ≠ massive break bonus",
+      "text": {
+        "plain": "A heavier cue only helps power if you can still swing it just as fast. Most players actually swing a slightly lighter cue faster — winning back the speed!",
+        "practical": "Pick a total weight that feels smooth and repeatable, then pay attention to shaft end-mass if you shoot lots of English.",
+        "technical": "Cue kinetic energy grows linearly with M_eff but quadratically with stroke speed V_c²."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-light-cue",
+      "title": "Lighter cue (17 oz) baseline",
+      "presetId": "weight-light-cue",
+      "camera": "overhead",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Watch how far this 17 oz cue sends the cue ball at medium speed. Try nudging the Cue Weight slider up to see how modest the speed jump is.",
+        "practical": "Use the weight slider to compare 17 oz against 21 oz at the exact same stroke speed.",
+        "technical": "M_cue = 0.482 kg (17 oz), V_c = 1.6 m/s, center hit."
+      },
+      "allowedControls": ["shoot", "playback", "cueWeight"],
+      "allowedOverlays": ["path", "vectors"]
+    },
+    {
+      "id": "s2-low-deflection",
+      "title": "Now shrink front end-mass with English",
+      "presetId": "weight-endmass-demo",
+      "camera": "behind-cue-follow",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "With right sidespin, watch the white ball push slightly left off the cue line. Drag End-Mass lower to watch it track much straighter!",
+        "practical": "That dramatic improvement is exactly what low-deflection carbon and hollow-front maple shafts sell.",
+        "technical": "m_e = 0.018 kg standard maple vs. 0.009 kg LD at offset a = +0.45R — squirt angle ψ drops nearly in half."
+      },
+      "allowedControls": ["shoot", "playback", "endMass"],
+      "allowedOverlays": ["path", "vectors"]
+    }
+  ],
+  "presets": [
+    {
+      "id": "weight-light-cue",
+      "label": "17 oz cue weight test",
+      "balls": [{ "id": 0, "x": -0.95, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.6 },
+      "overrides": { "cueMassKg": 0.482 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.75
+    },
+    {
+      "id": "weight-endmass-demo",
+      "label": "Standard maple end-mass squirt",
+      "balls": [{ "id": 0, "x": -0.80, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0.45, "offsetB": 0, "speedMps": 2.0 },
+      "overrides": { "endMassKg": 0.018 },
+      "camera": "behind-cue-follow",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.5
+    }
+  ],
+  "glossaryRefs": ["end-mass", "squirt", "english", "cue-ball"],
+  "relatedIds": ["squirt-deflection", "center-ball-speed"],
+  "tags": ["equipment", "cue-weight", "end-mass", "squirt"]
+}

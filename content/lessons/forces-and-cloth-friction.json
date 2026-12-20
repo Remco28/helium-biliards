@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "forces-and-cloth-friction",
+  "kind": "lesson",
+  "phase": 1,
+  "order": 2,
+  "estimatedMinutes": 2,
+  "title": "Forces & Cloth Friction",
+  "question": "Why does a pool ball slow down and stop instead of rolling forever?",
+  "summary": {
+    "plain": "Gravity presses the cue ball into the table, and tiny cloth rubbing (friction) gently steals its speed until it stops.",
+    "practical": "Fast cloth (tight worsted weave like tournament felt) steals less speed than fuzzy bar cloth — so the exact same stroke travels much farther.",
+    "technical": "Gravity mg and the slate normal force N = mg cancel vertically while resting. Tangential cloth friction produces sliding deceleration a_s = -μ_s g (0.20 baseline), rolling resistance a_r = -μ_r g (0.010 baseline), and spin-z decay α_z = -2.5 μ_sp g / R."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "Out in empty space, a pushed pool ball would drift forever. On a real table, two invisible forces hold it down and slow it down: gravity keeps it pressed onto the slate, and cloth friction gently rubs against the bottom of the ball.",
+        "practical": "Remember there are two very different levels of drag on cloth: heavy rubbing while a ball skids, and light rubbing once it rolls smoothly.",
+        "technical": "Worsted cloth (e.g., Simonis 860 class) yields μ_s ≈ 0.20 during slip and μ_r ≈ 0.010 during pure roll — roughly a 20× reduction in deceleration force once u = v_xy - R(ẑ × ω) hits zero."
+      }
+    },
+    {
+      "type": "callout",
+      "id": "c1",
+      "tone": "note",
+      "title": "Two kinds of drag, one cloth",
+      "text": {
+        "plain": "Even on the same table, a skidding ball loses speed about 20 times faster than a smoothly rolling ball.",
+        "practical": "If you ever notice a shot dying unexpectedly short, check how much of the trip the ball spent skidding or spinning.",
+        "technical": "Sliding force F_s = μ_s m g ≈ 0.33 N versus pure rolling resistance F_r = μ_r m g ≈ 0.017 N for a 0.170 kg phenolic ball."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-normal-cloth",
+      "title": "Watch a ball coast to rest",
+      "presetId": "forces-normal-cloth",
+      "camera": "behind-cue-follow",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Press Shoot or watch the cue ball roll forward. Notice the orange skid turns teal, then slowly shrinks to a stop.",
+        "practical": "Try dragging the speed slider down to see how little distance a soft hit covers compared to a firm hit.",
+        "technical": "Default worsted cloth (μ_s = 0.20, μ_r = 0.010) at cue speed 1.2 m/s — observe sharp deceleration drop at the orange→teal transition."
+      },
+      "allowedControls": ["shoot", "playback", "speed"],
+      "allowedOverlays": ["path", "vectors"]
+    },
+    {
+      "id": "s2-slow-cloth",
+      "title": "Compare with heavier bar cloth",
+      "presetId": "forces-heavy-cloth",
+      "camera": "overhead",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Same stroke, same cue ball — just fuzzier, grippier cloth. Watch how much shorter it stops!",
+        "practical": "Bar tables often have thicker woolen cloth with higher rolling friction, so lag shots and speed control change dramatically.",
+        "technical": "Heavy cloth override (μ_s = 0.26, μ_r = 0.018): rolling deceleration increases 80%, shortening total travel distance substantially."
+      },
+      "allowedControls": ["shoot", "playback"],
+      "allowedOverlays": ["path"]
+    }
+  ],
+  "presets": [
+    {
+      "id": "forces-normal-cloth",
+      "label": "Worsted cloth coast",
+      "balls": [{ "id": 0, "x": -0.95, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.2 },
+      "camera": "behind-cue-follow",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.75
+    },
+    {
+      "id": "forces-heavy-cloth",
+      "label": "Heavy woolen cloth",
+      "balls": [{ "id": 0, "x": -0.95, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.2 },
+      "overrides": { "clothSlidingMu": 0.26, "clothRollingMu": 0.018 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": false },
+      "playbackSpeed": 0.75
+    }
+  ],
+  "glossaryRefs": ["friction", "sliding", "natural-roll", "cue-ball"],
+  "relatedIds": ["the-9ft-table", "sliding-vs-rolling"],
+  "tags": ["basics", "forces", "friction", "cloth"]
+}

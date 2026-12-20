@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "30-degree-rule",
+  "term": "30° Rule",
+  "aliases": ["30° rule", "30 degree rule", "rolling cue ball"],
+  "symbol": "≈ 30°–33°",
+  "units": "deg",
+  "summary": {
+    "plain": "A handy shortcut: when a ball is already rolling smoothly and hits another ball off-center, it bends forward and exits roughly 30° away from straight ahead.",
+    "practical": "Use the 30° rule (the peace-sign shortcut) for medium cuts when the cue ball arrives with natural roll. On very thin or very thick hits, the angle shrinks smaller.",
+    "technical": "For a pure-rolling cue ball (ω_y = v_0/R) striking at cut angle φ with e_bb ≈ 1 and negligible throw, post-impact cloth friction bends the cue ball from the 90° stun tangent to deflection θ_def = atan(sinφ·cosφ / (sin²φ + 2/7)), peaking around ~33.7° near half-ball cuts."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Tangent Line" },
+    { "type": "lesson", "id": "sliding-vs-rolling", "label": "Lesson: Sliding vs. Rolling" }
+  ]
+}

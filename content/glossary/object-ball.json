@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "object-ball",
+  "term": "Object Ball",
+  "aliases": ["object ball", "target ball"],
+  "summary": {
+    "plain": "Any numbered colored ball you are trying to hit or pocket using the white cue ball.",
+    "practical": "Watch where the object ball leaves along the line connecting the two ball centers at contact — and check whether friction nudges it slightly offline (throw).",
+    "technical": "The struck ball (id 1–15) initially at rest. Without tangential friction (μ_bb = 0), its post-impact velocity points purely along the collision normal n = (r_ob - r_cb)/(2R)."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Ghost Ball" },
+    { "type": "lesson", "id": "straight-in-stun", "label": "Lesson: Straight-In Hit & Energy Transfer" }
+  ]
+}

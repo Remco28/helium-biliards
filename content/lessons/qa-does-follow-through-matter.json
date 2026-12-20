@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "id": "qa-does-follow-through-matter",
+  "kind": "qa",
+  "phase": "qa",
+  "order": 2,
+  "estimatedMinutes": 2,
+  "title": "Does follow-through really change the shot after contact?",
+  "question": "Since the tip only touches the ball for ~1 millisecond, why do coaches preach follow-through?",
+  "summary": {
+    "plain": "Once the ball jumps off the tip, your cue can never grab it again — so follow-through doesn't steer the ball afterward. It helps you stroke straight and smooth *before* contact!",
+    "practical": "Use follow-through to stop your arm from flinching or pulling back too early, not to try adding magical extra spin after the ball is gone.",
+    "technical": "Tip–ball contact lasts ~0.8–1.5 ms, during which the cue ball accelerates past the tip. Post-contact stick motion exerts zero force unless an illegal double-hit occurs."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "In slow motion, the cue ball rockets away from the tip in a blink — roughly one-thousandth of a second. By the time your stick glides forward another inch, the ball is already out of reach.",
+        "practical": "Why does follow-through still improve real players overnight? Because planning to finish smoothly past the ball keeps your arm straight, relaxed, and accelerating cleanly through the exact millisecond that DOES count.",
+        "technical": "Impulse J_cue = ∫ F(t) dt completes over Δt ≈ 1 ms. Identical pre-impact speed V_c, tip offset (a, b), and elevation θ always yield identical (v₀, ω₀) regardless of post-separation kinematics."
+      }
+    },
+    {
+      "type": "callout",
+      "id": "c1",
+      "tone": "myth",
+      "title": "The 'push through the ball' myth",
+      "text": {
+        "plain": "You cannot 'push' extra follow or draw onto the ball by holding the tip on it longer — only two things create extra spin: where on the clock face you hit, and how fast the tip arrives.",
+        "practical": "Hit low and clean at the right speed, and let follow-through happen naturally as proof your stroke didn't tense up.",
+        "technical": "Watch the draw shot below at 0.25× slow motion: speed and offset alone determine ω_y and draw-back distance."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-draw-slowmo",
+      "title": "Watch a clean draw shot at 0.25× speed",
+      "presetId": "qa-follow-through-draw",
+      "camera": "behind-cue-follow",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Play it at 0.25× slow motion. Notice the ball instantly has ALL its backspin the moment it leaves — no 'pushing' needed!",
+        "practical": "Compare raising speed vs. moving the tip dot slightly lower to get more draw.",
+        "technical": "b = -0.52R, V_c = 2.3 m/s: initial ω_y imparted completely inside the ~1 ms tip–ball impulse."
+      },
+      "allowedControls": ["shoot", "playback", "slowmo", "offset", "speed"],
+      "allowedOverlays": ["path", "vectors"]
+    }
+  ],
+  "presets": [
+    {
+      "id": "qa-follow-through-draw",
+      "label": "Slow-mo draw impulse",
+      "balls": [
+        { "id": 0, "x": -0.55, "y": 0.0 },
+        { "id": 1, "x": 0.08, "y": 0.0 }
+      ],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.52, "speedMps": 2.3 },
+      "camera": "behind-cue-follow",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.25
+    }
+  ],
+  "glossaryRefs": ["draw", "follow", "cue-ball"],
+  "relatedIds": ["cue-grip-and-stroke", "tip-offset-clock-face"],
+  "tags": ["qa", "myth", "stroke", "follow-through", "impulse"]
+}

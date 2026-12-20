@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "perpendicular",
+  "term": "Perpendicular (90°)",
+  "aliases": ["perpendicular", "right angle", "square corner", "90°"],
+  "symbol": "⊥",
+  "units": "deg",
+  "summary": {
+    "plain": "Two lines that meet at a perfect square corner — exactly like the corner of a sheet of paper or a picture frame.",
+    "practical": "When a sliding cue ball hits an object ball, the cue ball leaves perpendicular (90°) to the path the object ball takes.",
+    "technical": "Two nonzero vectors a and b are perpendicular when their dot product vanishes (a · b = 0), forming an angle of π/2 rad (90°)."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "reading-arrows-and-angles", "label": "Lesson: Reading Arrows, Angles & Lines" },
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Tangent Line" }
+  ]
+}

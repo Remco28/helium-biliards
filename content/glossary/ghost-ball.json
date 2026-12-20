@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ghost-ball",
+  "term": "Ghost Ball",
+  "aliases": ["ghost ball", "ghost-ball"],
+  "summary": {
+    "plain": "An imaginary cue ball sitting right where your real cue ball needs to arrive at the moment it touches the object ball to send it straight toward the pocket.",
+    "practical": "Picture a ball touching the object ball directly on the side opposite the pocket. Aim the center of your cue ball at the center of that imaginary ball.",
+    "technical": "Geometric target position r_g = r_ob - 2R · û_p, where û_p = (r_pocket - r_ob)/‖r_pocket - r_ob‖. Forms the zero-friction baseline before accounting for throw, squirt, and swerve."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Ghost Ball" },
+    { "type": "table", "lessonId": "reading-arrows-and-angles", "stepIndex": 2, "label": "Table: Spot the ghost ball & 90° corner" }
+  ]
+}

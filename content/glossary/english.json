@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "english",
+  "term": "English (Sidespin)",
+  "aliases": ["english", "sidespin", "side spin", "left english", "right english"],
+  "symbol": "ω_z",
+  "units": "rad/s",
+  "summary": {
+    "plain": "Hitting the left or right side of the cue ball so it spins like a top while traveling down the table.",
+    "practical": "Sidespin barely bends a flat shot on open cloth, yet it dramatically widens or tightens rebound angles off a cushion and nudges object balls sideways on contact.",
+    "technical": "Horizontal tip offset a ≠ 0 imparts torque τ_z = (aR) × J_cue, creating vertical-axis angular velocity ω_z (CCW positive from above). Decays independently via α_z = -(5 μ_sp g / 2R)·sgn(ω_z)."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "tip-offset-clock-face", "label": "Lesson: Tip Offset & the Clock Face" },
+    { "type": "lesson", "id": "rail-rebound-geometry", "label": "Lesson: Rail Rebound Geometry" }
+  ]
+}

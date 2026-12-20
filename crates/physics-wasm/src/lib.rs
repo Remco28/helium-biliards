@@ -516,6 +516,7 @@ struct PositionOptionDto {
     cue_speed_mps: f64,
     error_m: f64,
     final_pos: [f64; 3],
+    reachable: bool,
 }
 
 #[wasm_bindgen]
@@ -547,6 +548,7 @@ pub fn solve_position_json(req_json: &str) -> Result<String, JsValue> {
             cue_speed_mps: o.cue_speed_mps,
             error_m: o.error_m,
             final_pos: vec_arr(o.final_pos),
+            reachable: o.reachable,
         })
         .collect();
     serde_json::to_string(&out).map_err(|e| JsValue::from_str(&e.to_string()))

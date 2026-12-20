@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "swerve",
+  "term": "Swerve (Massé)",
+  "aliases": ["swerve", "massé", "masse", "curve shot"],
+  "summary": {
+    "plain": "The curving bend of a cue ball when you tilt the back of your cue upward AND hit off to the left or right side.",
+    "practical": "With a completely flat cue, sidespin sends the ball straight. Raise the butt slightly and the ball curves gently toward the side you hit; raise it steeply for a sharp massé curve.",
+    "technical": "When elevation θ > 0 and horizontal offset a ≠ 0, the cue imparts a nonzero roll-axis component ω_x,local along the travel direction, giving cloth slip u_y ≠ 0 that applies lateral friction force a_y = -μ_s g û_y until pure rolling is reached."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "cue-elevation", "label": "Lesson: Cue Elevation (Jump & Swerve)" }
+  ]
+}

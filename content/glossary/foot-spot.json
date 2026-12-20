@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "foot-spot",
+  "term": "Foot Spot",
+  "aliases": ["foot spot"],
+  "symbol": "x = +L/4",
+  "units": "m",
+  "summary": {
+    "plain": "The small dark marker sticker on the cloth near the rack end — directly under the front ball when you rack a game.",
+    "practical": "Use the foot spot to line up the front ball of every rack and as a built-in landmark for estimating distance and cut angles.",
+    "technical": "Located at (x, y) = (+L/4, 0) = (+0.635 m, 0) on a 9 ft regulation table, halfway between the table center and the foot rail nose."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "the-9ft-table", "label": "Lesson: The 9 ft Table & Geometry" }
+  ]
+}

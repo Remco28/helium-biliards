@@ -1,0 +1,210 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyBallInHand,
+  buildInitialRack,
+  createMatch,
+  parseGameState,
+  resolveShotOutcome,
+  serializeGameState,
+  type GameState,
+} from './rules';
+import { DEFAULT_TABLE_GEOMETRY, type BallFrame, type SimEvent, type SimResult } from '../physics/types';
+
+function makeSim(
+  balls: Array<{ id: number; x: number; y: number; pocketId?: number | null }>,
+  events: SimEvent[],
+): SimResult {
+  const finalBalls: BallFrame[] = balls.map((b) => ({
+    id: b.id,
+    pos: [b.x, b.y, DEFAULT_TABLE_GEOMETRY.ballRadius],
+    vel: [0, 0, 0],
+    omega: [0, 0, 0],
+    regime: b.pocketId != null ? 'pocketed' : 'stationary',
+    pocketId: b.pocketId ?? null,
+  }));
+  return {
+    table: DEFAULT_TABLE_GEOMETRY,
+    impact: {
+      contactOffset: [0, 0, 0],
+      contactNormal: [-1, 0, 0],
+      strikeNormalAngleDeg: 0,
+      miscueRatio: 0,
+      miscued: false,
+      squirtAngleDeg: 0,
+      jumped: false,
+      cueEnergyInJ: 1,
+      rawBallSpeedMps: 2,
+      rawBallOmega: [0, 0, 0],
+      tipEnergyLossJ: 0.1,
+      slateEnergyLossJ: 0,
+    },
+    events,
+    energy: {
+      cueKeIn: 1,
+      tipLoss: 0.1,
+      slateLoss: 0,
+      ballBallLoss: 0,
+      cushionLoss: 0,
+      clothLoss: 0.9,
+      pocketLoss: 0,
+      finalEnergy: 0,
+    },
+    totalTime: 1,
+    sampleHz: 120,
+    ballIds: balls.map((b) => b.id),
+    frames: [finalBalls],
+    finalBalls,
+  };
+}
+
+describe('buildInitialRack', () => {
+  it('generates valid non-overlapping regulation racks for all American variants', () => {
+    const r = DEFAULT_TABLE_GEOMETRY.ballRadius;
+    for (const [variant, count] of [
+      ['8-ball', 16],
+      ['9-ball', 10],
+      ['10-ball', 11],
+      ['14.1', 16],
+      ['one-pocket', 16],
+      ['bank-pool', 10],
+    ] as const) {
+      const rack = buildInitialRack(variant);
+      expect(rack).toHaveLength(count);
+      for (let i = 0; i < rack.length; i++) {
+        for (let j = i + 1; j < rack.length; j++) {
+          expect(Math.hypot(rack[j].x - rack[i].x, rack[j].y - rack[i].y)).toBeGreaterThanOrEqual(
+            2 * r - 1e-9,
+          );
+        }
+      }
+    }
+  });
+});
+
+describe('8-ball rules', () => {
+  it('assigns groups after the break and detects early 8-ball loss', () => {
+    let s: GameState = { ...createMatch('8-ball', ['Alice', 'Bob']), isBreakShot: false, ballInHand: false, ballInHandKitchenOnly: false };
+    const simAssign = makeSim(
+      [
+        { id: 0, x: -0.3, y: 0 },
+        { id: 2, x: 1.27, y: 0.635, pocketId: 5 },
+        { id: 8, x: 0.5, y: 0.1 },
+        { id: 9, x: 0.3, y: -0.2 },
+      ],
+      [
+        { time: 0.2, kind: 'ball_ball', ballA: 0, ballB: 2, pos: [0.4, 0, 0.028], energyLossJ: 0.05 },
+        { time: 0.5, kind: 'pocket_drop', ballA: 2, ballB: null, pos: [1.27, 0.635, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    const out1 = resolveShotOutcome(s, simAssign);
+    expect(out1.foul).toBe(false);
+    expect(out1.keepsTurn).toBe(true);
+    expect(out1.state.groups).toEqual(['solids', 'stripes']);
+
+    // Now Alice pockets the 8-ball while stripe/solid remain -> Bob wins
+    const simEarly8 = makeSim(
+      [
+        { id: 0, x: -0.1, y: 0 },
+        { id: 8, x: 1.27, y: 0.635, pocketId: 5 },
+        { id: 9, x: 0.3, y: -0.2 },
+      ],
+      [
+        { time: 0.2, kind: 'ball_ball', ballA: 0, ballB: 8, pos: [0.4, 0, 0.028], energyLossJ: 0.05 },
+        { time: 0.5, kind: 'pocket_drop', ballA: 8, ballB: null, pos: [1.27, 0.635, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    const s2: GameState = { ...out1.state, balls: [...out1.state.balls, { id: 3, x: 0.1, y: 0.2 }] };
+    const out2 = resolveShotOutcome(s2, simEarly8);
+    expect(out2.state.winner).toBe(1);
+  });
+
+  it('enforces called pocket on the legal 8-ball shot', () => {
+    const base: GameState = {
+      ...createMatch('8-ball', ['Alice', 'Bob']),
+      isBreakShot: false,
+      ballInHand: false,
+      ballInHandKitchenOnly: false,
+      groups: ['solids', 'stripes'],
+      balls: [
+        { id: 0, x: -0.3, y: 0 },
+        { id: 8, x: 0.4, y: 0.1 },
+        { id: 10, x: -0.8, y: -0.2 },
+      ],
+    };
+    const sim8 = makeSim(
+      [
+        { id: 0, x: -0.1, y: 0 },
+        { id: 8, x: 1.28, y: 0.64, pocketId: 5 },
+        { id: 10, x: -0.8, y: -0.2 },
+      ],
+      [
+        { time: 0.2, kind: 'ball_ball', ballA: 0, ballB: 8, pos: [0.4, 0.1, 0.028], energyLossJ: 0.05 },
+        { time: 0.5, kind: 'pocket_drop', ballA: 8, ballB: null, pos: [1.28, 0.64, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    expect(resolveShotOutcome(base, sim8, { pocketId: 5 }).state.winner).toBe(0);
+    expect(resolveShotOutcome(base, sim8, { pocketId: 2 }).state.winner).toBe(1);
+  });
+});
+
+describe('9-ball, 14.1, one-pocket, bank-pool & ball-in-hand', () => {
+  it('detects wrong-ball-first foul and 3-foul loss in 9-ball', () => {
+    let s: GameState = { ...createMatch('9-ball'), isBreakShot: false, ballInHand: false, ballInHandKitchenOnly: false };
+    const foulSim = makeSim(s.balls, [
+      { time: 0.2, kind: 'ball_ball', ballA: 0, ballB: 5, pos: [0.7, 0.1, 0.028], energyLossJ: 0.05 },
+      { time: 0.4, kind: 'ball_cushion', ballA: 5, ballB: null, pos: [1.2, 0.3, 0.028], energyLossJ: 0.1 },
+    ]);
+    for (let i = 0; i < 3; i++) {
+      const res = resolveShotOutcome({ ...s, turn: 0 }, foulSim);
+      expect(res.foul).toBe(true);
+      s = res.state;
+    }
+    expect(s.winner).toBe(1);
+  });
+
+  it('requires cushion hit on bank-pool scoring and enforces kitchen placement', () => {
+    const m = createMatch('bank-pool');
+    expect(applyBallInHand(m, 0.2, 0).ok).toBe(false); // past head string
+    expect(applyBallInHand(m, -0.75, 0.1).ok).toBe(true);
+
+    const playing: GameState = { ...m, isBreakShot: false, ballInHand: false, ballInHandKitchenOnly: false };
+    // Direct non-banked drop spots the ball and awards 0 points
+    const direct = makeSim(
+      [
+        { id: 0, x: -0.2, y: 0 },
+        { id: 2, x: 1.28, y: 0.64, pocketId: 5 },
+      ],
+      [
+        { time: 0.1, kind: 'ball_ball', ballA: 0, ballB: 2, pos: [0.4, 0, 0.028], energyLossJ: 0.02 },
+        { time: 0.4, kind: 'pocket_drop', ballA: 2, ballB: null, pos: [1.28, 0.64, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    const outDirect = resolveShotOutcome(playing, direct);
+    expect(outDirect.state.scores[0]).toBe(0);
+    expect(outDirect.state.balls.some((b) => b.id === 2)).toBe(true);
+
+    // Banked drop awards +1 point
+    const banked = makeSim(
+      [
+        { id: 0, x: -0.2, y: 0 },
+        { id: 2, x: 1.28, y: 0.64, pocketId: 5 },
+      ],
+      [
+        { time: 0.1, kind: 'ball_ball', ballA: 0, ballB: 2, pos: [0.4, 0, 0.028], energyLossJ: 0.02 },
+        { time: 0.25, kind: 'ball_cushion', ballA: 2, ballB: null, pos: [0.6, -0.60, 0.028], energyLossJ: 0.08 },
+        { time: 0.5, kind: 'pocket_drop', ballA: 2, ballB: null, pos: [1.28, 0.64, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    const outBank = resolveShotOutcome(playing, banked);
+    expect(outBank.state.scores[0]).toBe(1);
+    expect(outBank.keepsTurn).toBe(true);
+  });
+
+  it('round-trips serialized GameState safely and rejects corrupted input', () => {
+    const m = createMatch('one-pocket');
+    const json = serializeGameState(m);
+    expect(parseGameState(json)?.config.variant).toBe('one-pocket');
+    expect(parseGameState('{"schemaVersion":99}')).toBeNull();
+    expect(parseGameState('not-json')).toBeNull();
+  });
+});

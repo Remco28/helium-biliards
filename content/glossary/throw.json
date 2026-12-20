@@ -11,6 +11,7 @@
     "technical": "Tangential Coulomb impulse J_t ≤ μ_bb(v_slip)·J_n during ball–ball contact alters the object ball's exit direction away from the line of centers n. μ_bb(v_slip) decays with relative slip speed, so slow-to-medium cuts near ~20°–35° exhibit maximum cut-induced throw."
   },
   "destinations": [
-    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Throw" }
+    { "type": "lesson", "id": "throw-and-gearing", "label": "Lesson: Throw & Gearing English" },
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Tangent Line" }
   ]
 }

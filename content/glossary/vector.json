@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "vector",
+  "term": "Vector",
+  "aliases": ["vector", "vectors"],
+  "summary": {
+    "plain": "Just a fancy word for an arrow that shows two things at once: which way something points, and how strong it is (longer arrow = stronger).",
+    "practical": "The teal arrow shows where a ball is going and how fast. The orange arrow shows the axle a ball spins around and how fast it spins.",
+    "technical": "A Euclidean 3-tuple in ℝ³ carrying magnitude and direction: here linear velocity v (m/s) and right-hand angular velocity ω (rad/s) drawn in the table's world frame."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "reading-arrows-and-angles", "label": "Lesson: Reading Arrows, Angles & Lines" },
+    { "type": "table", "lessonId": "reading-arrows-and-angles", "stepIndex": 0, "label": "Table: Watch the teal speed arrow" }
+  ]
+}

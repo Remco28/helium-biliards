@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "cut-angle",
+  "term": "Cut Angle",
+  "aliases": ["cut angle", "cut shot", "thin cut"],
+  "symbol": "φ",
+  "units": "deg",
+  "summary": {
+    "plain": "How far sideways the object ball has to turn compared to the path your cue ball is coming from (0° is dead straight; bigger angles mean thinner hits).",
+    "practical": "Thinner cut angles pass less speed to the object ball and leave more speed on the cue ball — and tiny aiming mistakes cause much bigger misses.",
+    "technical": "Angle φ = arccos(û_approach · û_ob) between the cue ball's arrival ray and the center-to-center collision normal n. Ideally energy splits as E_ob/E_in ≈ cos²φ and E_cb/E_in ≈ sin²φ (for e_bb ≈ 1, zero throw)."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Ghost Ball" }
+  ]
+}

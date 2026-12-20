@@ -106,9 +106,9 @@ Instead of dividing the system into separate "Beginner", "Intermediate", and "Ex
 
 ## 9. Open Decisions & Next Topics to Align On
 
-1. **Exact 9 ft equipment presets:** Confirm starter defaults in [physics-spec.md](physics-spec.md) (2.25 in / 170 g phenolic resin balls, worsted cloth baseline, K-66/K-55 cushion nose, pro vs. league pocket width, cue specs).
-2. **Exact American games list:** Confirm initial ruleset list and any rule variants (BCA/WPA vs. APA vs. bar rules).
-3. **"Fun" mode definition:** Deferred until lab-grade physics core is proven; then define softened parameters and the explicit non-real warning treatment.
-4. **Visual & HUD layout:** Top bar with **Plain / Practical / Technical** toggle, camera switcher, lesson/glossary drawer layout, and overlay toggle controls.
-5. **Replay / slow-mo / telemetry UX:** Timeline scrubbing, frame-by-frame stepping, side-by-side "A/B parameter comparison" ghost shots, and live graphs (energy, velocity, spin vs. time).
-6. **Repository scaffolding & milestone 1 plan:** Confirm toolchain (Rust/`wasm-pack`, Node/Vite) and begin with a headless Rust physics vertical slice (single-ball sliding→rolling + ball-ball + cushion tests) before building the 3D viewport.
+1. **Exact 9 ft equipment presets (variants beyond baseline):** Starter WPA/BCA 9 ft defaults are implemented and synced in [physics-spec.md](physics-spec.md) (`types.rs`). Next variants to confirm: 7 ft / 8 ft tables, K-66 vs. K-55 cushion profiles, league pocket widths (4.75–5.0 in), and woolen vs. worsted cloth presets.
+2. **Exact American games rule nuances:** Core rules engine covers 8-ball, 9-ball, 10-ball, Straight Pool (14.1), One-Pocket, and Bank Pool (`src/game/rules.ts`). Confirm preferred tournament vs. league defaults (WPA/BCA vs. APA vs. bar rules).
+3. **"Fun" mode definition:** Deferred until lab-grade physics core and Full Game UI are proven; then define softened parameters and the explicit non-real warning treatment.
+4. **Console-style HUD & visual theming (in progress):** A separate frontend design exploration is refining the console-game layout (In-Game Codex reading view, Title Hub + `[ESC]`, Table Mode lesson pill + `[J]` switcher, inline `Plain / Practical / Technical` toggle beside prose — which would slightly amend `D-006`'s top-bar wording once finalized).
+5. **Replay / slow-mo / telemetry UX:** Timeline scrubbing and frame-by-frame stepping exist; still planned are side-by-side "A/B parameter comparison" ghost shots and live graphs (energy, velocity, spin vs. time).
+6. **Remaining physics & multiplayer integration:** Wire `src/game/rules.ts` and `src/net/` (Trystero/Nostr + WebRTC P2P) into Full Game UI once the console layout lands. *(Milestone 1 Rust/WASM vertical slice, Milestone 2 Three.js viewport, and Milestone 3 inverse calculators are already implemented.)*

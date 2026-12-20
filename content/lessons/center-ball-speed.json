@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "id": "center-ball-speed",
+  "kind": "lesson",
+  "phase": 1,
+  "order": 4,
+  "estimatedMinutes": 2,
+  "title": "Center-Ball Hit & Shot Speed",
+  "question": "If you hit dead center every time, how does hitting harder change the cue ball's motion?",
+  "summary": {
+    "plain": "Doubling how hard you hit dead center makes the cue ball skid four times farther before friction turns it into a smooth roll.",
+    "practical": "That's why hitting firmer lets a center-ball strike stay stunned much longer across the table — great for stop shots from medium range.",
+    "technical": "For level center strike (ω₀ = 0), ball speed v₀ = ((1 + e_tip)·M_eff / (M_eff + m))·V_c, transition time t_roll = 2v₀/(7 μ_s g) ∝ v₀, and slide distance d = 12v₀²/(49 μ_s g) ∝ v₀²."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "A clean center-ball hit starts with zero spin. The harder you push the cue ball, the more speed friction has to trade for rolling spin — so the orange skid line grows dramatically faster than you might expect.",
+        "practical": "Soft speed = quick natural roll. Firm speed = long slide. Before you add draw or follow, you can already control a surprising amount with pure center speed!",
+        "technical": "Because deceleration is constant while sliding, doubling V_c doubles t_roll and quadruples the sliding distance d = 12v₀²/(49 μ_s g). Arrival speed at natural roll is always (5/7)v₀ ≈ 71.4% of launch speed."
+      }
+    },
+    {
+      "type": "equation",
+      "id": "eq1",
+      "label": "Center-Ball Launch Speed & Slide Distance",
+      "formula": "v₀ = ((1 + e_tip) · M_eff / (M_eff + m)) · V_c   |   d_slide = 12 v₀² / (49 μ_s g)",
+      "caption": {
+        "plain": "Twice the stroke speed makes the orange skid zone four times as long.",
+        "practical": "If a shot doubles in distance, you need roughly √2 (about 40%) more stroke speed just to stay sliding to the target.",
+        "technical": "Square-law scaling follows directly from constant sliding deceleration a = -μ_s g and linear slip decay du/dt = -(7/2)μ_s g."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-soft-center",
+      "title": "Soft center hit (short skid)",
+      "presetId": "center-soft-hit",
+      "camera": "overhead",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Watch how short the orange skid line is on a gentle hit. The cue ball switches to teal natural roll almost immediately.",
+        "practical": "Soft hits reach natural roll early — meaning the cue ball will bend forward (~30° rule) off an object ball.",
+        "technical": "V_c = 0.85 m/s, offset (0, 0), θ = 0°: short sliding segment before transitioning cleanly to natural roll."
+      },
+      "allowedControls": ["shoot", "playback", "speed"],
+      "allowedOverlays": ["path", "vectors"]
+    },
+    {
+      "id": "s2-firm-center",
+      "title": "Double the speed (4× longer skid)",
+      "presetId": "center-firm-hit",
+      "camera": "overhead",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Now double the stroke speed! Look at how wildly longer the orange sliding stretch becomes before turning teal.",
+        "practical": "Slide the speed control up and down yourself to see the orange stretch grow quadratically.",
+        "technical": "V_c = 1.70 m/s (2× Step 1): slide distance quadruples (4×) purely from constant cloth friction."
+      },
+      "allowedControls": ["shoot", "playback", "speed"],
+      "allowedOverlays": ["path", "vectors"]
+    }
+  ],
+  "presets": [
+    {
+      "id": "center-soft-hit",
+      "label": "Soft center hit",
+      "balls": [{ "id": 0, "x": -0.95, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 0.85 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.5
+    },
+    {
+      "id": "center-firm-hit",
+      "label": "Firm center hit (2×)",
+      "balls": [{ "id": 0, "x": -0.95, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.70 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.5
+    }
+  ],
+  "glossaryRefs": ["cue-ball", "sliding", "natural-roll", "stun", "30-degree-rule"],
+  "relatedIds": ["sliding-vs-rolling", "straight-in-stun"],
+  "tags": ["basics", "speed", "center-ball", "sliding"]
+}

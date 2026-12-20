@@ -66,6 +66,8 @@ pub struct PositionOption {
     pub cue_speed_mps: f64,
     pub error_m: f64,
     pub final_pos: Vec3,
+    /// True when at least one non-scratching shot was found for this style.
+    pub reachable: bool,
 }
 
 #[inline]
@@ -544,17 +546,23 @@ pub fn solve_cue_position(
             }
         }
 
+        let reachable = best_err.is_finite();
         out.push(PositionOption {
             style: label,
             aim_rad,
             offset_a: 0.0,
             offset_b,
             cue_speed_mps: best_v,
-            error_m: best_err,
+            error_m: if reachable { best_err } else { 9.99 },
             final_pos: best_pos,
+            reachable,
         });
     }
 
-    out.sort_by(|a, b| a.error_m.partial_cmp(&b.error_m).unwrap_or(core::cmp::Ordering::Equal));
+    out.sort_by(|a, b| {
+        b.reachable
+            .cmp(&a.reachable)
+            .then_with(|| a.error_m.partial_cmp(&b.error_m).unwrap_or(core::cmp::Ordering::Equal))
+    });
     out
 }

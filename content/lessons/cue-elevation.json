@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "id": "cue-elevation",
+  "kind": "lesson",
+  "phase": 2,
+  "order": 2,
+  "estimatedMinutes": 3,
+  "title": "Cue Elevation: Jump & Swerve",
+  "question": "What really changes when you lift the back end of your cue higher?",
+  "summary": {
+    "plain": "Raising the back of the cue drives the ball downward into the slate so it bounces up (a jump), and tilts sideways spin so the ball curves across the cloth (swerve).",
+    "practical": "Even a tiny accidental butt raise with sidespin makes a ball curve unexpectedly. A deliberate steep angle hops right over a blocker ball cleanly.",
+    "technical": "Elevation θ tilts d_cue = cos(θ)·f_xy - sin(θ)·ẑ. Downward impulse triggers an oblique ball–slate collision (e_bs = 0.50, μ_bs = 0.20), producing airborne flight when post-bounce v_z > 0. Combined with offset a ≠ 0, tilted ω₀ creates lateral cloth slip u_y ≠ 0 (swerve/massé)."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "Most beginners think a jump shot means scooping underneath the cue ball. In reality, that's illegal and doesn't work — you jump a ball by striking DOWN into it so it squishes into the hard slate table and bounces up like a basketball!",
+        "practical": "Raising the back end of the cue even 5–10° with sidespin already curves your shot across a 9 ft table. Always keep your cue as level as possible unless you deliberately want swerve or a jump.",
+        "technical": "When θ > 0, the ball undergoes an immediate elastic-damped slate reaction (e_bs ≈ 0.50). With steep elevation (θ ≈ 35°–45°) and sufficient cue speed, upward velocity exceeds the rest threshold and launches a true parabolic jump arc."
+      }
+    },
+    {
+      "type": "diagram",
+      "id": "d1",
+      "diagramId": "cue-elevation",
+      "title": "Level cue vs. raised cue butt",
+      "caption": {
+        "plain": "Lifting the rear of the cue redirects part of your push straight down into the table slate.",
+        "practical": "Watch how the ball clears a blocker ball cleanly without touching it when you raise the butt to 42°.",
+        "technical": "Note the dual effect: downward vz < 0 triggers jump bounce, while tilted horizontal ω_x,local generates cross-path friction driving curved massé trajectories."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-swerve",
+      "title": "Gentle tilt + sidespin = swerve",
+      "presetId": "elev-swerve-demo",
+      "camera": "overhead",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "The cue is tilted up just 18° with right sidespin. Watch the white cue ball curve sideways right across the cloth!",
+        "practical": "Lower the elevation slider to 0° and hit Shoot again — watch the curve vanish completely!",
+        "technical": "θ = 18°, a = +0.42R, V_c = 1.6 m/s: elevated strike tilts ω axis into the travel line, curving the path via sliding friction."
+      },
+      "allowedControls": ["shoot", "playback", "elevation", "offset"],
+      "allowedOverlays": ["path", "vectors"]
+    },
+    {
+      "id": "s2-jump",
+      "title": "Steep tilt = jump bounce",
+      "presetId": "elev-jump-demo",
+      "camera": "rail-low",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "From this low side view, watch the cue ball slam into the slate, hop straight into the air, and clear the blocker ball cleanly!",
+        "practical": "Try lowering the elevation slider below 25° to see where a jump stops clearing the blocker.",
+        "technical": "θ = 42°, b = +0.15R, V_c = 4.2 m/s: oblique ball–slate bounce (e_bs = 0.50) yields airborne parabolic arc."
+      },
+      "allowedControls": ["shoot", "playback", "elevation", "speed"],
+      "allowedOverlays": ["path", "vectors"]
+    }
+  ],
+  "presets": [
+    {
+      "id": "elev-swerve-demo",
+      "label": "Elevated swerve curve",
+      "balls": [{ "id": 0, "x": -0.75, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 18, "offsetA": 0.42, "offsetB": 0, "speedMps": 1.6 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.5
+    },
+    {
+      "id": "elev-jump-demo",
+      "label": "42° slate-bounce jump",
+      "balls": [
+        { "id": 0, "x": -0.55, "y": 0.0 },
+        { "id": 2, "x": -0.18, "y": 0.0 }
+      ],
+      "cue": { "aimDeg": 0, "elevationDeg": 42, "offsetA": 0, "offsetB": 0.15, "speedMps": 4.2 },
+      "camera": "rail-low",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.35
+    }
+  ],
+  "glossaryRefs": ["elevation-angle", "swerve", "english", "friction"],
+  "relatedIds": ["tip-offset-clock-face", "qa-why-miscue"],
+  "tags": ["cue-contact", "elevation", "jump", "swerve", "masse"]
+}

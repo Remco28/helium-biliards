@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "follow",
+  "term": "Follow (Topspin)",
+  "aliases": ["follow", "topspin", "top spin", "follow shot"],
+  "symbol": "b > 0",
+  "units": "R",
+  "summary": {
+    "plain": "Hitting above the center of the cue ball so it spins forward — after bumping another ball, it keeps chasing forward.",
+    "practical": "Even on a dead-straight hit, topspin pulls the cue ball straight forward past the spot where the object ball used to sit.",
+    "technical": "Positive vertical offset b > 0 generates forward angular velocity ω_y > 0 (along +x travel). After normal collision strips v_x, surviving ω_y produces cloth slip u_x = -Rω_y < 0, accelerating the cue ball forward via cloth friction."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "tip-offset-clock-face", "label": "Lesson: Tip Offset & the Clock Face" },
+    { "type": "table", "lessonId": "straight-in-stun", "stepIndex": 1, "label": "Table: Watch straight-in follow" }
+  ]
+}

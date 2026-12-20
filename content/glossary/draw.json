@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "draw",
+  "term": "Draw (Backspin)",
+  "aliases": ["draw", "backspin", "back spin", "draw shot", "screw"],
+  "symbol": "b < 0",
+  "units": "R",
+  "summary": {
+    "plain": "Hitting below the center of the cue ball so it spins backward — after bumping another ball, it bites the cloth and pulls back toward you.",
+    "practical": "You must hit cleanly and low enough that the cloth doesn't wear off all the backspin before the cue ball reaches the object ball.",
+    "technical": "Negative vertical offset b < 0 imparts ω_y < 0 (reverse spin relative to travel). If ω_y < 0 survives to collision, post-impact cloth slip u_x = -Rω_y > 0 creates backward friction force F_x = -μ_s m g, pulling the cue ball toward -x."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "tip-offset-clock-face", "label": "Lesson: Tip Offset & the Clock Face" },
+    { "type": "lesson", "id": "straight-in-stun", "label": "Lesson: Straight-In Hit & Stun" }
+  ]
+}

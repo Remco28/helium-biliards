@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "head-string",
+  "term": "Head String",
+  "aliases": ["head string", "kitchen", "baulk line"],
+  "symbol": "x = -L/4",
+  "units": "m",
+  "summary": {
+    "plain": "The line across the table one-quarter of the way down from the break end (lined up with the second diamond sights). The area behind it is often called the kitchen.",
+    "practical": "On the opening break in most American games, you place the cue ball behind the head string — and after certain fouls you must shoot out of the kitchen.",
+    "technical": "On a 9 ft table (L = 2.540 m), the head string sits at x = -0.635 m (-25 in from center), spanning across y ∈ [-0.635, +0.635] m."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "the-9ft-table", "label": "Lesson: The 9 ft Table & Geometry" }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "id": "energy-distribution",
+  "kind": "lesson",
+  "phase": 3,
+  "order": 3,
+  "estimatedMinutes": 2,
+  "title": "Where Does Every Joule of Energy Go?",
+  "question": "If you put energy in with your cue, where does all of it disappear by the time every ball stops?",
+  "summary": {
+    "plain": "Not a single speck of energy vanishes by magic — every bit turns into tip heat/sound, slate bounce, ball click losses, rail rubber flexing, cloth rubbing, or dropping into a pocket.",
+    "practical": "Open the Sandbox Energy Ledger bar on any shot to watch exact losses across tip, slate, balls, cushions, cloth, and pockets.",
+    "technical": "Total energy ledger enforces strict conservation/passivity: E_in = E_tip + E_slate + E_bb + E_cushion + E_cloth + E_pocket + E_final (every discrete collision checks ΔE ≤ 0)."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "When you strike the cue ball, your moving cue brings a fixed budget of energy to the table. By the time everything sits still again, 100% of that budget has been spent across the clicks, bounces, rubber cushions, and warm rubbing on the cloth.",
+        "practical": "Notice how much energy rubber cushions absorb compared to phenolic resin ball-to-ball clicks: rails steal far more speed than ball collisions!",
+        "technical": "Typical restitution values show why: e_bb ≈ 0.94 (~11.6% KE loss per head-on relative mode, ~5.8% total on equal-mass strike), e_c ≈ 0.78–0.86 (~26–39% KE loss on normal bounce), e_bs ≈ 0.50 (75% vertical KE loss on jump impact)."
+      }
+    },
+    {
+      "type": "callout",
+      "id": "c1",
+      "tone": "note",
+      "title": "Every pocket drop counts too",
+      "text": {
+        "plain": "When a ball drops into a pocket while still moving, the rest of its leftover speed gets logged as pocket loss — so the whole bar always adds up cleanly to zero mystery!",
+        "practical": "Try comparing a gentle roll-in against a rail-slam bank in Sandbox mode to see the cloth vs. cushion shares flip.",
+        "technical": "EnergyLedger tracks tip_loss, slate_loss, ball_ball_loss, cushion_loss, cloth_loss, pocket_loss, and final_energy separately in Joules."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-chain-collision",
+      "title": "Multi-stage collision & rail shot",
+      "presetId": "energy-chain-demo",
+      "camera": "overhead",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Watch the cue ball click the yellow 1-ball into the foot rail and watch both balls roll to rest — spending energy across tip, balls, cushion, and cloth.",
+        "practical": "Open this exact preset in Sandbox afterward to inspect every segment of the bottom Energy Ledger bar in Joules.",
+        "technical": "Firm strike triggers CueImpact → BallBall → BallCushion → Sliding/Rolling cloth losses until all balls settle to Stationary or Pocketed."
+      },
+      "allowedControls": ["shoot", "playback", "speed"],
+      "allowedOverlays": ["path", "vectors"]
+    },
+    {
+      "id": "s2-hard-elevation",
+      "title": "Add steep elevation (slate loss)",
+      "presetId": "energy-slate-demo",
+      "camera": "rail-low",
+      "autoShoot": true,
+      "instruction": {
+        "plain": "Raise the butt to 40° and watch how much energy vanishes instantly into the slate bounce sound and thud!",
+        "practical": "That big slate energy loss is why jump shots need a firm, crisp stroke just to clear a nearby ball.",
+        "technical": "e_bs = 0.50 dissipates 75% of downward vertical kinetic energy on the immediate ball–slate collision."
+      },
+      "allowedControls": ["shoot", "playback", "elevation", "speed"],
+      "allowedOverlays": ["path", "vectors"]
+    }
+  ],
+  "presets": [
+    {
+      "id": "energy-chain-demo",
+      "label": "Multi-contact energy chain",
+      "balls": [
+        { "id": 0, "x": -0.65, "y": -0.02 },
+        { "id": 1, "x": 0.25, "y": 0.0 }
+      ],
+      "cue": { "aimDeg": 1.2, "elevationDeg": 0, "offsetA": 0, "offsetB": 0.15, "speedMps": 2.4 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.5
+    },
+    {
+      "id": "energy-slate-demo",
+      "label": "Elevated slate energy loss",
+      "balls": [{ "id": 0, "x": -0.60, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 40, "offsetA": 0, "offsetB": 0, "speedMps": 3.8 },
+      "camera": "rail-low",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.4
+    }
+  ],
+  "glossaryRefs": ["cue-ball", "elevation-angle"],
+  "relatedIds": ["straight-in-stun", "cue-elevation"],
+  "tags": ["real-world", "energy", "conservation", "slate", "cushion"]
+}

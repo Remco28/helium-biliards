@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "id": "hand-bridge-position",
+  "kind": "lesson",
+  "phase": 2,
+  "order": 5,
+  "estimatedMinutes": 2,
+  "title": "Hand Bridge Position & Aim Error",
+  "question": "How does moving your bridge hand closer or farther from the cue ball change a shot?",
+  "summary": {
+    "plain": "Your bridge hand acts like the front rest of a telescope: shorter bridges keep you steadier and make steep cue angles easy, while longer bridges magnify tiny wobbles.",
+    "practical": "Use roughly 7–10 inches (18–25 cm) on everyday shots. Shorten up on delicate shots and close to rails; lengthen only when you need extra stroke room.",
+    "technical": "A lateral tremor Δy at distance L_b ahead of the grip creates angular aim drift Δφ ≈ atan(Δy / L_b). Bridge height and rail clearance also limit minimum cue elevation θ, introducing unintended swerve when raised over a ball or rail."
+  },
+  "blocks": [
+    {
+      "type": "prose",
+      "id": "p1",
+      "text": {
+        "plain": "When you rest the cue shaft on your bridge hand, that hand becomes the pivot point for your aim. If your bridge hand shifts left or right by even the thickness of a coin, your long shot across a 9 ft table can miss the pocket cleanly.",
+        "practical": "Check two things on every bridge: rock-solid contact on the cloth, and keeping the cue as flat as the rail allows — because lifting over a nearby rail or ball accidentally adds cue elevation and swerve.",
+        "technical": "In the physics core, bridge length (default 0.22 m) is explicitly documented as a modeled human geometry parameter alongside elevation θ, rather than falsely pretending a bridge changes rigid-body collision constants."
+      }
+    },
+    {
+      "type": "callout",
+      "id": "c1",
+      "tone": "note",
+      "title": "Forced elevation over the rail",
+      "text": {
+        "plain": "Whenever the cue ball sits right near a cushion or another ball, you are forced to tilt the back of your cue higher — turning even a small mistake in sideways spin into a curved shot!",
+        "practical": "Use a firm center-ball hit whenever shooting slightly elevated off a rail so you don't introduce accidental swerve.",
+        "technical": "Even θ = 6°–10° with horizontal offset a = ±0.35R tilts ω₀ enough to visibly curve the cue ball across long table distances."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1-rail-bridge",
+      "title": "Forced elevated bridge near the rail",
+      "presetId": "bridge-elevated-rail",
+      "camera": "behind-cue-contact",
+      "autoShoot": false,
+      "instruction": {
+        "plain": "Notice how the cue butt has to lift up slightly to clear the rail. Try lowering elevation to 0° vs. leaving it at 10° with a touch of sidespin!",
+        "practical": "Whenever your bridge sits over a rail, keeping the tip near center prevents unwanted curve.",
+        "technical": "Elevated bridge geometry (θ = 10°, bridge = 0.16 m) paired with modest right English (a = +0.30R) demonstrates unintended swerve."
+      },
+      "allowedControls": ["shoot", "playback", "elevation", "offset"],
+      "allowedOverlays": ["path", "vectors"]
+    },
+    {
+      "id": "s2-aim-sensitivity",
+      "title": "See how tiny aim shifts amplify",
+      "presetId": "bridge-long-aim",
+      "camera": "overhead",
+      "autoShoot": false,
+      "instruction": {
+        "plain": "On a long shot across the 9 ft bed, nudge the Aim slider by just 1° and press Shoot. Notice how far the yellow ball misses the corner pocket!",
+        "practical": "A stable, repeatable bridge hand protects you from 0.5°–1° sideways drift on long shots.",
+        "technical": "Over 1.8 m travel, a 1° angular error displaces the cue ball by 1.8 × sin(1°) ≈ 3.1 cm — more than half a ball diameter."
+      },
+      "allowedControls": ["shoot", "playback", "aim"],
+      "allowedOverlays": ["path", "geometry"]
+    }
+  ],
+  "presets": [
+    {
+      "id": "bridge-elevated-rail",
+      "label": "Elevated bridge off head rail",
+      "balls": [{ "id": 0, "x": -1.05, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 10, "offsetA": 0.30, "offsetB": 0, "speedMps": 1.8 },
+      "overrides": { "bridgeLengthM": 0.16 },
+      "camera": "behind-cue-contact",
+      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "playbackSpeed": 0.5
+    },
+    {
+      "id": "bridge-long-aim",
+      "label": "Long-table aim sensitivity",
+      "balls": [
+        { "id": 0, "x": -0.95, "y": -0.25 },
+        { "id": 1, "x": 0.55, "y": 0.25 }
+      ],
+      "cue": { "aimDeg": 18.4, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 2.0 },
+      "camera": "overhead",
+      "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": false },
+      "playbackSpeed": 0.5
+    }
+  ],
+  "glossaryRefs": ["cue-ball", "elevation-angle", "swerve", "english"],
+  "relatedIds": ["cue-elevation", "cue-grip-and-stroke"],
+  "tags": ["human-mechanics", "bridge", "aim", "elevation"]
+}

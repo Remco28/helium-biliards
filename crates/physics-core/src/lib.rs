@@ -9,6 +9,7 @@ pub mod calculators;
 pub mod collisions;
 pub mod cue_impact;
 pub mod motion;
+pub mod racks;
 pub mod solver;
 pub mod types;
 pub mod vec3;
@@ -18,9 +19,12 @@ pub use calculators::{
     Wall, WallShotSolution,
 };
 
-pub use collisions::{resolve_ball_ball, resolve_ball_cushion, resolve_ball_slate};
+pub use collisions::{
+    hit_pocket_jaw, pocket_jaws, resolve_ball_ball, resolve_ball_cushion, resolve_ball_slate,
+};
 pub use cue_impact::apply_cue_impact;
 pub use motion::{advance_ball, classify_regime, time_to_regime_change};
+pub use racks::{build_rack, RackKind};
 pub use solver::{sample_ball_at, simulate_shot};
 pub use types::{
     BallSpec, BallState, ClothSpec, CueSpec, CushionSpec, EnergyLedger, EventKind, HumanCoupling,

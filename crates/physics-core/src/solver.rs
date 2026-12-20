@@ -1,7 +1,7 @@
 //! Event-driven analytical shot propagator producing immutable `ShotRecord`s.
 
 use crate::collisions::{
-    in_pocket_mouth_opening, pocket_at, resolve_ball_ball, resolve_ball_cushion,
+    hit_pocket_jaw, in_pocket_mouth_opening, pocket_at, resolve_ball_ball, resolve_ball_cushion,
     resolve_ball_slate,
 };
 use crate::cue_impact::apply_cue_impact;
@@ -133,6 +133,10 @@ fn find_cushion_event(
         // Never bounce off invisible infinite mid-air rails outside the table perimeter!
         if p.x.abs() > table.half_length() + 0.08 || p.y.abs() > table.half_width() + 0.08 {
             return None;
+        }
+        // Check angled pocket jaw facings first when inside/approaching a mouth opening.
+        if let Some(jaw_n) = hit_pocket_jaw(p, v, table) {
+            return Some(jaw_n);
         }
         // Check pocket capture funnel before suppressing straight rail bounce.
         if in_pocket_mouth_opening(p, table) {
@@ -475,6 +479,9 @@ pub fn simulate_shot(
                         &table.ball,
                         &table.cushion,
                     );
+                    // Nudge marginally off the cushion/jaw face along the inward normal to prevent
+                    // zero-dt re-collision loops on tight jaw rattles.
+                    balls[ball_idx].pos += normal * 2e-5;
                     energy.cushion_loss += loss;
                     events.push(SimEvent {
                         time: t,

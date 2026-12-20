@@ -8,13 +8,15 @@
     "dev": "vite",
     "build": "tsc --noEmit && node scripts/validate-content.mjs && vite build",
     "preview": "vite preview",
-    "validate": "node scripts/validate-content.mjs"
+    "validate": "node scripts/validate-content.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "lucide-react": "^0.469.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "three": "^0.180.0"
+    "three": "^0.180.0",
+    "trystero": "^0.27.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
@@ -22,6 +24,7 @@
     "@types/three": "^0.180.0",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "^5.7.2",
-    "vite": "^6.0.5"
+    "vite": "^6.0.5",
+    "vitest": "^2.1.9"
   }
 }

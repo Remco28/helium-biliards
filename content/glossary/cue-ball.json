@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "cue-ball",
+  "term": "Cue Ball",
+  "aliases": ["cue ball"],
+  "summary": {
+    "plain": "The plain white ball (often marked with red dots so you can see it spin) — the only ball you are allowed to strike with the pool cue.",
+    "practical": "Where your tip hits the cue ball controls where it ends up after the hit. Learning how to steer the cue ball matters as much as making the target ball.",
+    "technical": "Primary struck rigid sphere (id 0, R = 28.575 mm, m = 0.170 kg default). Receives full 3D linear velocity v₀ and angular velocity ω₀ from cue impact before cloth/collision dynamics evolve its state."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "tip-offset-clock-face", "label": "Lesson: Tip Offset & the Clock Face" },
+    { "type": "lesson", "id": "center-ball-speed", "label": "Lesson: Center-Ball Hit & Speed" }
+  ]
+}

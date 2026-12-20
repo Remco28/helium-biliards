@@ -1,6 +1,6 @@
 # helium-biliards — Physics Specification (Lab-Grade Core)
 
-> **Status:** Draft architecture & mathematical baseline.  
+> **Status:** Living mathematical specification — synced to `crates/physics-core/src/types.rs`.  
 > **Implementation target:** Rust compiled to WebAssembly (`f64`), running inside a dedicated Web Worker (`D-012`), validated with automated `cargo test` regression suites against published billiards physics literature.
 
 ---
@@ -52,15 +52,20 @@ All values live in serializable data presets (nothing hardcoded in the solver).
 | Rolling resistance (ball–cloth) | `μ_r` | `0.010` | Worsted baseline (tunable ~0.006–0.025) |
 | Spin-decay friction (ball–cloth) | `μ_sp` | `0.044` | Effective vertical-spin deceleration `α_z = -(5 μ_sp g / (2 R)) · sgn(ωz)` (calibrated to cloth contact patch) |
 | Ball–ball restitution | `e_bb` | `0.94` | Phenolic resin baseline (tunable ~0.90–0.98) |
-| Ball–ball friction | `μ_bb` | `0.06` | Velocity-dependent option for throw fidelity |
+| Ball–ball friction (static / dynamic / decay) | `μ_bb(v)` | `0.095` / `0.035` / `1.5 m/s` | Velocity-dependent `μ_d + (μ_s - μ_d)·exp(-v/v_d)` for throw attenuation |
 | Ball–slate restitution | `e_bs` | `0.50` | Slate + cloth compressed bounce for jumps/hops |
 | Ball–slate friction | `μ_bs` | `0.20` | Used during oblique airborne impact |
+| Cushion restitution (base / speed loss / min) | `e_c(v_n)` | `0.86` / `0.025 (m/s)⁻¹` / `0.55` | Clamped to `[0.55, 0.96]`; `64` differential impulse sub-steps |
+| Cushion rubber friction | `μ_c` | `0.14` | Running vs. check English & spin reversal along rail nose |
 | Standard cue mass | `M_cue` | `0.539 kg` (19 oz) | Tunable 17–21 oz (plus break cues) |
-| Cue front-end mass (squirt) | `m_e` | `0.010–0.020 kg` | Low-deflection vs. standard maple shaft preset |
-| Default tip radius | `r_tip` | `0.0065 m` (13 mm dia) | Curvature: dime (9.1 mm), nickel (10.5 mm), flat |
-| Tip–ball friction (chalked) | `μ_t` | `0.60` | Tunable ~0.15 (unchalked) to ~0.75 (fresh chalk) |
+| Cue front-end mass (squirt) | `m_e` | `0.018 kg` (LD: `0.009 kg`) | Low-deflection vs. standard maple shaft preset |
+| Default tip radius / curvature | `r_tip` / `R_tip` | `0.0065 m` / `0.0105 m` | 13 mm dia, nickel crown (dime ≈ `0.0091 m`, flat ≥ `0.050 m`), `e_tip = 0.72` |
+| Tip–ball friction (chalked static / kinetic) | `μ_t,s` / `μ_t,k` | `0.60` / `0.18` | Unchalked preset: `0.15` / `0.08` |
+| Human coupling defaults | `grip` / `bridge` | `0.50` / `0.22 m` | Modeled effective mass multiplier `0.75 + 0.40·grip` (`[0.75..1.15]`) |
+| Corner / side pocket mouth | `w_c` / `w_s` | `0.1143 m` / `0.1270 m` | Pro-cut 9 ft (4.5 in / 5.0 in) |
+| Corner / side drop radius & shelf offset | `r_drop` / `off` | `0.064 m` (`+0.015`) / `0.066 m` (`+0.022`) | Outward pocket center offset past cushion nose line |
 
-*Pocket geometry (corner & side mouth widths, facing angles, shelf depth, drop curve)* will be modeled as exact 2D/3D parametric segments derived from WPA/BCA 9 ft spec (corner mouth ~4.5 in / 114.3 mm pro-cut configurable to 4.75–5.0 in league cut; side mouth ~5.0 in / 127 mm).
+*Pocket geometry (corner & side mouth widths, facing jaw angles, shelf depth, drop rim)* lives in `TableSpec` so 7 ft / 8 ft and league-cut variants remain pure data presets.
 
 ---
 

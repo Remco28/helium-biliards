@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "diamond-system",
+  "term": "Diamond System",
+  "aliases": ["diamond system", "diamonds", "sights"],
+  "summary": {
+    "plain": "The 18 small diamond inlays spaced evenly around the wooden rails — built like a giant ruler right into the pool table.",
+    "practical": "Because a regulation table is exactly twice as long as it is wide (8 squares by 4 squares), you can use the diamonds to judge bank shots, kick shots, and exact distances.",
+    "technical": "Rails carry 6 sights per long rail and 3 per short rail (excluding pocket corners), dividing the L × W playing bed into an exact 8 × 4 square grid (1 diamond = 0.3175 m = 12.5 in on a 9 ft table)."
+  },
+  "destinations": [
+    { "type": "lesson", "id": "the-9ft-table", "label": "Lesson: The 9 ft Table & Geometry" },
+    { "type": "lesson", "id": "rail-rebound-geometry", "label": "Lesson: Rail Rebound Geometry" }
+  ]
+}
