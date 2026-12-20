@@ -1418,7 +1418,14 @@ export function App() {
               allowEdgeSpotPick={view === 'full-game' && game.pickMode === 'aim'}
               canPullCue={
                 view === 'full-game'
-                  ? Boolean(game.match && game.isMyTurn && !game.shotBusy && !game.isAnimatingLive && !game.isReplayingLast)
+                  ? Boolean(
+                      game.match &&
+                        game.isMyTurn &&
+                        !game.shotBusy &&
+                        !game.isAnimatingLive &&
+                        !game.isReplayingLast &&
+                        game.onlineStatus !== 'duplicate-tab',
+                    )
                   : allowedControls.has('speed') && allowedControls.has('shoot') && !hasShot && !simBusy
               }
               cueSpeedRange={

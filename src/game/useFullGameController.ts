@@ -915,7 +915,15 @@ export function useFullGameController({
   const shootWithCue = useCallback(
     (shotCue: CueShotConfig) => {
       const cur = matchRef.current;
-      if (!cur || !isMyTurn || shotBusy || (activeSimRef.current && !isReplayingRef.current)) return;
+      if (
+        !cur ||
+        !isMyTurn ||
+        shotBusy ||
+        onlineStatus === 'duplicate-tab' ||
+        (activeSimRef.current && !isReplayingRef.current)
+      ) {
+        return;
+      }
 
       const called: CalledShot = {
         ...(calledBallId !== null ? { ballId: calledBallId } : {}),
@@ -948,7 +956,7 @@ export function useFullGameController({
 
       void runAndAnimateShot(cur, shotCue, called, false);
     },
-    [isMyTurn, shotBusy, calledBallId, calledPocketId, commitSyncState, runAndAnimateShot],
+    [isMyTurn, shotBusy, onlineStatus, calledBallId, calledPocketId, commitSyncState, runAndAnimateShot],
   );
 
   const shoot = useCallback(() => {

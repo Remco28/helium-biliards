@@ -38,6 +38,16 @@ function clampOffsetPair(rawA: number, rawB: number): [number, number] {
   return [Object.is(a, -0) ? 0 : a, Object.is(b, -0) ? 0 : b];
 }
 
+/** Clamp one edited tip axis while preserving the other axis verbatim (used for numeric typing & arrow keys). */
+function clampAxisOffset(edited: number, fixed: number): number {
+  const safeFixed = Number.isFinite(fixed) ? fixed : 0;
+  const maxEdited = Math.sqrt(Math.max(0, MAX_OFFSET_R * MAX_OFFSET_R - safeFixed * safeFixed));
+  const raw = Number.isFinite(edited) ? edited : 0;
+  const bounded = Math.max(-maxEdited, Math.min(maxEdited, raw));
+  const trunc = Math.trunc(bounded * 100) / 100;
+  return Object.is(trunc, -0) ? 0 : trunc;
+}
+
 function describeTipSpot(a: number, b: number): string {
   if (Math.abs(a) < 0.005 && Math.abs(b) < 0.005) return 'Center ball';
   const parts: string[] = [];
@@ -141,12 +151,17 @@ export function CueContactWidget({
   };
 
   const onSvgKeyDown = (e: KeyboardEvent<SVGSVGElement>) => {
+    if (e.key === ' ' || e.code === 'Space') {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const step = e.shiftKey ? 0.01 : 0.05;
     let next: [number, number] | null = null;
-    if (e.key === 'ArrowLeft') next = clampOffsetPair(offsetA - step, offsetB);
-    else if (e.key === 'ArrowRight') next = clampOffsetPair(offsetA + step, offsetB);
-    else if (e.key === 'ArrowUp') next = clampOffsetPair(offsetA, offsetB + step);
-    else if (e.key === 'ArrowDown') next = clampOffsetPair(offsetA, offsetB - step);
+    if (e.key === 'ArrowLeft') next = [clampAxisOffset(offsetA - step, offsetB), offsetB];
+    else if (e.key === 'ArrowRight') next = [clampAxisOffset(offsetA + step, offsetB), offsetB];
+    else if (e.key === 'ArrowUp') next = [offsetA, clampAxisOffset(offsetB + step, offsetA)];
+    else if (e.key === 'ArrowDown') next = [offsetA, clampAxisOffset(offsetB - step, offsetA)];
     else if (e.key === 'Home' || e.key === '0') next = [0, 0];
     if (!next) return;
     e.preventDefault();
@@ -157,7 +172,10 @@ export function CueContactWidget({
   const commitAxis = (axis: 'a' | 'b', raw: string) => {
     const parsed = Number(raw);
     if (raw.trim() !== '' && Number.isFinite(parsed)) {
-      const [na, nb] = axis === 'a' ? clampOffsetPair(parsed, offsetB) : clampOffsetPair(offsetA, parsed);
+      const [na, nb] =
+        axis === 'a'
+          ? [clampAxisOffset(parsed, offsetB), offsetB]
+          : [offsetA, clampAxisOffset(parsed, offsetA)];
       onChange(na, nb);
       setDraftA(na.toFixed(2));
       setDraftB(nb.toFixed(2));
@@ -284,8 +302,7 @@ export function CueContactWidget({
               setDraftA(raw);
               const parsed = Number(raw);
               if (raw.trim() !== '' && Number.isFinite(parsed)) {
-                const [na, nb] = clampOffsetPair(parsed, offsetB);
-                onChange(na, nb);
+                onChange(clampAxisOffset(parsed, offsetB), offsetB);
               }
             }}
             onBlur={(e) => commitAxis('a', e.target.value)}
@@ -311,8 +328,7 @@ export function CueContactWidget({
               setDraftB(raw);
               const parsed = Number(raw);
               if (raw.trim() !== '' && Number.isFinite(parsed)) {
-                const [na, nb] = clampOffsetPair(offsetA, parsed);
-                onChange(na, nb);
+                onChange(offsetA, clampAxisOffset(parsed, offsetA));
               }
             }}
             onBlur={(e) => commitAxis('b', e.target.value)}
