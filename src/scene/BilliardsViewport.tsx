@@ -40,14 +40,59 @@ interface BilliardsViewportProps {
 }
 
 const REGIME_COLORS: Record<MotionRegime, number> = {
-  sliding: 0xff7b12,   // Bright signal orange
-  rolling: 0x26e0cc,   // High-contrast electric teal
-  airborne: 0xfacc15,  // Amber gold
+  sliding: 0xff7b12,   // Bright signal orange (matches lesson prose)
+  rolling: 0x26e0cc,   // High-contrast electric teal (matches lesson prose)
+  airborne: 0xffd200,  // Safety yellow (Mix A)
   spinning: 0x9aa2ad,
   stationary: 0x64748b,
   pocketed: 0x334155,
-  off_table: 0xef4444,
+  off_table: 0xe1251b,
 };
+
+let cachedCrashTestTex: THREE.CanvasTexture | null = null;
+function getCrashTestDiscTexture(): THREE.CanvasTexture {
+  if (cachedCrashTestTex) return cachedCrashTestTex;
+  const sz = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = sz;
+  canvas.height = sz;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const c = sz / 2;
+    const r = sz / 2 - 4;
+    ctx.fillStyle = '#ffd200';
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#111518';
+    ctx.beginPath();
+    ctx.moveTo(c, c);
+    ctx.arc(c, c, r, -Math.PI / 2, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(c, c);
+    ctx.arc(c, c, r, Math.PI / 2, Math.PI);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#111518';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#e1251b';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(c, c, r * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedCrashTestTex = tex;
+  return tex;
+}
 
 /** Build a custom dark pool-hall PMREM environment with an overhead warm light bar. */
 function buildPoolHallEnvironment(pmrem: THREE.PMREMGenerator): THREE.WebGLRenderTarget {
@@ -473,7 +518,12 @@ export function BilliardsViewport({
     const el = containerRef.current;
     if (!el) return;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(el.clientWidth || 800, el.clientHeight || 500);
     renderer.shadowMap.enabled = true;
@@ -483,7 +533,8 @@ export function BilliardsViewport({
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0f1215);
+    // Transparent scene so the CSS Mix A blueprint drafting grid wraps behind the photoreal 3D table.
+    scene.background = null;
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envRT = buildPoolHallEnvironment(pmrem);
@@ -526,10 +577,10 @@ export function BilliardsViewport({
     rim.position.set(-1.4, 1.1, -1.2);
     scene.add(rim);
 
-    // Real 32-inch (0.813 m) pool room floor beneath pedestal legs.
+    // Transparent shadow catcher beneath pedestal legs so the blueprint grid remains visible!
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(16, 16),
-      new THREE.MeshStandardMaterial({ color: 0x0c0e11, roughness: 0.95 }),
+      new THREE.PlaneGeometry(8, 8),
+      new THREE.ShadowMaterial({ color: 0x031120, opacity: 0.44 }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.813;
@@ -808,7 +859,11 @@ export function BilliardsViewport({
       const map = new Map<number, BallFrame>();
       if (!simResult || simResult.frames.length === 0) return map;
       const maxIdx = simResult.frames.length - 1;
-      const fIdx = Math.min(maxIdx, Math.max(0, t * simResult.sampleHz));
+      // R3-9: snap directly to the final sample at totalTime so float drift never stops 1 frame short.
+      const fIdx =
+        t >= simResult.totalTime - 1e-9
+          ? maxIdx
+          : Math.min(maxIdx, Math.max(0, t * simResult.sampleHz));
       const i0 = Math.floor(fIdx);
       const i1 = Math.min(maxIdx, i0 + 1);
       const alpha = fIdx - i0;
@@ -1107,6 +1162,29 @@ export function BilliardsViewport({
           }
         }
         flush(segmentIdx);
+
+        // Prop 6: Crash-test target disc at cue ball's first sliding -> rolling transition point.
+        if (isCB) {
+          for (let fi = 1; fi < simResult.frames.length; fi++) {
+            const prev = simResult.frames[fi - 1][bi];
+            const curr = simResult.frames[fi][bi];
+            if (!prev || !curr || curr.pocketId !== null) break;
+            if (prev.regime === 'sliding' && curr.regime === 'rolling') {
+              const disc = new THREE.Mesh(
+                new THREE.CircleGeometry(R * 0.62, 24),
+                new THREE.MeshBasicMaterial({
+                  map: getCrashTestDiscTexture(),
+                  transparent: true,
+                  depthWrite: false,
+                }),
+              );
+              disc.rotation.x = -Math.PI / 2;
+              disc.position.copy(physToThree(curr.pos[0], curr.pos[1], 0.0068));
+              ctx.overlayGroup.add(disc);
+              break;
+            }
+          }
+        }
       }
     }
 
@@ -1236,16 +1314,29 @@ export function BilliardsViewport({
         const ghostRing = new THREE.Mesh(
           new THREE.RingGeometry(R * 0.88, R * 1.0, 32),
           new THREE.MeshBasicMaterial({
-            color: 0xeef2f7,
+            color: 0xffd200,
             side: THREE.DoubleSide,
             transparent: true,
-            opacity: 0.65,
+            opacity: 0.85,
             depthWrite: false,
           }),
         );
         ghostRing.rotation.x = -Math.PI / 2;
         ghostRing.position.copy(physToThree(endX, endY, 0.0035));
         ctx.overlayGroup.add(ghostRing);
+
+        // Prop 6: Crash-test target disc at the Ghost Ball contact center!
+        const ghostDisc = new THREE.Mesh(
+          new THREE.CircleGeometry(R * 0.56, 24),
+          new THREE.MeshBasicMaterial({
+            map: getCrashTestDiscTexture(),
+            transparent: true,
+            depthWrite: false,
+          }),
+        );
+        ghostDisc.rotation.x = -Math.PI / 2;
+        ghostDisc.position.copy(physToThree(endX, endY, 0.0038));
+        ctx.overlayGroup.add(ghostDisc);
 
         const ghostSphere = new THREE.Mesh(
           new THREE.SphereGeometry(R, 24, 18),
@@ -1422,7 +1513,7 @@ export function BilliardsViewport({
         width: '100%',
         height: '100%',
         overflow: 'hidden',
-        background: '#0f1215',
+        background: 'transparent',
       }}
     />
   );

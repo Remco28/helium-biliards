@@ -5,13 +5,13 @@ interface EnergyLedgerBarProps {
 }
 
 const SEGMENTS: Array<{ key: keyof EnergyLedger; label: string; color: string }> = [
-  { key: 'tipLoss', label: 'Tip', color: '#94a3b8' },
-  { key: 'slateLoss', label: 'Slate', color: '#facc15' },
-  { key: 'ballBallLoss', label: 'Balls', color: '#38bdf8' },
-  { key: 'cushionLoss', label: 'Rails', color: '#a78bfa' },
-  { key: 'clothLoss', label: 'Cloth', color: '#f5821f' },
-  { key: 'pocketLoss', label: 'Pocket', color: '#e11d48' },
-  { key: 'finalEnergy', label: 'Left', color: '#2ec4b6' },
+  { key: 'tipLoss', label: 'Tip', color: '#64748b' },
+  { key: 'slateLoss', label: 'Slate', color: '#ffd200' },
+  { key: 'ballBallLoss', label: 'Balls', color: '#0066cc' },
+  { key: 'cushionLoss', label: 'Rails', color: '#7c3aed' },
+  { key: 'clothLoss', label: 'Cloth', color: '#ea580c' },
+  { key: 'pocketLoss', label: 'Pocket', color: '#be123c' },
+  { key: 'finalEnergy', label: 'Left', color: '#0d9488' },
 ];
 
 export function EnergyLedgerBar({ energy }: EnergyLedgerBarProps) {
@@ -26,7 +26,7 @@ export function EnergyLedgerBar({ energy }: EnergyLedgerBarProps) {
   }
 
   return (
-    <div className="energy-ledger" title={`Cue KE in: ${energy.cueKeIn.toFixed(3)} J`}>
+    <div className="energy-ledger" title={`Initial energy: ${energy.cueKeIn.toFixed(3)} J`}>
       <span className="energy-label">Energy</span>
       <div className="energy-track">
         {SEGMENTS.map((seg) => {

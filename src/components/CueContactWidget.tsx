@@ -1,6 +1,7 @@
 import { useRef, type PointerEvent } from 'react';
 import type { EquipmentOverrides } from '../content/schema';
 import type { ImpactReport } from '../physics/types';
+import { CrashTestTargetSVG } from './BrandMark';
 
 interface CueContactWidgetProps {
   offsetA: number;
@@ -8,6 +9,11 @@ interface CueContactWidgetProps {
   onChange: (a: number, b: number) => void;
   overrides: EquipmentOverrides;
   impact: ImpactReport | null;
+  /** Embedded permanently inside Sandbox drawer (R3 #4: A). */
+  embedded?: boolean;
+  /** Expandable compact corner mode for Table Mode / Calculators (R3 #5: B). */
+  expanded?: boolean;
+  onToggleExpand?: () => void;
 }
 
 function describeTipSpot(a: number, b: number): string {
@@ -26,20 +32,60 @@ export function CueContactWidget({
   onChange,
   overrides,
   impact,
+  embedded = false,
+  expanded = true,
+  onToggleExpand,
 }: CueContactWidgetProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const dragging = useRef(false);
-
-  const size = 128;
-  const cx = size / 2;
-  const cy = size / 2;
-  const rBall = 48;
 
   const muStatic = overrides.chalkMuStatic ?? 0.6;
   const tipRadius = overrides.tipRadiusM ?? 0.0065;
   const tipCurve = overrides.tipCurvatureM ?? 0.0105;
   const muEff = muStatic + Math.min(0.45, tipRadius / tipCurve) * 0.04;
   const safeSin = muEff / Math.sqrt(1 + muEff * muEff);
+  const isOutside = Math.hypot(offsetA, offsetB) > safeSin;
+
+  // Compact expandable corner badge (R3 #5: B)
+  if (!embedded && !expanded && onToggleExpand) {
+    const sz = 46;
+    const c = sz / 2;
+    const r = 18;
+    const rSafeMini = Math.min(r, safeSin * r);
+    const tx = c + offsetA * r;
+    const ty = c - offsetB * r;
+    return (
+      <button
+        type="button"
+        className="contact-compact"
+        onClick={onToggleExpand}
+        title="Click to expand interactive Tip Contact target"
+        aria-label="Expand Tip Contact"
+      >
+        <svg width={sz} height={sz} viewBox={`0 0 ${sz} ${sz}`}>
+          <circle cx={c} cy={c} r={r} fill="#f7f5ef" stroke="#111518" strokeWidth="1.8" />
+          <circle
+            cx={c}
+            cy={c}
+            r={rSafeMini}
+            fill={isOutside ? 'rgba(225, 37, 27, 0.2)' : 'rgba(13, 148, 136, 0.22)'}
+            stroke={isOutside ? '#e1251b' : '#0d9488'}
+            strokeWidth="1.4"
+            strokeDasharray="2.5 2"
+          />
+          <CrashTestTargetSVG cx={tx} cy={ty} r={5} />
+        </svg>
+        <span className={isOutside ? 'badge-err' : 'badge-ok'}>
+          {isOutside ? 'BUSTED!' : 'TIP +'}
+        </span>
+      </button>
+    );
+  }
+
+  const size = 136;
+  const cx = size / 2;
+  const cy = size / 2;
+  const rBall = 52;
   const rSafe = Math.min(rBall, safeSin * rBall);
 
   const updateFromEvent = (e: PointerEvent<SVGSVGElement>) => {
@@ -61,14 +107,25 @@ export function CueContactWidget({
 
   const tipX = cx + offsetA * rBall;
   const tipY = cy - offsetB * rBall;
-  const isOutside = Math.hypot(offsetA, offsetB) > safeSin;
 
   return (
-    <div className="contact-widget">
+    <div className={`contact-widget ${embedded ? 'embedded' : ''}`}>
       <div className="contact-header">
         <span>Tip Contact</span>
-        <span className={isOutside ? 'badge-err' : 'badge-ok'}>
-          {isOutside ? 'MISCUE' : 'SAFE'}
+        <span className="contact-head-right">
+          <span className={isOutside ? 'badge-err' : 'badge-ok'}>
+            {isOutside ? 'MISCUE' : 'SAFE'}
+          </span>
+          {!embedded && onToggleExpand && (
+            <button
+              type="button"
+              className="contact-collapse-btn"
+              onClick={onToggleExpand}
+              aria-label="Collapse Tip Contact"
+            >
+              −
+            </button>
+          )}
         </span>
       </div>
       <svg
@@ -91,36 +148,29 @@ export function CueContactWidget({
         onDoubleClick={() => onChange(0, 0)}
       >
         <defs>
-          <radialGradient id="cb-shade" cx="38%" cy="32%" r="68%">
+          <radialGradient id="cb-shade-mix" cx="38%" cy="32%" r="68%">
             <stop offset="0%" stopColor="#fbf8f1" />
             <stop offset="72%" stopColor="#e6dfd0" />
             <stop offset="100%" stopColor="#b8b0a0" />
           </radialGradient>
         </defs>
-        <circle cx={cx} cy={cy} r={rBall} fill="url(#cb-shade)" stroke="#8e97a3" strokeWidth="1.2" />
-        {/* 0.5R guide ring + clock face ticks */}
-        <circle cx={cx} cy={cy} r={rBall * 0.5} fill="none" stroke="rgba(18,20,23,0.12)" strokeWidth="0.9" />
-        <line x1={cx - rBall} y1={cy} x2={cx + rBall} y2={cy} stroke="rgba(18,20,23,0.18)" strokeWidth="1" />
-        <line x1={cx} y1={cy - rBall} x2={cx} y2={cy + rBall} stroke="rgba(18,20,23,0.18)" strokeWidth="1" />
+        <circle cx={cx} cy={cy} r={rBall} fill="url(#cb-shade-mix)" stroke="#121518" strokeWidth="2.2" />
+        {/* 0.5R guide ring + clock face crosshairs */}
+        <circle cx={cx} cy={cy} r={rBall * 0.5} fill="none" stroke="rgba(18,21,24,0.16)" strokeWidth="1" />
+        <line x1={cx - rBall} y1={cy} x2={cx + rBall} y2={cy} stroke="rgba(18,21,24,0.22)" strokeWidth="1" />
+        <line x1={cx} y1={cy - rBall} x2={cx} y2={cy + rBall} stroke="rgba(18,21,24,0.22)" strokeWidth="1" />
         {/* Safe grip ring (miscue boundary) */}
         <circle
           cx={cx}
           cy={cy}
           r={rSafe}
-          fill={isOutside ? 'rgba(239, 68, 68, 0.14)' : 'rgba(46, 196, 182, 0.16)'}
-          stroke={isOutside ? '#ef4444' : '#0e8a7d'}
-          strokeWidth="1.5"
-          strokeDasharray="3 2"
+          fill={isOutside ? 'rgba(225, 37, 27, 0.16)' : 'rgba(13, 148, 136, 0.18)'}
+          stroke={isOutside ? '#e1251b' : '#0d9488'}
+          strokeWidth="1.9"
+          strokeDasharray="3.5 2.5"
         />
-        <circle
-          cx={tipX}
-          cy={tipY}
-          r={7}
-          fill={isOutside ? 'rgba(239,68,68,0.9)' : 'rgba(59,118,168,0.92)'}
-          stroke="#111315"
-          strokeWidth="1.4"
-        />
-        <circle cx={tipX} cy={tipY} r={1.8} fill="#ffffff" />
+        {/* Prop 6: Crash-test black/yellow target dot */}
+        <CrashTestTargetSVG cx={tipX} cy={tipY} r={8} />
       </svg>
       <div className="contact-plain">{describeTipSpot(offsetA, offsetB)}</div>
       <div className="contact-metrics">
@@ -129,7 +179,9 @@ export function CueContactWidget({
       </div>
       {impact && (
         <div className="contact-metrics secondary">
-          <span>Squirt {impact.squirtAngleDeg >= 0 ? `+${impact.squirtAngleDeg.toFixed(2)}` : impact.squirtAngleDeg.toFixed(2)}°</span>
+          <span>
+            Squirt {impact.squirtAngleDeg >= 0 ? `+${impact.squirtAngleDeg.toFixed(2)}` : impact.squirtAngleDeg.toFixed(2)}°
+          </span>
           {impact.jumped && <span className="badge-warn">JUMP</span>}
         </div>
       )}
