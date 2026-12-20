@@ -221,6 +221,7 @@ export function useFullGameController({
   const openedAtRef = useRef<number>(Date.now());
   const syncStateRef = useRef<MatchSyncState | null>(null);
   const membersRef = useRef<string[]>([]);
+  const ignoredRebindIdsRef = useRef<Set<string>>(new Set());
   const onlineCodeRef = useRef<string | null>(null);
   const matchRef = useRef<GameState | null>(null);
   const modeRef = useRef<PlayMode>(mode);
@@ -293,6 +294,7 @@ export function useFullGameController({
     setSeatsLocked(false);
     setSeatsPair(null);
     setSeatRole('unseated');
+    ignoredRebindIdsRef.current.clear();
     setPendingRebindPeerId(null);
     setOnlineCode(null);
   }, []);
@@ -714,7 +716,12 @@ export function useFullGameController({
             // If this seated player sees an unknown peer join while their opponent's old ID is absent
             // (e.g., opponent reloaded and got a new ephemeral peer ID), offer human-approved seat rebind!
             const role = getMySeat(nextState);
-            if ((role === 0 || role === 1) && nextState.seats && !nextState.seats.includes(userId)) {
+            if (
+              (role === 0 || role === 1) &&
+              nextState.seats &&
+              !nextState.seats.includes(userId) &&
+              !ignoredRebindIdsRef.current.has(userId)
+            ) {
               const oppId = nextState.seats[role === 0 ? 1 : 0];
               if (!membersRef.current.includes(oppId)) {
                 setPendingRebindPeerId(userId);
@@ -727,6 +734,7 @@ export function useFullGameController({
             setMemberIds(members);
             if (members.length > 0) setOnlineStatus('connected');
             // Re-evaluate seat rebind on membership changes too (handles reload where old connection drops AFTER new joins, N3).
+            // Prefer the newest unseated peer not previously ignored so an older spectator isn't picked first.
             const cur = syncStateRef.current;
             const role = cur ? getMySeat(cur) : 'unseated';
             if (cur?.seats && (role === 0 || role === 1)) {
@@ -734,8 +742,19 @@ export function useFullGameController({
               if (members.includes(oppId)) {
                 setPendingRebindPeerId(null);
               } else {
-                const candidate = members.find((id) => id !== cur.seats![0] && id !== cur.seats![1]);
-                setPendingRebindPeerId(candidate ?? null);
+                let candidate: string | null = null;
+                for (let i = members.length - 1; i >= 0; i--) {
+                  const id = members[i];
+                  if (
+                    id !== cur.seats[0] &&
+                    id !== cur.seats[1] &&
+                    !ignoredRebindIdsRef.current.has(id)
+                  ) {
+                    candidate = id;
+                    break;
+                  }
+                }
+                setPendingRebindPeerId(candidate);
               }
             }
           },
@@ -803,8 +822,11 @@ export function useFullGameController({
   }, [pendingRebindPeerId, commitSyncState]);
 
   const ignoreRebindPeer = useCallback(() => {
+    if (pendingRebindPeerId) {
+      ignoredRebindIdsRef.current.add(pendingRebindPeerId);
+    }
     setPendingRebindPeerId(null);
-  }, []);
+  }, [pendingRebindPeerId]);
 
   const rematch = useCallback(() => {
     const cur = matchRef.current;

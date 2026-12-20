@@ -64,6 +64,10 @@ export function FullGameTopLeft({
     seatsLocked &&
     seatRole !== 'spectator';
 
+  useEffect(() => {
+    if (!needsConfirm) setConfirmLeave(false);
+  }, [needsConfirm]);
+
   return (
     <div className="t-tl">
       <button type="button" className="m-btn compact" onClick={onPause}>
@@ -327,21 +331,26 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [aimDraft, setAimDraft] = useState<string>(cue.aimDeg.toFixed(2));
   const [editingAim, setEditingAim] = useState(false);
+  const canInteractNow = Boolean(match && isMyTurn && !shotBusy && !isAnimatingLive);
+
+  useEffect(() => {
+    if (!canInteractNow) setEditingAim(false);
+  }, [canInteractNow]);
 
   useEffect(() => {
     if (!editingAim) setAimDraft(cue.aimDeg.toFixed(2));
   }, [cue.aimDeg, editingAim]);
 
   const wrapAim = (deg: number): number => {
-    let d = deg;
-    while (d > 180) d -= 360;
-    while (d < -180) d += 360;
-    return Number(d.toFixed(2));
+    if (!Number.isFinite(deg)) return 0;
+    const mod = ((((deg + 180) % 360) + 360) % 360) - 180;
+    const res = mod === -180 && deg > 0 ? 180 : mod;
+    return Number(res.toFixed(2));
   };
 
   const commitAimDraft = (raw: string) => {
     const parsed = Number(raw);
-    if (raw.trim() !== '' && Number.isFinite(parsed)) {
+    if (raw.trim() !== '' && Number.isFinite(parsed) && Math.abs(parsed) <= 1e6) {
       const wrapped = wrapAim(parsed);
       setCue((c) => ({ ...c, aimDeg: wrapped }));
       setAimDraft(wrapped.toFixed(2));
@@ -590,7 +599,9 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
         )}
         {pendingRebindPeerId && (
           <div className="game-status">
-            <span>A player just rejoined while your opponent&apos;s seat is empty. Give them the seat?</span>
+            <span>
+              Opponent&apos;s seat is empty — give it to peer <code>…{pendingRebindPeerId.slice(-6)}</code>?
+            </span>
             <button type="button" className="btn-mini active" onClick={onAcceptRebind}>
               Accept
             </button>
@@ -707,7 +718,7 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
                       const val = e.target.value;
                       setAimDraft(val);
                       const parsed = Number(val);
-                      if (val.trim() !== '' && Number.isFinite(parsed)) {
+                      if (val.trim() !== '' && Number.isFinite(parsed) && Math.abs(parsed) <= 1e6) {
                         setCue((c) => ({ ...c, aimDeg: wrapAim(parsed) }));
                       }
                     }}

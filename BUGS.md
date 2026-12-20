@@ -12,6 +12,9 @@ Filed during `$review-loop` (kept outside `review-loop/` so they outlive review 
   - Currently `friction_bb_dynamic = 0.035` (`0.095` static, `1.5 m/s` decay), whereas published Alciatore fits drop closer to `~0.01 + 0.108·exp(-1.09·v)` at firm speeds.
   - *Action needed:* verify against published lab data before keeping `"matching published throw attenuation at firm speeds"`, and re-tune `throw-gearing-cut` if friction changes.
 
-- **[IMPLEMENTED — needs live two-browser WAN test] Full Game & online multiplayer end-to-end integration:**
+- **[IMPLEMENTED — locally verified across 2 browsers; WAN NAT test still open] Full Game & online multiplayer end-to-end integration:**
   - Milestone 4 controller (`src/game/matchSync.ts`, `src/game/useFullGameController.ts`, `src/components/FullGameHud.tsx`) is wired into `src/App.tsx` for all 6 American variants (`8-ball`, `9-ball`, `10-ball`, `14.1`, `one-pocket`, `bank-pool`), local pass-and-play, and serverless WebRTC P2P (`#table=XXXX-XXXX`).
-  - Verified locally: Vitest `18/18` (`rules.test.ts`, `protocol.test.ts`, `matchSync.test.ts`), headless Chrome end-to-end UI + settled scratch foul + `BroadcastChannel` duplicate-tab guard (`CONSOLE_COUNT: 0`). Still worth a live two-device WebRTC check across real networks / NATs.
+  - Verified locally: Vitest `24/24`, complete 20-shot local 8-ball game at 60 fps (`0` errors, `0` 404s, exact lockstep), and live 2-browser WebRTC/Nostr connect + Guest reload (<2 s) + Host reload (<1.5 s). Still worth a cross-network / mobile-hotspot NAT traversal check.
+
+- **[LOW — pre-existing, filed by Round 3 fix-auditor] Duplicate seat pair (`['p2','p2']`) accepted by unseated/spectator peers (`src/game/matchSync.ts`):**
+  - `applyIncomingSync` checks `sync.seats.includes(from)` on initial bootstrap, not `sync.seats[0] !== sync.seats[1]`. Low impact since normal clients never emit duplicate seats; add a distinctness check next time `matchSync.ts` is touched.
