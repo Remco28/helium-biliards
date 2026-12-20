@@ -7,7 +7,7 @@
   "units": "kg",
   "summary": {
     "plain": "How heavy the very front tip section of your pool cue feels to the cue ball during the tiny instant of contact.",
-    "practical": "Total cue weight controls raw power, while front-end mass controls squirt. Low-deflection shafts hollow out or lighten the front tip so the cue ball pushes off line much less.",
+    "practical": "Total cue weight modestly affects raw power, while front-end mass strongly controls squirt. Low-deflection shafts hollow out or lighten the front tip so the cue ball pushes off line much less.",
     "technical": "Effective decoupled shaft mass m_e (≈ 0.018 kg standard maple, ≈ 0.009 kg low-deflection) during the ~1 ms tip-ball impact. Appears directly in the squirt denominator 1 + m/m_e + 2.5(1 - a²)."
   },
   "destinations": [

@@ -44,6 +44,7 @@ describe('seats, bounded Lamport stamps, and full-state checksums', () => {
     expect(computeStateChecksum({ ...base, turn: 1 })).not.toBe(h0);
     expect(computeStateChecksum({ ...base, scores: [1, 0] })).not.toBe(h0);
     expect(computeStateChecksum({ ...base, foulDebt: [1, 0] })).not.toBe(h0);
+    expect(computeStateChecksum({ ...base, table: { ...base.table, ballRadius: 0.03 } })).not.toBe(h0);
     expect(computeStateChecksum({ ...base, balls: [...base.balls].reverse() })).toBe(h0);
   });
 });

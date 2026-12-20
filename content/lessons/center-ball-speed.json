@@ -17,7 +17,7 @@
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "A clean center-ball hit starts with zero spin. The harder you push the cue ball, the more speed friction has to trade for rolling spin — so the orange skid line grows dramatically faster than you might expect.",
+        "plain": "A clean center-ball hit starts with zero spin. Why does doubling your stroke speed make the orange skid FOUR times longer instead of just twice? Two things double at once: cloth friction takes twice as long to catch the ball up into rolling, AND the ball travels twice as fast the entire time (2 × 2 = 4).",
         "practical": "Soft speed = quick natural roll. Firm speed = long slide. Before you add draw or follow, you can already control a surprising amount with pure center speed!",
         "technical": "Because deceleration is constant while sliding, doubling V_c doubles t_roll and quadruples the sliding distance d = 12v₀²/(49 μ_s g). Arrival speed at natural roll is always (5/7)v₀ ≈ 71.4% of launch speed."
       }

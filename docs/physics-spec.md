@@ -172,7 +172,7 @@ Every physics model milestone must pass automated quantitative tests before UI w
 
 1. **Energy & momentum ledger:** No collision ever *creates* kinetic + rotational energy; total mechanical energy (KE + rotational KE + gravitational PE during airborne arcs) monotonically decreases across collisions and cloth friction; collinear ball-ball with `e_bb = 1, μ_bb = 0` conserves both momentum and KE to `< 1e-12`.
 2. **Exact sliding → rolling law:** Level center-ball shot reaches pure rolling at `t = 2v₀ / (7 μ_s g)`, distance `12 v₀² / (49 μ_s g)`, speed `(5/7) v₀`.
-3. **Stun 90° & Rolling ~30° rules:** A cue ball arriving at **stun** (zero topspin/backspin) leaves perpendicular (90°) to the center-to-center normal `n` under ideal elastic frictionless contact; a naturally rolling cue ball deflects near ~33.7° peak for half-ball cuts.
+3. **Stun 90° & Rolling ~30° rules:** A cue ball arriving at **stun** (zero topspin/backspin) leaves perpendicular (90°) to the center-to-center normal `n` under ideal elastic frictionless contact; a naturally rolling cue ball deflects forward **from the tangent line** by up to ~33.7° near half-ball cuts (`θ_def = atan(sinφ·cosφ / (sin²φ + 2/5))`).
 4. **Miscue threshold:** Tip offset stays grip-locked just below `tan(α) = μ_t` and miscues cleanly just above, dropping transferred speed sharply; unchalked `μ_t` miscues far closer to center than chalked `μ_t`.
 5. **Squirt scaling:** Larger front-end mass `m_e` produces proportionally larger deflection angle `ψ` for identical offset; low-deflection shaft preset clearly reduces `ψ`.
 6. **Throw curves:** Cut-induced throw peaks around moderate cuts (~20°–35°) and drops with higher speed; applying gearing English cancels cut-induced throw to near zero.

@@ -56,7 +56,7 @@
       "camera": "behind-cue-contact",
       "autoShoot": false,
       "instruction": {
-        "plain": "Same cue ball — now combining a flattened tip, slightly less chalk, and a hair farther offset (+0.52 vs +0.50). Watch it slip right off into a miscue!",
+        "plain": "Same cue ball — now combining a flattened tip, slightly less chalk, and a hair farther out toward the right edge. Watch it slip right off into a miscue!",
         "practical": "Notice we changed chalk and shape together here to mimic an unmaintained house cue — chalk still makes the biggest difference.",
         "technical": "R_tip = 50 mm (flat), μ_t,s = 0.50, offset a = +0.52R: well past the friction cone (miscue ratio ≈ 1.21), triggering a clean miscue."
       },

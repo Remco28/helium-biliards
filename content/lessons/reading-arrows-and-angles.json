@@ -81,7 +81,7 @@
       "camera": "overhead",
       "autoShoot": false,
       "instruction": {
-        "plain": "The dashed line is simple geometry. The bright cyan line makes a square 90° corner with where the yellow ball wants to go. Press Shoot to watch!",
+        "plain": "The dashed white line is where you aim, and the dashed blue line is where simple geometry expects the yellow ball to go. The bright cyan line makes a square 90° corner with it. Press Shoot to watch!",
         "practical": "Notice how the white cue ball hugs the cyan line right at the collision.",
         "technical": "Stun cut shot (b = -0.25R, v = 1.8 m/s → ω_y ≈ +1 rad/s at impact) showing collision normal n, ghost-ball contact point, and perpendicular tangent line t."
       },

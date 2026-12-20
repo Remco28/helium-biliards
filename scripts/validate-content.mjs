@@ -167,6 +167,9 @@ for (const { file, data } of lessonItems) {
           errors.push(`${tag} preset "${p.id}": ball ${b.id} coordinates must be finite numbers`);
           continue;
         }
+        if (b.z !== undefined && (typeof b.z !== 'number' || !Number.isFinite(b.z) || b.z < R - 1e-6)) {
+          errors.push(`${tag} preset "${p.id}": ball ${b.id} height z must be a finite number >= R`);
+        }
         if (Math.abs(b.x) > HALF_L - R + 0.002 || Math.abs(b.y) > HALF_W - R + 0.002) {
           errors.push(`${tag} preset "${p.id}": ball ${b.id} (${b.x}, ${b.y}) outside 9 ft playing bed`);
         }

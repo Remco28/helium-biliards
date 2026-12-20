@@ -264,5 +264,97 @@ describe('9-ball, 10-ball, 14.1, one-pocket, bank-pool & serialization', () => {
     expect(parseGameState(serializeGameState(m))?.schemaVersion).toBe(2);
     expect(parseGameState('{"schemaVersion":2,"config":{"variant":"8-ball"},"players":["A","B"],"turn":0,"balls":[{"id":0,"x":100,"y":0}]}')).toBeNull();
     expect(parseGameState('not-json')).toBeNull();
+
+    // R2: Reject empty balls, identical groups, bad z; migrate v1; allow jaw-settled corner mouth ball
+    const v2 = JSON.parse(serializeGameState(m)) as Record<string, unknown>;
+    expect(parseGameState(JSON.stringify({ ...v2, balls: [] }))).toBeNull();
+    expect(parseGameState(JSON.stringify({ ...v2, groups: ['solids', 'solids'] }))).toBeNull();
+    expect(parseGameState(JSON.stringify({ ...v2, balls: [{ id: 0, x: 0, y: 0, z: 'bad' }] }))).toBeNull();
+    expect(parseGameState(JSON.stringify({ ...v2, balls: [{ id: 0, x: 1.246162, y: 0.598314 }] }))).not.toBeNull();
+    const { foulDebt: _drop, ...v1Rest } = v2;
+    expect(parseGameState(JSON.stringify({ ...v1Rest, schemaVersion: 1 }))?.foulDebt).toEqual([0, 0]);
+  });
+
+  it('fixes R2 multi-ball 14.1 scoring, 10-ball money call, 8-ball break foul, and foul-debt isolation', () => {
+    // 14.1 WPA §7.7: calling 3-ball and pocketing 3 + 4 scores +2!
+    const s141: GameState = {
+      ...createMatch('14.1'),
+      isBreakShot: false,
+      ballInHand: false,
+      ballInHandKitchenOnly: false,
+    };
+    const sim141 = makeSim(
+      [
+        ...s141.balls.filter((b) => b.id !== 3 && b.id !== 4),
+        { id: 3, x: 1.28, y: 0.64, pocketId: 5 },
+        { id: 4, x: 1.28, y: -0.64, pocketId: 2 },
+      ],
+      [
+        { time: 0.1, kind: 'ball_ball', ballA: 0, ballB: 3, pos: [0.6, 0, 0.028], energyLossJ: 0.02 },
+        { time: 0.3, kind: 'pocket_drop', ballA: 3, ballB: null, pos: [1.28, 0.64, 0.028], energyLossJ: 0.1 },
+        { time: 0.4, kind: 'pocket_drop', ballA: 4, ballB: null, pos: [1.28, -0.64, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    expect(resolveShotOutcome(s141, sim141, { ballId: 3, pocketId: 5 }).state.scores[0]).toBe(2);
+
+    // 10-ball: calling 2-ball into pocket 5 while accidentally sinking 10 into pocket 5 spots 10, no win!
+    const s10: GameState = {
+      ...createMatch('10-ball'),
+      isBreakShot: false,
+      ballInHand: false,
+      ballInHandKitchenOnly: false,
+    };
+    const sim10 = makeSim(
+      [
+        ...s10.balls.filter((b) => b.id !== 10),
+        { id: 10, x: 1.28, y: 0.64, pocketId: 5 },
+      ],
+      [
+        { time: 0.1, kind: 'ball_ball', ballA: 0, ballB: 1, pos: [0.6, 0, 0.028], energyLossJ: 0.02 },
+        { time: 0.4, kind: 'pocket_drop', ballA: 10, ballB: null, pos: [1.28, 0.64, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    const out10 = resolveShotOutcome(s10, sim10, { ballId: 2, pocketId: 5 });
+    expect(out10.state.winner).toBeNull();
+    expect(out10.state.balls.some((b) => b.id === 10)).toBe(true);
+
+    // Legal winning 9-ball shot increments shooter score too
+    const s9: GameState = {
+      ...createMatch('9-ball'),
+      isBreakShot: false,
+      ballInHand: false,
+      ballInHandKitchenOnly: false,
+      balls: [
+        { id: 0, x: -0.2, y: 0 },
+        { id: 9, x: 0.4, y: 0 },
+      ],
+    };
+    const win9 = makeSim(
+      [
+        { id: 0, x: 0.1, y: 0 },
+        { id: 9, x: 1.28, y: 0.64, pocketId: 5 },
+      ],
+      [
+        { time: 0.1, kind: 'ball_ball', ballA: 0, ballB: 9, pos: [0.4, 0, 0.028], energyLossJ: 0.02 },
+        { time: 0.4, kind: 'pocket_drop', ballA: 9, ballB: null, pos: [1.28, 0.64, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    const out9 = resolveShotOutcome(s9, win9);
+    expect(out9.state.winner).toBe(0);
+    expect(out9.state.scores[0]).toBe(1);
+
+    // One-pocket foul with scores [0, 1] must NOT steal Player 1's already-scored ball!
+    const op: GameState = {
+      ...createMatch('one-pocket'),
+      isBreakShot: false,
+      ballInHand: false,
+      ballInHandKitchenOnly: false,
+      scores: [0, 1],
+      balls: createMatch('one-pocket').balls.filter((b) => b.id !== 4),
+    };
+    const opFoul = resolveShotOutcome(op, makeSim(op.balls, []));
+    expect(opFoul.state.scores).toEqual([-1, 1]);
+    expect(opFoul.state.foulDebt).toEqual([1, 0]);
+    expect(opFoul.state.balls.some((b) => b.id === 4)).toBe(false);
   });
 });

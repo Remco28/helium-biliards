@@ -6,8 +6,8 @@
   "symbol": "x = +L/4",
   "units": "m",
   "summary": {
-    "plain": "The small dark marker sticker on the cloth near the rack end — used to line up the rack (front ball in 8-ball, 10-ball, and 14.1, or the 9-ball in current WPA 9-ball rules).",
-    "practical": "Use the foot spot to place the rack accurately and as a built-in landmark for estimating distance and cut angles (note: check local league rules for 9-ball spot placement).",
+    "plain": "The small dark marker sticker on the cloth near the rack end — used to line up the rack (the front ball in 8-ball, 10-ball, and straight pool, or the 9-ball itself under default world tournament rules).",
+    "practical": "Use the foot spot to place the rack accurately and as a built-in landmark for distance and cut angles (note: some tournaments still rack the 1-ball on the foot spot in 9-ball — check your event rules).",
     "technical": "Located at (x, y) = (+L/4, 0) = (+0.635 m, 0) on a 9 ft regulation table, halfway between the table center and the foot rail nose."
   },
   "destinations": [

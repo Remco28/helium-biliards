@@ -17,7 +17,7 @@
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "Pure geometry assumes pool balls are magically slippery like wet ice. Real hard-resin balls grab slightly when they brush past each other — nudging the object ball a bit wider/closer to straight ahead (called 'fuller') than the imaginary ghost-ball line expects.",
+        "plain": "Pure geometry assumes pool balls are magically slippery like wet ice. Real hard-resin balls grab slightly when they brush past each other — nudging the object ball a bit closer to straight ahead (called 'fuller') than the imaginary ghost-ball line expects.",
         "practical": "Two tricks instantly tame throw: hitting firmer cuts down the friction grip, and applying just the right outside sidespin (aiming slightly past the contact side away from the pocket path) matches the two ball surfaces like meshing gears.",
         "technical": "Velocity-dependent friction μ_bb(v) decays from 0.095 (static) toward 0.035 (dynamic) with decay speed 1.5 m/s, matching published throw attenuation at firm speeds."
       }
@@ -56,7 +56,7 @@
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Same speed, same 30° contact spot — now adding right (outside) spin with aim adjusted to cancel squirt so both touching edges match speed like tiny gears. The yellow ball rides right on the 30° dashed line!",
+        "plain": "Same speed, same 30° contact spot (clipping the left side of the yellow ball). Adding right spin — called 'outside' spin because it sits on the outer edge away from the cut — lets both touching edges match speed like tiny gears, canceling squirt via aim adjustment so the yellow ball rides right on the 30° dashed line!",
         "practical": "Notice the Shot Calculator automatically compensates both throw and squirt together for any tip offset you pick.",
         "technical": "offsetA = +0.25R, aimDeg = -2.62° (cancels exact squirt), b = -0.25R, v_c = 2.2 m/s → object ball exits at 29.98° (-0.02° throw, essentially zero!)."
       },

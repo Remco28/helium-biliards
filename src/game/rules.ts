@@ -107,7 +107,7 @@ const allObjectIdsFor = (variant: GameVariant): number[] =>
       ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
       : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
-/** Quantize coordinates to 1 µm so stored state & checksums never drift across 1-ULP rounding or overlap racks. */
+/** Quantize settled coordinates to 1 µm for checksum consistency; tight racks stay unrounded so balls never overlap. */
 const q = (v: number) => Math.round(v * 1e6) / 1e6;
 
 /** Generate regulation SI racks matching `crates/physics-core/src/racks.rs`. */
@@ -120,7 +120,7 @@ export function buildInitialRack(
   const pitch = 2 * r + Math.max(0, gapM);
   const dxRow = pitch * 0.5 * Math.sqrt(3);
   const footX = table.length * 0.25;
-  const balls: TablePresetBall[] = [{ id: CUE_BALL_ID, x: q(-footX), y: 0 }];
+  const balls: TablePresetBall[] = [{ id: CUE_BALL_ID, x: -footX, y: 0 }];
 
   const pushTri = (ids: number[]) => {
     let idx = 0;
@@ -129,7 +129,7 @@ export function buildInitialRack(
       const x = footX + row * dxRow;
       const y0 = -0.5 * (count - 1) * pitch;
       for (let col = 0; col < count; col++) {
-        balls.push({ id: ids[idx++], x: q(x), y: q(y0 + col * pitch) });
+        balls.push({ id: ids[idx++], x, y: y0 + col * pitch });
       }
     }
   };
@@ -139,14 +139,14 @@ export function buildInitialRack(
     rows.forEach((ids, row) => {
       const x = footX + row * dxRow;
       const y0 = -0.5 * (ids.length - 1) * pitch;
-      ids.forEach((id, col) => balls.push({ id, x: q(x), y: q(y0 + col * pitch) }));
+      ids.forEach((id, col) => balls.push({ id, x, y: y0 + col * pitch }));
     });
   } else if (variant === '10-ball') {
     const rows = [[1], [4, 5], [6, 10, 7], [2, 8, 9, 3]];
     rows.forEach((ids, row) => {
       const x = footX + row * dxRow;
       const y0 = -0.5 * (ids.length - 1) * pitch;
-      ids.forEach((id, col) => balls.push({ id, x: q(x), y: q(y0 + col * pitch) }));
+      ids.forEach((id, col) => balls.push({ id, x, y: y0 + col * pitch }));
     });
   } else if (variant === '8-ball') {
     pushTri([1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 6, 13, 7, 14, 15]);
@@ -190,20 +190,28 @@ const isClear = (balls: TablePresetBall[], ignoreId: number, x: number, y: numbe
   balls.every((b) => b.id === ignoreId || Math.hypot(b.x - x, b.y - y) >= 2 * r - 1e-4);
 
 /** Spot a ball strictly without overlap: walks foot spot -> foot rail, then searches full playing bed. */
-function spotBall(balls: TablePresetBall[], id: number, table: TableGeometry): TablePresetBall[] {
+function spotBall(
+  balls: TablePresetBall[],
+  id: number,
+  table: TableGeometry,
+  skipPoint?: { x: number; y: number },
+): TablePresetBall[] {
   const r = table.ballRadius;
   const footX = table.length * 0.25;
   const hx = table.length * 0.5 - r;
   const hy = table.width * 0.5 - r;
   const step = 2 * r + 0.002;
+  const allowed = (x: number, y: number) =>
+    isClear(balls, id, x, y, r) &&
+    (!skipPoint || Math.hypot(x - skipPoint.x, y - skipPoint.y) >= 2 * r - 1e-4);
 
   for (let x = footX; x <= hx; x += step) {
-    if (isClear(balls, id, x, 0, r)) {
+    if (allowed(x, 0)) {
       return [...balls.filter((b) => b.id !== id), { id, x: q(x), y: 0 }].sort((a, b) => a.id - b.id);
     }
   }
   for (let x = footX - step; x >= -hx; x -= step) {
-    if (isClear(balls, id, x, 0, r)) {
+    if (allowed(x, 0)) {
       return [...balls.filter((b) => b.id !== id), { id, x: q(x), y: 0 }].sort((a, b) => a.id - b.id);
     }
   }
@@ -211,7 +219,7 @@ function spotBall(balls: TablePresetBall[], id: number, table: TableGeometry): T
   for (let gx = footX; gx >= -hx; gx -= step) {
     for (let ring = 1; ring * step <= hy; ring++) {
       for (const y of [ring * step, -ring * step]) {
-        if (isClear(balls, id, gx, y, r)) {
+        if (allowed(gx, y)) {
           return [...balls.filter((b) => b.id !== id), { id, x: q(gx), y: q(y) }].sort(
             (a, b) => a.id - b.id,
           );
@@ -222,7 +230,7 @@ function spotBall(balls: TablePresetBall[], id: number, table: TableGeometry): T
   for (let gx = footX + step; gx <= hx; gx += step) {
     for (let ring = 1; ring * step <= hy; ring++) {
       for (const y of [ring * step, -ring * step]) {
-        if (isClear(balls, id, gx, y, r)) {
+        if (allowed(gx, y)) {
           return [...balls.filter((b) => b.id !== id), { id, x: q(gx), y: q(y) }].sort(
             (a, b) => a.id - b.id,
           );
@@ -318,8 +326,9 @@ function rerack141(remaining: TablePresetBall[], table: TableGeometry): TablePre
       displaced.push(id);
     }
   }
+  const skipApex = keepCount === 1 ? { x: table.length * 0.25, y: 0 } : undefined;
   for (const id of displaced) {
-    next = spotBall(next, id, table);
+    next = spotBall(next, id, table, skipApex);
   }
   return next.sort((a, b) => a.id - b.id);
 }
@@ -471,9 +480,9 @@ export function resolveShotOutcome(
       winReason = `${state.players[p]} jumped the 8-ball off the table.`;
     } else if (pocketed8) {
       if (state.isBreakShot) {
-        if (scratched) {
+        if (foul) {
           winner = opp;
-          winReason = `${state.players[p]} scratched while pocketing the 8-ball on the break.`;
+          winReason = `${state.players[p]} fouled while pocketing the 8-ball on the break.`;
         } else {
           remaining = spotBall(remaining, EIGHT_BALL_ID, state.table);
           keepsTurn = true;
@@ -524,14 +533,22 @@ export function resolveShotOutcome(
       winReason = `${state.players[p]} committed 3 consecutive fouls.`;
     } else if (pocketedMoney) {
       const calledMoneyOk =
-        state.isBreakShot || !cfg.callShot || (called.pocketId !== undefined && pocketedByBall.get(moneyBall) === called.pocketId);
+        state.isBreakShot ||
+        !cfg.callShot ||
+        (called.ballId === moneyBall && called.pocketId === pocketedByBall.get(moneyBall));
       if (foul || !calledMoneyOk) {
         remaining = spotBall(remaining, moneyBall, state.table);
+        const otherCalled =
+          !foul && cfg.callShot && pocketedOBs.some((id) => id !== moneyBall && isCallMatch(id));
+        keepsTurn = otherCalled;
         nextSummary = foul
           ? `${state.players[p]} fouled and pocketed the ${moneyBall}-ball (spotted).`
-          : `${state.players[p]} pocketed the ${moneyBall}-ball uncalled (spotted).`;
+          : otherCalled
+            ? `${state.players[p]} made their called ball; uncalled ${moneyBall}-ball spotted.`
+            : `${state.players[p]} pocketed the ${moneyBall}-ball uncalled (spotted).`;
       } else {
         winner = p;
+        keepsTurn = true;
         winReason = `${state.players[p]} legally pocketed the ${moneyBall}-ball!`;
       }
     } else if (!foul && pocketedOBs.length > 0) {
@@ -543,7 +560,10 @@ export function resolveShotOutcome(
         ? `${state.players[p]} pocketed ${legalPots.join(', ')} and continues.`
         : `${state.players[p]} made an uncalled ball; turn passes.`;
     }
-    scores[p] += !foul && keepsTurn ? pocketedOBs.length : 0;
+    if (!foul && (keepsTurn || winner === p)) {
+      const spotted = pocketedMoney && winner !== p ? 1 : 0;
+      scores[p] += Math.max(0, pocketedOBs.length - spotted);
+    }
   } else if (cfg.variant === '14.1') {
     if (foul) {
       scores[p] -= 1;
@@ -554,19 +574,18 @@ export function resolveShotOutcome(
         nextSummary = `${state.players[p]} committed 3 consecutive fouls (-15 penalty)!`;
       }
     } else if (pocketedOBs.length > 0) {
-      const validPots = cfg.callShot ? pocketedOBs.filter((id) => isCallMatch(id)) : pocketedOBs;
-      const uncalledPots = pocketedOBs.filter((id) => !validPots.includes(id));
-      for (const id of uncalledPots) remaining = spotBall(remaining, id, state.table);
-
-      if (validPots.length > 0) {
-        scores[p] += validPots.length;
+      // WPA §7.7: once the called ball drops legally on a clean shot, ALL pocketed balls score +1!
+      const madeCalled = !cfg.callShot || pocketedOBs.some((id) => isCallMatch(id));
+      if (madeCalled) {
+        scores[p] += pocketedOBs.length;
         keepsTurn = true;
-        nextSummary = `${state.players[p]} runs +${validPots.length} (score ${scores[p]}).`;
+        nextSummary = `${state.players[p]} runs +${pocketedOBs.length} (score ${scores[p]}).`;
         if (scores[p] >= cfg.targetScore) {
           winner = p;
           winReason = `${state.players[p]} reached ${cfg.targetScore} points!`;
         }
       } else {
+        for (const id of pocketedOBs) remaining = spotBall(remaining, id, state.table);
         nextSummary = `${state.players[p]} pocketed an uncalled ball (spotted); turn passes.`;
       }
     }
@@ -575,21 +594,25 @@ export function resolveShotOutcome(
       remaining = rerack141(remaining, state.table);
     }
   } else if (cfg.variant === 'one-pocket' || cfg.variant === 'bank-pool') {
-    // Helper: immediately spot one off-table/pocketed ball to pay down foul debt so match never deadlocks.
-    const spotOneOwed = (playerIdx: 0 | 1) => {
-      const onTable = new Set(remaining.map((b) => b.id));
-      const pool = allObjectIdsFor(cfg.variant).filter((id) => !onTable.has(id));
-      if (pool.length > 0) {
-        remaining = spotBall(remaining, pool[0], state.table);
-      } else {
-        foulDebt[playerIdx] += 1;
+    // Only spot a previously scored ball immediately when the FOULING player actually has a positive
+    // score — otherwise record foulDebt[p] so we never steal an opponent's already-scored ball!
+    const chargeFoulBall = (playerIdx: 0 | 1) => {
+      if (scores[playerIdx] > 0) {
+        const onTable = new Set(remaining.map((b) => b.id));
+        const pool = allObjectIdsFor(cfg.variant).filter((id) => !onTable.has(id));
+        if (pool.length > 0) {
+          remaining = spotBall(remaining, pool[0], state.table);
+          scores[playerIdx] -= 1;
+          return;
+        }
       }
+      scores[playerIdx] -= 1;
+      foulDebt[playerIdx] += 1;
     };
 
     if (foul) {
-      scores[p] -= 1;
       for (const id of pocketedOBs) remaining = spotBall(remaining, id, state.table);
-      spotOneOwed(p);
+      chargeFoulBall(p);
     } else if (pocketedOBs.length > 0 && contact) {
       let ownMade = 0;
       for (const id of pocketedOBs) {
@@ -703,13 +726,14 @@ const isIntPair = (v: unknown): v is [number, number] =>
   Array.isArray(v) && v.length === 2 && Number.isSafeInteger(v[0]) && Number.isSafeInteger(v[1]);
 const isGroup = (v: unknown): v is BallGroup | null => v === null || v === 'solids' || v === 'stripes';
 
-/** Strictly validate an untrusted serialized GameState (localStorage or P2P peer). */
+/** Strictly validate an untrusted serialized GameState (localStorage or P2P peer; migrates v1 -> v2). */
 export function parseGameState(json: string): GameState | null {
   try {
     const raw = JSON.parse(json) as unknown;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const s = raw as Record<string, unknown>;
-    if (s.schemaVersion !== 2) return null;
+    if (s.schemaVersion !== 1 && s.schemaVersion !== 2) return null;
+    const foulDebtRaw = s.schemaVersion === 1 && s.foulDebt === undefined ? [0, 0] : s.foulDebt;
 
     const cfg = s.config as Record<string, unknown> | undefined;
     if (!cfg || !VALID_VARIANTS.has(cfg.variant as GameVariant)) return null;
@@ -717,25 +741,48 @@ export function parseGameState(json: string): GameState | null {
     if (!Number.isSafeInteger(cfg.targetScore) || (cfg.targetScore as number) <= 0) return null;
 
     const tbl = s.table as Record<string, unknown> | undefined;
-    if (!tbl || !isFiniteNum(tbl.length) || !isFiniteNum(tbl.width) || !isFiniteNum(tbl.ballRadius)) return null;
+    if (
+      !tbl ||
+      !isFiniteNum(tbl.length) ||
+      !isFiniteNum(tbl.width) ||
+      !isFiniteNum(tbl.ballRadius) ||
+      !isFiniteNum(tbl.cushionNoseHeight) ||
+      !isFiniteNum(tbl.cornerPocketMouth) ||
+      !isFiniteNum(tbl.sidePocketMouth) ||
+      !isFiniteNum(tbl.cornerDropRadius) ||
+      !isFiniteNum(tbl.sideDropRadius)
+    ) {
+      return null;
+    }
     if (tbl.length <= 0.5 || tbl.width <= 0.25 || tbl.ballRadius <= 0.01 || tbl.ballRadius >= 0.1) return null;
 
     if (!Array.isArray(s.players) || s.players.length !== 2 || typeof s.players[0] !== 'string' || typeof s.players[1] !== 'string') return null;
     if (s.turn !== 0 && s.turn !== 1) return null;
     if (typeof s.isBreakShot !== 'boolean' || !Number.isSafeInteger(s.shotNumber) || (s.shotNumber as number) < 0) return null;
     if (!Array.isArray(s.groups) || s.groups.length !== 2 || !isGroup(s.groups[0]) || !isGroup(s.groups[1])) return null;
-    if (!isIntPair(s.scores) || !isIntPair(s.consecutiveFouls) || !isIntPair(s.foulDebt)) return null;
-    if (s.consecutiveFouls[0] < 0 || s.consecutiveFouls[1] < 0 || s.foulDebt[0] < 0 || s.foulDebt[1] < 0) return null;
+    if (s.groups[0] !== null && s.groups[0] === s.groups[1]) return null;
+    if ((s.groups[0] === null) !== (s.groups[1] === null)) return null;
+    if (!isIntPair(s.scores) || !isIntPair(s.consecutiveFouls) || !isIntPair(foulDebtRaw)) return null;
+    if (s.consecutiveFouls[0] < 0 || s.consecutiveFouls[1] < 0 || foulDebtRaw[0] < 0 || foulDebtRaw[1] < 0) return null;
     if (typeof s.ballInHand !== 'boolean' || typeof s.ballInHandKitchenOnly !== 'boolean') return null;
     if (!isIntPair(s.targetPockets) || s.targetPockets[0] < 0 || s.targetPockets[0] > 5 || s.targetPockets[1] < 0 || s.targetPockets[1] > 5) return null;
     if (s.winner !== null && s.winner !== 0 && s.winner !== 1) return null;
     if (s.winReason !== null && typeof s.winReason !== 'string') return null;
     if (typeof s.lastSummary !== 'string') return null;
 
-    if (!Array.isArray(s.balls) || s.balls.length > 16) return null;
+    if (!Array.isArray(s.balls) || s.balls.length === 0 || s.balls.length > 16) return null;
     const r = tbl.ballRadius;
-    const hx = tbl.length * 0.5 - r + 1e-3;
-    const hy = tbl.width * 0.5 - r + 1e-3;
+    const hx = tbl.length * 0.5;
+    const hy = tbl.width * 0.5;
+    const dc = tbl.cornerPocketMouth * Math.SQRT1_2;
+    const sh = tbl.sidePocketMouth * 0.5;
+    const inMouthOrBed = (x: number, y: number): boolean => {
+      if (Math.abs(x) <= hx - r + 1e-3 && Math.abs(y) <= hy - r + 1e-3) return true;
+      // Allow balls legitimately resting against angled pocket jaws just inside a mouth opening.
+      const inCorner = Math.abs(x) > hx - dc && Math.abs(x) <= hx + 0.04 && Math.abs(y) > hy - dc && Math.abs(y) <= hy + 0.04;
+      const inSide = Math.abs(x) < sh && Math.abs(y) > hy - 1.5 * r && Math.abs(y) <= hy + 0.04;
+      return inCorner || inSide;
+    };
     const seen = new Set<number>();
     const checkedBalls: TablePresetBall[] = [];
     for (const b of s.balls) {
@@ -744,9 +791,10 @@ export function parseGameState(json: string): GameState | null {
       if (!Number.isInteger(br.id) || (br.id as number) < 0 || (br.id as number) > 15) return null;
       if (seen.has(br.id as number)) return null;
       if (!isFiniteNum(br.x) || !isFiniteNum(br.y)) return null;
-      if (Math.abs(br.x) > hx || Math.abs(br.y) > hy) return null;
+      if (br.z !== undefined && (!isFiniteNum(br.z) || br.z < r - 1e-4)) return null;
+      if (!inMouthOrBed(br.x, br.y)) return null;
       seen.add(br.id as number);
-      checkedBalls.push({ id: br.id as number, x: br.x, y: br.y });
+      checkedBalls.push({ id: br.id as number, x: br.x, y: br.y, ...(br.z !== undefined ? { z: br.z } : {}) });
     }
     for (let i = 0; i < checkedBalls.length; i++) {
       for (let j = i + 1; j < checkedBalls.length; j++) {
@@ -755,7 +803,11 @@ export function parseGameState(json: string): GameState | null {
         }
       }
     }
-    return raw as GameState;
+    return {
+      ...(raw as Omit<GameState, 'schemaVersion' | 'foulDebt'>),
+      schemaVersion: 2,
+      foulDebt: [foulDebtRaw[0], foulDebtRaw[1]],
+    };
   } catch {
     return null;
   }

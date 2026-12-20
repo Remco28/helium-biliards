@@ -253,12 +253,35 @@ pub fn run_simulate_json(req_json: &str) -> Result<String, String> {
         return Err("At least one ball is required".into());
     }
     let mut seen_ids = std::collections::HashSet::with_capacity(req.balls.len());
+    let hx = table.half_length() + 0.04;
+    let hy = table.half_width() + 0.04;
+    let min_z = table.ball.radius - 1e-6;
     for b in &req.balls {
         if !b.x.is_finite() || !b.y.is_finite() || b.z.is_some_and(|z| !z.is_finite()) {
             return Err(format!("Ball {} has non-finite coordinates", b.id));
         }
+        if b.x.abs() > hx || b.y.abs() > hy {
+            return Err(format!("Ball {} lies outside table bounds", b.id));
+        }
+        if let Some(z) = b.z {
+            if z < min_z {
+                return Err(format!("Ball {} height z={z} lies below slate", b.id));
+            }
+        }
         if !seen_ids.insert(b.id) {
             return Err(format!("Duplicate ball id {}", b.id));
+        }
+    }
+    let min_dist = 2.0 * table.ball.radius - 1e-3;
+    for i in 0..req.balls.len() {
+        for j in (i + 1)..req.balls.len() {
+            let a = &req.balls[i];
+            let b = &req.balls[j];
+            let dz = b.z.unwrap_or(table.ball.radius) - a.z.unwrap_or(table.ball.radius);
+            let d = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + dz * dz).sqrt();
+            if d < min_dist {
+                return Err(format!("Balls {} and {} overlap (d={d:.4}m)", a.id, b.id));
+            }
         }
     }
     if !seen_ids.contains(&req.cue_ball_id) {
@@ -302,8 +325,10 @@ pub fn run_simulate_json(req_json: &str) -> Result<String, String> {
     let dt = 1.0 / sample_hz;
     let max_frames = 2400usize;
     let est_frames = ((rec.total_time / dt).ceil() as usize + 1).clamp(2, max_frames);
-    let effective_dt = if est_frames >= max_frames {
-        rec.total_time / (max_frames - 1) as f64
+    // Distribute frames uniformly across `[0, total_time]` so BOTH `frames.last()` hits exact
+    // `rec.total_time` (terminal Pocketed/OffTable state) AND `sample_hz = 1 / effective_dt` is exact!
+    let effective_dt = if rec.total_time > 0.0 {
+        rec.total_time / (est_frames - 1) as f64
     } else {
         dt
     };

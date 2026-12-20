@@ -45,6 +45,7 @@ enum NextEvent {
     BallBall { t: f64, i: usize, j: usize },
     BallCushion { t: f64, ball_idx: usize, normal: Vec3 },
     PocketDrop { t: f64, ball_idx: usize, pocket_id: usize },
+    OutOfBounds { t: f64, ball_idx: usize },
 }
 
 impl NextEvent {
@@ -54,7 +55,8 @@ impl NextEvent {
             | Self::BallSlate { t, .. }
             | Self::BallBall { t, .. }
             | Self::BallCushion { t, .. }
-            | Self::PocketDrop { t, .. } => t,
+            | Self::PocketDrop { t, .. }
+            | Self::OutOfBounds { t, .. } => t,
         }
     }
 }
@@ -99,23 +101,56 @@ fn find_ball_ball_time(
     }
 
     let mut t_cur = step;
+    let mut prev_a = *a;
+    let mut prev_b = *b;
     while t_cur <= t_max + 1e-12 {
         let t_eval = t_cur.min(t_max);
-        let d_sq = dist_sq_at(t_eval);
-        if d_sq <= min_dist_sq {
-            // Bisect between t_prev and t_eval.
-            let mut lo = t_prev;
-            let mut hi = t_eval;
-            for _ in 0..40 {
-                let mid = 0.5 * (lo + hi);
-                if dist_sq_at(mid) <= min_dist_sq {
-                    hi = mid;
-                } else {
-                    lo = mid;
+        let cur_a = advance_ball(*a, t_eval, &table.ball, &table.cloth);
+        let cur_b = advance_ball(*b, t_eval, &table.ball, &table.cloth);
+        let d_sq = (cur_b.pos - cur_a.pos).norm_sq();
+
+        // Also check linear closest-point-of-approach inside `[t_prev, t_eval]` so ultra-thin
+        // high-speed grazing cuts can NEVER tunnel between two sample endpoints!
+        let dp0 = prev_b.pos - prev_a.pos;
+        let dp1 = cur_b.pos - cur_a.pos;
+        let seg = dp1 - dp0;
+        let seg_sq = seg.norm_sq();
+        let s_min = if seg_sq > 1e-18 {
+            (-dp0.dot(seg) / seg_sq).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let min_mid_sq = (dp0 + seg * s_min).norm_sq();
+
+        if d_sq <= min_dist_sq || min_mid_sq <= min_dist_sq * (1.0 + 1e-4) {
+            let mut hi = if d_sq <= min_dist_sq {
+                t_eval
+            } else {
+                t_prev + s_min * (t_eval - t_prev)
+            };
+            let prev_d_sq = (prev_b.pos - prev_a.pos).norm_sq();
+            let was_outside = prev_d_sq > min_dist_sq;
+            let sa = advance_ball(*a, hi, &table.ball, &table.cloth);
+            let sb = advance_ball(*b, hi, &table.ball, &table.cloth);
+            let approaching = (sb.vel - sa.vel).dot(sb.pos - sa.pos) < -1e-9;
+            if hi > 1e-9
+                && (was_outside || approaching)
+                && (sb.pos - sa.pos).norm_sq() <= min_dist_sq
+            {
+                let mut lo = t_prev;
+                for _ in 0..40 {
+                    let mid = 0.5 * (lo + hi);
+                    if dist_sq_at(mid) <= min_dist_sq {
+                        hi = mid;
+                    } else {
+                        lo = mid;
+                    }
                 }
+                return Some(hi);
             }
-            return Some(hi);
         }
+        prev_a = cur_a;
+        prev_b = cur_b;
         t_prev = t_eval;
         if t_eval >= t_max {
             break;
@@ -261,6 +296,63 @@ fn find_pocket_event(b: &BallState, t_max: f64, table: &TableSpec) -> Option<(f6
     None
 }
 
+/// Detect the exact instant a ball leaves the playing perimeter outside a pocket mouth
+/// (including high airborne jumps crossing above the cushion nose!) so it is marked
+/// `OffTable` immediately instead of descending later into a pocket.
+fn find_out_of_bounds_event(b: &BallState, t_max: f64, table: &TableSpec) -> Option<f64> {
+    if matches!(
+        b.regime,
+        MotionRegime::Pocketed
+            | MotionRegime::OffTable
+            | MotionRegime::Stationary
+            | MotionRegime::SpinningInPlace
+    ) {
+        return None;
+    }
+    let is_oob = |s: &BallState| -> bool {
+        let outside = s.pos.x.abs() > table.half_length() + 0.04
+            || s.pos.y.abs() > table.half_width() + 0.04;
+        if !outside {
+            return false;
+        }
+        let low_in_mouth = s.pos.z <= table.ball.radius * 2.2
+            && s.vel.z <= 0.05
+            && in_pocket_mouth_opening(s.pos, table);
+        !low_in_mouth
+    };
+    if is_oob(b) {
+        return Some(0.0);
+    }
+    let v_bound = max_speed_bound(b, t_max, table);
+    let step = adaptive_step(v_bound, t_max);
+    let mut t_prev = 0.0;
+    let mut t_cur = step;
+    while t_cur <= t_max + 1e-12 {
+        let t_eval = t_cur.min(t_max);
+        let s = advance_ball(*b, t_eval, &table.ball, &table.cloth);
+        if is_oob(&s) {
+            let mut lo = t_prev;
+            let mut hi = t_eval;
+            for _ in 0..30 {
+                let mid = 0.5 * (lo + hi);
+                let sm = advance_ball(*b, mid, &table.ball, &table.cloth);
+                if is_oob(&sm) {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            return Some(hi);
+        }
+        t_prev = t_eval;
+        if t_eval >= t_max {
+            break;
+        }
+        t_cur += step;
+    }
+    None
+}
+
 /// Simulate one full shot from cue impact until every ball comes to rest (or is pocketed).
 pub fn simulate_shot(
     table: TableSpec,
@@ -276,10 +368,14 @@ pub fn simulate_shot(
         .position(|b| b.id == cue_ball_id)
         .expect("cue_ball_id must exist in initial_balls");
 
+    // Include any pre-existing gravitational potential energy of initially elevated balls so
+    // the energy ledger closes strictly even when cue speed = 0.
+    let initial_pe: f64 = balls.iter().map(|b| b.pe_grav(&table.ball)).sum();
+
     let impact = apply_cue_impact(&mut balls[cb_idx], &shot, &table.ball, &cue, &human);
 
     let mut energy = EnergyLedger {
-        cue_ke_in: impact.cue_energy_in_j,
+        cue_ke_in: impact.cue_energy_in_j + initial_pe,
         tip_loss: impact.tip_energy_loss_j,
         slate_loss: impact.slate_energy_loss_j,
         ..EnergyLedger::default()
@@ -331,8 +427,14 @@ pub fn simulate_shot(
             }
         }
 
-        // Search ball–ball, cushion, and pocket events within `t_horizon`.
+        // Search out-of-bounds, pocket, cushion, and ball–ball events within `t_horizon`.
         for i in 0..balls.len() {
+            if let Some(dt_o) = find_out_of_bounds_event(&balls[i], t_horizon, &table) {
+                if dt_o < earliest.as_ref().map_or(f64::INFINITY, |e| e.time()) {
+                    t_horizon = dt_o;
+                    earliest = Some(NextEvent::OutOfBounds { t: dt_o, ball_idx: i });
+                }
+            }
             if let Some((dt_p, pid)) = find_pocket_event(&balls[i], t_horizon, &table) {
                 if dt_p < earliest.as_ref().map_or(f64::INFINITY, |e| e.time()) {
                     t_horizon = dt_p;
@@ -489,6 +591,27 @@ pub fn simulate_shot(
                         events.push(SimEvent {
                             time: t,
                             kind: EventKind::PocketDrop,
+                            ball_a: balls[ball_idx].id,
+                            ball_b: None,
+                            pos: balls[ball_idx].pos,
+                            energy_loss_j: loss,
+                        });
+                    }
+                }
+                NextEvent::OutOfBounds { ball_idx, .. } => {
+                    if !matches!(
+                        balls[ball_idx].regime,
+                        MotionRegime::Pocketed | MotionRegime::OffTable
+                    ) {
+                        let loss = balls[ball_idx].total_energy(&table.ball);
+                        energy.pocket_loss += loss;
+                        balls[ball_idx].vel = Vec3::ZERO;
+                        balls[ball_idx].omega = Vec3::ZERO;
+                        balls[ball_idx].pocket_id = None;
+                        balls[ball_idx].regime = MotionRegime::OffTable;
+                        events.push(SimEvent {
+                            time: t,
+                            kind: EventKind::OutOfBounds,
                             ball_a: balls[ball_idx].id,
                             ball_b: None,
                             pos: balls[ball_idx].pos,

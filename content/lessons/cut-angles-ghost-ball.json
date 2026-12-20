@@ -10,7 +10,7 @@
   "summary": {
     "plain": "On an angle hit, a cue ball arriving with zero forward/back spin (stun) peels off near a 90° square corner — while a rolling cue ball curves gently forward (~30° away from straight ahead on medium cuts).",
     "practical": "Use the bright cyan tangent line to predict scratches. Watch the small gap between the dashed geometric line and the real yellow ball line — rubbing friction nudges it slightly off line (throw)!",
-    "technical": "Ideal elastic frictionless cut gives v_cb ⊥ v_ob along tangent line t when the cue ball arrives at stun (ω_xy = 0). Real velocity-dependent friction μ_bb(v_slip) throws the object ball off n, while rolling topspin curves v_cb forward toward ~33.7° peak near half-ball cuts."
+    "technical": "Ideal elastic frictionless cut gives v_cb ⊥ v_ob along tangent line t when the cue ball arrives at stun (ω_xy = 0). Real velocity-dependent friction μ_bb(v_slip) throws the object ball off n, while rolling topspin bends v_cb forward from the tangent line by up to ~33.7° near half-ball cuts."
   },
   "blocks": [
     {
@@ -58,7 +58,7 @@
       "instruction": {
         "plain": "Exact same balls, exact same aim, exact same speed — just hitting higher for smooth forward roll. Watch it bend forward ~30° away from straight ahead!",
         "practical": "This forward bend is the famous 30° rule used on medium cuts to avoid side-pocket scratches (it shrinks smaller on very thin or very thick hits).",
-        "technical": "b = +0.42R at identical v_c = 1.8 m/s establishes natural roll before impact; surviving ω_y bends post-collision trajectory forward toward ~30°–34° from arrival direction."
+        "technical": "b = +0.42R at identical v_c = 1.8 m/s establishes natural roll before impact; surviving ω_y bends post-collision trajectory forward from the 90° tangent line by ~30°–34° (roughly ~26°–30° off the original arrival direction on a half-ball cut)."
       },
       "allowedControls": ["shoot", "playback", "offset"],
       "allowedOverlays": ["path", "geometry", "tangent"]

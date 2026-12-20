@@ -5,10 +5,10 @@
   "phase": 2,
   "order": 6,
   "estimatedMinutes": 2,
-  "title": "Cue Grip & Back-Hand Coupling",
+  "title": "Cue Grip & Back-Hand Weight",
   "question": "How does gripping the pool cue tighter or looser change the hit on the cue ball?",
   "summary": {
-    "plain": "A relaxed finger hold lets the cue swing cleanly straight, while squeezing too hard can tug your aim offline — and in our model adds a small effective weight boost behind the tip.",
+    "plain": "A relaxed finger hold lets the cue swing cleanly straight, while squeezing too hard can tug your aim offline — and in our model adds a small bit of hand weight behind the tip.",
     "practical": "Hold the cue gently with your fingers (relaxed like holding a tube of toothpaste you don't want to squeeze). Real-world grip effects at identical impact speed are modest and vary by player.",
     "technical": "In the physics core, grip firmness g ∈ [0, 1] is explicitly labeled as a modeled effective-mass coupling factor (0.75 + 0.40g) scaling M_eff during the ~1 ms tip–ball impulse. Note: real human grip firmness has smaller, player-dependent effects than ideal rigid-body coupling."
   },
@@ -17,7 +17,7 @@
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "Because the tip touches the cue ball for only about one thousandth of a second, your arm doesn't keep 'pushing' the ball once it leaves. Grip firmness mostly shapes how smoothly your back hand swings straight — though tighter hands also couple slightly more weight behind the cue at contact.",
+        "plain": "Because the tip touches the cue ball for only about one thousandth of a second, your arm doesn't keep 'pushing' the ball once it leaves. Grip firmness mostly shapes how smoothly your back hand swings straight — though tighter hands also connect slightly more of your arm weight behind the cue at contact.",
         "practical": "A tense grip risks steering your stroke offline for only a modest change in launch speed transfer.",
         "technical": "At nominal 0.539 kg cue mass and 0.170 kg ball mass, sweeping effective coupling from 0.75× (very loose) to 1.15× (very firm) shifts launch speed by ~11.5% at identical tip speed V_c (and ~8.6% between the 0.15 and 0.95 demo steps below)."
       }
@@ -51,7 +51,7 @@
     },
     {
       "id": "s2-firm-grip",
-      "title": "Firm coupled grip (same swing speed)",
+      "title": "Firm grip (same swing speed)",
       "presetId": "grip-firm-demo",
       "camera": "overhead",
       "autoShoot": true,

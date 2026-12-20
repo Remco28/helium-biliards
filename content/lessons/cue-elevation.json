@@ -17,7 +17,7 @@
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "Most beginners think a jump shot means scooping underneath the cue ball. In reality, scooping is illegal under American pool rules — instead, legal jump shots strike DOWN into the ball so it squishes into the hard slate table and bounces up like a basketball!",
+        "plain": "Most beginners think a jump shot means scooping underneath the cue ball. In reality, scooping is a foul under standard American rules (and many leagues restrict or ban jump shots altogether) — legal jump shots strike DOWN into the ball so it squishes into the hard slate table and bounces up like a basketball!",
         "practical": "Raising the back end of the cue even 5–10° with sidespin already curves your shot across a 9 ft table. Always keep your cue as level as possible unless you deliberately want swerve or a jump.",
         "technical": "When θ > 0, the ball undergoes an immediate elastic-damped slate reaction (e_bs ≈ 0.50). With steep elevation (θ ≈ 35°–45°) and sufficient cue speed, upward velocity exceeds the rest threshold and launches a true parabolic jump arc."
       }
@@ -56,9 +56,9 @@
       "camera": "rail-low",
       "autoShoot": true,
       "instruction": {
-        "plain": "From this low side view, watch the cue ball bounce off the slate, hop straight into the air, and clear the yellow blocker ball with daylight to spare!",
+        "plain": "From this low side view, watch the cue ball bounce off the slate, hop straight into the air, and clear the blue blocker ball (the 2-ball) with daylight to spare!",
         "practical": "Open this preset in Sandbox to sweep Cue Elevation from 42° down toward 20° and see where the ball stops clearing the blocker.",
-        "technical": "θ = 42°, b = 0, V_c = 3.4 m/s aimed diagonally toward corner 5: clears blocker center height z ≈ 0.13 m (4+ cm above 2R = 57 mm) with zero return collision."
+        "technical": "θ = 42°, b = 0, V_c = 3.4 m/s aimed diagonally toward corner 5: clears blocker with center height z ≈ 0.13 m (4+ cm above the 3R = 85.7 mm center-to-center clearance threshold) with zero return collision."
       },
       "allowedControls": ["shoot", "playback", "speed"],
       "allowedOverlays": ["path", "vectors"]

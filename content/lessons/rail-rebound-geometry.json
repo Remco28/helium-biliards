@@ -42,7 +42,7 @@
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Watch the cue ball hit the top rail cleanly at (0.55, 0.61) with no sidespin. It bounces back at a modest ~24° angle off straight back.",
+        "plain": "Watch the cue ball hit the far long rail (about three-quarters of the way down the table) with no sidespin. It bounces back at a modest ~24° angle off straight back.",
         "practical": "Try nudging the speed slider up and down to see how rail compression and friction alter the exit.",
         "technical": "offsetA = 0, aim = 62°, speed = 1.8 m/s: strikes top cushion nose cleanly at x = 0.55 m, exiting ~24.0° from the rail normal."
       },

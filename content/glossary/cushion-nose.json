@@ -7,7 +7,7 @@
   "units": "mm",
   "summary": {
     "plain": "The pointed rubber edge sticking out around the inside of the pool table rails — positioned slightly higher than the middle of a pool ball.",
-    "practical": "Hitting above the ball's center helps the rubber push the ball down onto the table instead of popping it up into the air, though very hard banks can still jump slightly.",
+    "practical": "The rubber nose touching above the ball's center helps push the ball downward onto the cloth instead of popping it up, though very hard banks can still jump slightly.",
     "technical": "WPA/BCA baseline height h_c ≈ 0.635 × 2R ≈ 36.29 mm (1.429 in), offset dz = h_c - R ≈ +7.7 mm above ball center. Normal impulse creates a downward torque and slate bed reaction modeled via Mathavan sub-stepping."
   },
   "destinations": [

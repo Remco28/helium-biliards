@@ -154,6 +154,7 @@ export function computeStateChecksum(state: GameState): string {
     state.config.targetScore,
     state.config.kitchenOnBreakScratch ? 1 : 0,
     state.config.threeFoulRule ? 1 : 0,
+    `${Math.round(state.table.length * 1e6)},${Math.round(state.table.width * 1e6)},${Math.round(state.table.ballRadius * 1e6)},${Math.round(state.table.cushionNoseHeight * 1e6)},${Math.round(state.table.cornerPocketMouth * 1e6)},${Math.round(state.table.sidePocketMouth * 1e6)},${Math.round(state.table.cornerDropRadius * 1e6)},${Math.round(state.table.sideDropRadius * 1e6)}`,
     state.turn,
     state.isBreakShot ? 1 : 0,
     state.shotNumber,

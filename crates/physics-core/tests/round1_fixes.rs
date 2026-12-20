@@ -237,3 +237,78 @@ fn c10_c11_calculators_never_claim_false_pots_or_reachable_scratches() {
     );
     assert!(opts.iter().all(|o| !o.reachable), "All-scratch line must return reachable=false");
 }
+
+#[test]
+fn r2_thin_cut_closest_approach_airborne_oob_and_initial_pe() {
+    let table = TableSpec::wpa_9ft();
+
+    // 1) Ultra-thin 5 m/s cut from (-0.5, 0) to (0.0034, 0.057149) must NOT tunnel!
+    let thin = vec![
+        BallState::resting(0, -0.5, 0.0, table.ball.radius),
+        BallState::resting(1, 0.0034, 0.057149, table.ball.radius),
+    ];
+    let rec_thin = simulate_shot(
+        table,
+        &thin,
+        0,
+        ShotInput {
+            aim_rad: 0.0,
+            elevation_rad: 0.0,
+            offset_a: 0.0,
+            offset_b: 0.0,
+            cue_speed_mps: 5.0,
+        },
+        CueSpec::default(),
+        HumanCoupling::default(),
+    );
+    assert!(
+        rec_thin.events.iter().any(|e| e.kind == EventKind::BallBall),
+        "Round 2 ultra-thin 5 m/s cut must register BallBall collision"
+    );
+
+    // 2) Airborne jump 3.3 m/s @ 55° toward side pocket leaves table HIGH -> must be OffTable, NOT Pocketed!
+    let jmp = vec![BallState::resting(0, 0.0, 0.1, table.ball.radius)];
+    let rec_jmp = simulate_shot(
+        table,
+        &jmp,
+        0,
+        ShotInput {
+            aim_rad: core::f64::consts::FRAC_PI_2,
+            elevation_rad: 55.0_f64.to_radians(),
+            offset_a: 0.0,
+            offset_b: 0.0,
+            cue_speed_mps: 3.3,
+        },
+        CueSpec::default(),
+        HumanCoupling::default(),
+    );
+    assert_eq!(rec_jmp.final_balls[0].regime, MotionRegime::OffTable);
+    assert_eq!(rec_jmp.final_balls[0].pocket_id, None);
+
+    // 3) Elevated initial object ball (z=0.3m, cue_speed=0) includes initial PE in ledger!
+    let mut elevated = BallState::resting(1, 0.2, 0.0, table.ball.radius);
+    elevated.pos.z = 0.3;
+    elevated.regime = MotionRegime::Airborne;
+    let rec_pe = simulate_shot(
+        table,
+        &[BallState::resting(0, -0.5, 0.0, table.ball.radius), elevated],
+        0,
+        ShotInput {
+            aim_rad: 0.0,
+            elevation_rad: 0.0,
+            offset_a: 0.0,
+            offset_b: 0.0,
+            cue_speed_mps: 0.0,
+        },
+        CueSpec::default(),
+        HumanCoupling::default(),
+    );
+    let accounted = rec_pe.energy.tip_loss
+        + rec_pe.energy.slate_loss
+        + rec_pe.energy.ball_ball_loss
+        + rec_pe.energy.cushion_loss
+        + rec_pe.energy.cloth_loss
+        + rec_pe.energy.pocket_loss
+        + rec_pe.energy.final_energy;
+    assert!((accounted - rec_pe.energy.cue_ke_in).abs() < 1e-4, "Initial PE must balance ledger: in={}, acc={accounted}", rec_pe.energy.cue_ke_in);
+}

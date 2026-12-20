@@ -36,6 +36,7 @@ A chronological record of locked decisions, rationale, and rejected alternatives
 - **Date:** 2026-12-19
 - **Decision:** Do **not** segregate content into "beginner", "intermediate", and "expert" tracks. Provide **3 comprehension levels** — **Plain**, **Practical**, and **Technical** — available at all times via a clickable icon toggle in the global top bar. Switching changes **explanations only** (does not alter overlays, physics, or HUD readouts).
 - **Rationale:** A player may want plain intuition for one concept and full mathematical rigor for another, or switch back and forth mid-lesson without losing context or hiding live simulator data.
+- **Note (2026-12-19, amended by `D-023`):** Placement moved from a global top bar to **inline beside prose only** (Codex guide header, Table Mode step card, and Glossary slide-over sheet) when removing the persistent 48 px bar. All 3 levels and the explanations-only contract remain unchanged.
 - **Rejected alternative:** Fixed Beginner / Intermediate / Expert user modes, gated progression tracks, or toggling HUD/overlay visibility alongside explanation depth.
 
 ### D-007 — American billiards games with extensible rules engine
@@ -118,3 +119,15 @@ A chronological record of locked decisions, rationale, and rejected alternatives
 - **Date:** 2026-12-19
 - **Decision:** Build the three calculators (**Shot**, **Wall**, **Position**) directly onto the full-viewport 3D table using clickable raycast selection (cue ball → target ball / wall → optional pocket / cloth spot). Show both the geometric baseline and physics-adjusted aim/speed, and let the learner shoot, replay, scrub, and adjust spin/speed/angles immediately.
 - **Rationale:** Turning inverse solvers into clickable "educational auto-aim" makes abstract throw, squirt, and cushion physics concrete on shots the user actually sets up.
+
+### D-023 — Console video-game layout architecture (Title Hub, In-Game Codex, Floating Corners)
+- **Date:** 2026-12-19
+- **Decision:** Lock the desktop shell layout (archived in `explorations/round-2-console-layout/` and `explorations/round-3-layout-details/`):
+  1. Remove the persistent 48 px top bar; open on a full-bleed `100vw × 100vh` **Title Hub** over the idling 3D table (`Lessons`, `Sandbox`, `Calculators`, `Full Game`) with `[ESC]` Pause menu (`Resume`, `Switch Lesson [J]`, `Codex Guide`, `Calc/Sandbox`, `Title Hub`).
+  2. **Lessons Menu = In-Game Codex:** grouped collapsible chapter tree + search on the left rail; clicking a lesson immediately opens the full Reading View in a centered `~740 px` column with sticky header and pinned `Launch Table →` button (zero live 3D table, preserving `D-018`).
+  3. **`Plain / Practical / Technical` inline beside prose only** (amending `D-006`'s top-bar location).
+  4. **Table Mode (preserving `D-017`):** top-left lesson/step pill + `[J]` quick switcher; floating bottom corners (step prompt bottom-left, `SHOOT` bottom-center, expandable Tip Contact badge bottom-right); replay timeline + slow-mo (`0.1×–1×`) + Play/Pause appear **only after shooting**; 5 camera views + step-scoped overlays top-right.
+  5. **Sandbox:** embed Tip Contact directly inside the right collapsible drawer so both remain usable together.
+  6. **Calculators & Full Game:** corner mode pills (`Shot / Wall / Pos` top-left; slim match bug top-center).
+  7. **Glossary:** right slide-over sheet preserving reading scroll / 3D table visibility.
+- **Rationale:** Reclaims viewport space for the 3D table, feels like a cohesive desktop simulator/game, and scales cleanly to unlimited data-driven lessons (`D-009`). Visual theming (Round 4) remains in progress before frontend implementation.

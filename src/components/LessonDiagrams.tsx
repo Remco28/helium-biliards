@@ -120,7 +120,7 @@ function AnglesAndTangentDiagram() {
       <line x1="252" y1="67" x2="335" y2="210" stroke="#38bdf8" strokeWidth="2.8" markerEnd="url(#arr-sky)" />
       <text x="64" y="54" fill="#38bdf8" fontSize="12" fontWeight="700" fontFamily="Inter, sans-serif">Tangent line (exact 90° corner)</text>
       <text x="64" y="72" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">Square corner like a sheet of paper</text>
-      <text x="344" y="204" fill="#38bdf8" fontSize="11" fontWeight="600" fontFamily="Inter, sans-serif">Stun cue ball exits here</text>
+      <text x="344" y="204" fill="#38bdf8" fontSize="11" fontWeight="600" fontFamily="Inter, sans-serif">Zero-spin cue ball exits here</text>
 
       {/* Exact right-angle square symbol aligned to n and t */}
       <path d="M 314 142 L 322 156 L 308 164" fill="none" stroke="#38bdf8" strokeWidth="2" />
@@ -375,7 +375,7 @@ function CueElevationDiagram() {
       <circle cx="534" cy="118" r="26" fill="#f0ebe0" stroke="#9aa3af" />
       <path d="M 538 144 Q 584 62 642 96" fill="none" stroke="#f5821f" strokeWidth="2.8" strokeDasharray="5 3" markerEnd="url(#el-or)" />
       <text x="364" y="176" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">Pushes downward into slate; ball bounces up.</text>
-      <text x="364" y="191" fill="#f5821f" fontSize="11" fontFamily="Inter, sans-serif">With side offset: tilts spin axis → swerve/massé.</text>
+      <text x="364" y="191" fill="#f5821f" fontSize="11" fontFamily="Inter, sans-serif">With side offset: tilts spin axis → curve (swerve/massé).</text>
     </svg>
   );
 }
