@@ -408,11 +408,37 @@ fn t10_replay_determinism_identical_across_runs() {
     let rd = simulate_shot(table, &cb0, 0, draw, CueSpec::default(), HumanCoupling::default());
     assert!(rf.impact.raw_ball_omega.y > 0.0, "Follow produces positive omega_y");
     assert!(rd.impact.raw_ball_omega.y < 0.0, "Draw produces negative omega_y");
-    assert!(
-        rf.final_balls[0].pos.x > rd.final_balls[0].pos.x,
-        "Follow must travel further than draw on open cloth: follow_x={:.3}, draw_x={:.3}",
-        rf.final_balls[0].pos.x,
-        rd.final_balls[0].pos.x
-    );
+    assert!(rf.final_balls[0].pos.x > rd.final_balls[0].pos.x, "Follow must travel further than draw on open cloth: follow_x={:.3}, draw_x={:.3}", rf.final_balls[0].pos.x, rd.final_balls[0].pos.x);
     let _ = PI;
+}
+
+#[test]
+fn t11_stationary_object_ball_stays_visible_before_impact_even_when_pocketed() {
+    let table = TableSpec::wpa_9ft();
+    let (_, pocket_tr, _) = table.pocket_centers()[5];
+    // Place OB straight on the 45° corner diagonal so it drops cleanly into pocket #5.
+    let ob_pos = Vec3::new(table.half_length() - 0.22, table.half_width() - 0.22, table.ball.radius);
+    let dir = (pocket_tr - ob_pos).xy().normalized();
+    let cb_pos = ob_pos - dir * 0.55;
+    let balls = vec![
+        BallState::resting(0, cb_pos.x, cb_pos.y, table.ball.radius),
+        BallState::resting(1, ob_pos.x, ob_pos.y, table.ball.radius),
+    ];
+    let shot = ShotInput {
+        aim_rad: dir.y.atan2(dir.x),
+        elevation_rad: 0.0,
+        offset_a: 0.0,
+        offset_b: 0.0,
+        cue_speed_mps: 2.2,
+    };
+    let rec = simulate_shot(table, &balls, 0, shot, CueSpec::default(), HumanCoupling::default());
+    assert!(
+        rec.final_balls[1].pocket_id.is_some(),
+        "Test setup must pocket OB #1"
+    );
+
+    let early = sample_ball_at(&rec, 1, 0.02).expect("OB #1 sample must exist at t=0.02s");
+    assert_eq!(early.pocket_id, None, "OB #1 must NOT vanish before cue ball strikes it!");
+    assert_approx(early.pos.x, ob_pos.x, 1e-6, "OB #1 stays at initial x before impact");
+    assert_approx(early.pos.y, ob_pos.y, 1e-6, "OB #1 stays at initial y before impact");
 }

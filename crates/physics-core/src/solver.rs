@@ -328,14 +328,19 @@ pub fn simulate_shot(
                 .sum();
 
             for b in &mut balls {
-                if b.regime != MotionRegime::Pocketed && b.regime != MotionRegime::Stationary {
+                // Record segments for ALL non-pocketed balls (including Stationary!) so
+                // `sample_ball_at` before impact returns the resting initial position instead
+                // of falling through to `final_balls` (which made pocketed OBs vanish at t=0!).
+                if b.regime != MotionRegime::Pocketed {
                     segments.push(MotionSegment {
                         ball_id: b.id,
                         t_start: t,
                         t_end: t + dt,
                         start_state: *b,
                     });
-                    *b = advance_ball(*b, dt, &table.ball, &table.cloth);
+                    if b.regime != MotionRegime::Stationary {
+                        *b = advance_ball(*b, dt, &table.ball, &table.cloth);
+                    }
                 }
             }
             t += dt;

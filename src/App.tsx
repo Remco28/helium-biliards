@@ -316,6 +316,7 @@ export function App() {
   };
 
   const resetShot = () => {
+    setPendingAutoShoot(false);
     setIsPlaying(false);
     setPlayTime(0);
     setStrokePullback(0);
@@ -396,21 +397,29 @@ export function App() {
     [balls, cueBallId, cue.offsetA, cue.offsetB, cue.speedMps, cue.aimDeg, overrides, calcMode, calcTargetBall, calcPocketId, calcWall, calcTargetSpot],
   );
 
-  const openCalculators = useCallback(() => {
+  const resetCalculators = useCallback(() => {
+    setPendingAutoShoot(false);
     setIsPlaying(false);
     setPlayTime(0);
+    setStrokePullback(0);
     setBalls(CALC_BALLS.map((b) => ({ ...b })));
     setCueBallId(0);
     setCue({ aimDeg: 18, elevationDeg: 0, offsetA: 0, offsetB: 0, speedMps: 2.0 });
     setOverrides({});
-    setOverlays({ showPath: true, showGeometry: true, showTangent: true, showVectors: true });
-    setCameraPreset('overhead');
     setShotSol(null);
     setWallSol(null);
     setPosOpts(null);
+    setSimError(null);
+    setCalcBusy(false);
+  }, []);
+
+  const openCalculators = useCallback(() => {
+    resetCalculators();
+    setOverlays({ showPath: true, showGeometry: true, showTangent: true, showVectors: true });
+    setCameraPreset('overhead');
     setView('calculators');
     setDrawerOpen(false);
-  }, []);
+  }, [resetCalculators]);
 
   const activeLesson = LESSON_BY_ID.get(activeLessonId) ?? LESSONS[0];
   const activeStep = activeLesson?.steps[stepIndex] ?? activeLesson?.steps[0];
@@ -861,14 +870,24 @@ export function App() {
                       </button>
                     ))}
                   </div>
-                  <button
-                    type="button"
-                    className="btn-step done"
-                    disabled={calcBusy}
-                    onClick={() => void runCalculator()}
-                  >
-                    {calcBusy ? 'Solving...' : 'Solve & Aim'}
-                  </button>
+                  <div className="calc-tabs">
+                    <button
+                      type="button"
+                      className="btn-step"
+                      onClick={resetCalculators}
+                      title="Reset table, aim, spin, and solved state"
+                    >
+                      <RotateCcw size={12} /> Reset
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-step done"
+                      disabled={calcBusy}
+                      onClick={() => void runCalculator()}
+                    >
+                      {calcBusy ? 'Solving...' : 'Solve & Aim'}
+                    </button>
+                  </div>
                 </div>
 
                 {calcMode === 'shot' && (
@@ -941,7 +960,21 @@ export function App() {
 
                 <div className="step-inline-controls">
                   <label className="step-slider">
-                    <span>Cue speed: <code>{cue.speedMps.toFixed(2)} m/s</code></span>
+                    <span>Aim: <code>{cue.aimDeg.toFixed(1)}°</code></span>
+                    <input
+                      type="range"
+                      min={-180}
+                      max={180}
+                      step={0.5}
+                      value={cue.aimDeg}
+                      onChange={(e) => {
+                        resetShot();
+                        setCue((c) => ({ ...c, aimDeg: Number(e.target.value) }));
+                      }}
+                    />
+                  </label>
+                  <label className="step-slider">
+                    <span>Speed: <code>{cue.speedMps.toFixed(2)} m/s</code></span>
                     <input
                       type="range"
                       min={0.5}
