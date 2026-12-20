@@ -978,6 +978,7 @@ export function App() {
               playTime={0}
               isPlaying={false}
               cameraPreset="rail-low"
+              hubHero
               onUserOrbit={() => {}}
               overlays={HUB_OVERLAYS}
               strokePullback={0}

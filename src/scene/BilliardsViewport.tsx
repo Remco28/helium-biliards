@@ -25,6 +25,8 @@ interface BilliardsViewportProps {
   playTime: number;
   isPlaying: boolean;
   cameraPreset: CameraPresetId;
+  /** Optional elevated 3/4 hero framing used exclusively by the Title Hub. */
+  hubHero?: boolean;
   onUserOrbit: () => void;
   overlays: OverlayFlags;
   strokePullback: number;
@@ -370,24 +372,35 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
     well.position.set(px, -0.046, pz);
     group.add(well);
 
-    // World-space outer leather pocket collar computed directly from outward normal
-    // so it is mathematically IMPOSSIBLE for the arc to ever flip inward onto the cloth!
+    // World-space outer leather pocket collar + solid outer apron wall so zero floating gap shows!
     const outwardAngle = isSide ? (pz > 0 ? Math.PI * 0.5 : -Math.PI * 0.5) : Math.atan2(pz, px);
-    const arcHalf = Math.PI * 0.52;
+    const arcHalf = isSide ? Math.PI * 0.45 : Math.PI * 0.52;
     const arcPts: THREE.Vector3[] = [];
-    const lipR = pr + 0.010;
-    const lipY = railH * 0.65;
+    const lipR = isSide ? pr + 0.008 : pr + 0.010;
+    const lipY = railH * 0.80;
     for (let s = 0; s <= 18; s++) {
       const a = outwardAngle - arcHalf + (2 * arcHalf * s) / 18;
       arcPts.push(new THREE.Vector3(px + Math.cos(a) * lipR, lipY, pz + Math.sin(a) * lipR));
     }
     const lipCurve = new THREE.CatmullRomCurve3(arcPts);
     const lipMesh = new THREE.Mesh(
-      new THREE.TubeGeometry(lipCurve, 20, 0.012, 10, false),
+      new THREE.TubeGeometry(lipCurve, 20, 0.014, 10, false),
       pocketLeatherMat,
     );
     lipMesh.castShadow = true;
     group.add(lipMesh);
+
+    // Outer recessed leather backing apron connecting the lip down to the pocket well.
+    // Three.js CylinderGeometry measures theta from +Z via (x=sin θ, z=cos θ), so thetaMid = atan2(px, pz).
+    const thetaMid = Math.atan2(px, pz);
+    const apron = new THREE.Mesh(
+      new THREE.CylinderGeometry(lipR, pr * 0.94, lipY + 0.03, 20, 1, true, thetaMid - arcHalf, arcHalf * 2),
+      pocketLeatherMat,
+    );
+    apron.material = pocketLeatherMat.clone();
+    (apron.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    apron.position.set(px, (lipY - 0.03) * 0.5, pz);
+    group.add(apron);
   }
 
   // 8) Subtle brushed corner pocket castings flush on the rail ends.
@@ -474,6 +487,7 @@ export function BilliardsViewport({
   playTime,
   isPlaying,
   cameraPreset,
+  hubHero = false,
   onUserOrbit,
   overlays,
   strokePullback,
@@ -1472,6 +1486,13 @@ export function BilliardsViewport({
     const ctx = sceneRef.current;
     if (!ctx || cameraPreset === 'free') return;
 
+    if (hubHero) {
+      ctx.camera.position.set(-1.32, 1.86, 2.95);
+      ctx.controls.target.set(0.0, -0.02, 0.0);
+      ctx.controls.update();
+      return;
+    }
+
     const cb = initialBalls.find((b) => b.id === cueBallId) ?? { id: 0, x: -0.5, y: 0 };
     const R = DEFAULT_TABLE_GEOMETRY.ballRadius;
     const phi = (cue.aimDeg * Math.PI) / 180;
@@ -1503,7 +1524,7 @@ export function BilliardsViewport({
       ctx.controls.target.set(0.05, 0.04, 0);
     }
     ctx.controls.update();
-  }, [cameraPreset, initialBalls, cueBallId, cue.aimDeg, cue.elevationDeg]);
+  }, [cameraPreset, hubHero, initialBalls, cueBallId, cue.aimDeg, cue.elevationDeg]);
 
   return (
     <div
