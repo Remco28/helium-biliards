@@ -212,6 +212,15 @@ pub fn resolve_ball_cushion(
         ball.vel.z = 0.0;
         ball.pos.z = radius;
     }
+
+    // Passivity guard: elevated-nose impulse approximations must NEVER create energy.
+    let e_after_raw = ball.total_energy(spec);
+    if e_after_raw > e_before && e_after_raw > 1e-12 {
+        let scale = (e_before / e_after_raw).sqrt();
+        ball.vel = ball.vel * scale;
+        ball.omega = ball.omega * scale;
+    }
+
     ball.regime = classify_regime(ball, spec);
 
     let e_after = ball.total_energy(spec);
@@ -233,19 +242,22 @@ pub fn pocket_at(pos: Vec3, table: &TableSpec) -> Option<usize> {
     None
 }
 
-/// Check whether a ball is near a pocket opening (so the straight rail cushion doesn't bounce it).
+/// Check whether a ball is strictly inside a pocket mouth funnel (bounded, never to +∞!)
+/// so balls can never escape off-table past a corner cushion.
 pub fn in_pocket_mouth_opening(pos: Vec3, table: &TableSpec) -> bool {
     let hx = table.half_length();
     let hy = table.half_width();
     let corner_half = 0.5 * table.corner_pocket_mouth;
     let side_half = 0.5 * table.side_pocket_mouth;
 
-    // Corner pockets (near |x| = hx and |y| = hy).
-    if pos.x.abs() > hx - corner_half && pos.y.abs() > hy - corner_half {
+    // Corner mouths: strictly bounded within `0.10 m` past the bed perimeter.
+    let near_corner_x = pos.x.abs() > hx - corner_half && pos.x.abs() <= hx + 0.09;
+    let near_corner_y = pos.y.abs() > hy - corner_half && pos.y.abs() <= hy + 0.09;
+    if near_corner_x && near_corner_y {
         return true;
     }
-    // Side pockets (near x = 0 and |y| = hy).
-    if pos.x.abs() < side_half && pos.y.abs() > hy - table.ball.radius * 1.5 {
+    // Side mouths: strictly bounded within `0.09 m` past the long rail.
+    if pos.x.abs() < side_half && pos.y.abs() > hy - table.ball.radius * 1.5 && pos.y.abs() <= hy + 0.09 {
         return true;
     }
     false

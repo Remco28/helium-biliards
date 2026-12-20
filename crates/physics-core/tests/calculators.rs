@@ -93,3 +93,47 @@ fn positioning_guide_returns_ranked_multi_route_options() {
         opts[0].error_m
     );
 }
+
+#[test]
+fn calculators_reject_impossible_cuts_and_never_produce_nan_or_inf() {
+    let table = TableSpec::wpa_9ft();
+    // 1) Extreme back-cut (> 90°) must NOT claim pockets_ball=true via lucky bank.
+    let balls = vec![
+        BallState::resting(0, -0.58, -0.18, table.ball.radius),
+        BallState::resting(1, 0.30, 0.14, table.ball.radius),
+    ];
+    let (_, side_right, _) = table.pocket_centers()[1];
+    let sol = solve_shot_to_pocket(
+        table,
+        &balls,
+        0,
+        1,
+        side_right,
+        0.0,
+        0.0,
+        2.0,
+        CueSpec::default(),
+        HumanCoupling::default(),
+    )
+    .expect("Returns ShotSolution with false flag");
+    assert!(!sol.pockets_ball, "Impossible >90° back-cut must NOT return pockets_ball=true");
+
+    // 2) Bank shot degenerate denominator must return None or finite coordinates.
+    let (_, corner_tr, _) = table.pocket_centers()[5];
+    let edge_cb = vec![BallState::resting(0, -0.35, 0.56285, table.ball.radius)];
+    if let Some(w) = solve_bank_to_pocket(
+        table,
+        &edge_cb,
+        0,
+        Wall::TopY,
+        corner_tr,
+        0.0,
+        0.0,
+        2.0,
+        CueSpec::default(),
+        HumanCoupling::default(),
+    ) {
+        assert!(w.geometric_rail_point.x.is_finite(), "Rail point must always be finite");
+        assert!(w.geometric_rail_point.y.is_finite(), "Rail point must always be finite");
+    }
+}

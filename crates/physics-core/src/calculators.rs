@@ -1,7 +1,7 @@
 //! Inverse solvers powering the three interactive calculators:
 //! 1. Shot Calculator (CB → OB → Pocket): geometric ghost-ball baseline + physics-adjusted aim
 //! 2. Wall Shot Calculator (CB → Rail → Pocket): mirror reflection + Mathavan cushion-adjusted aim
-//! 3. Cue Ball Positioning Guide: multi-route search (follow / stun / draw / firm) to target `(x, y)`
+//! 3. Cue Ball Positioning Guide: multi-route search (follow / stun / draw / roll) to target `(x, y)`
 
 use crate::solver::simulate_shot;
 use crate::types::{BallState, CueSpec, EventKind, HumanCoupling, ShotInput, TableSpec};
@@ -20,56 +20,54 @@ pub enum Wall {
     TopY,
 }
 
+impl Wall {
+    /// Check whether a cushion impact event coordinate lies on this specific rail.
+    fn matches_pos(self, pos: Vec3, table: &TableSpec) -> bool {
+        let tol = table.ball.radius * 2.2;
+        let hx = table.half_length() - table.ball.radius;
+        let hy = table.half_width() - table.ball.radius;
+        match self {
+            Wall::HeadX => (pos.x + hx).abs() <= tol,
+            Wall::FootX => (pos.x - hx).abs() <= tol,
+            Wall::BottomY => (pos.y + hy).abs() <= tol,
+            Wall::TopY => (pos.y - hy).abs() <= tol,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ShotSolution {
-    /// Exact geometric ghost-ball position (m).
     pub ghost_ball: Vec3,
-    /// Pure geometric aim angle (rad).
     pub geometric_aim_rad: f64,
-    /// Cut angle between cue line and object-ball pocket line (rad).
     pub cut_angle_rad: f64,
-    /// Real physics-adjusted aim angle compensating for throw, squirt, & swerve (rad).
     pub physics_aim_rad: f64,
-    /// Adjustment difference `physics_aim - geometric_aim` (rad).
     pub adjustment_rad: f64,
-    /// Squirt angle produced by the strike (rad).
     pub squirt_rad: f64,
-    /// Closest distance (m) of the object ball to the target pocket center.
     pub miss_distance_m: f64,
-    /// True if the physics-adjusted shot cleanly pockets the object ball.
     pub pockets_ball: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WallShotSolution {
-    /// Ideal mirror-reflection hit point along the ball-center rail line (m).
     pub geometric_rail_point: Vec3,
-    /// Pure geometric aim angle (rad).
     pub geometric_aim_rad: f64,
-    /// Real physics-adjusted aim angle compensating for cushion compression, English & squirt (rad).
     pub physics_aim_rad: f64,
-    /// Adjustment difference `physics_aim - geometric_aim` (rad).
     pub adjustment_rad: f64,
-    /// Closest distance (m) of the cue ball to the target pocket center after hitting the wall.
     pub miss_distance_m: f64,
-    /// True if the physics-adjusted bank/kick cleanly drops into the pocket.
     pub pockets_ball: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PositionOption {
-    /// Human-readable style label (e.g., "Stun", "Follow", "Draw", "Soft Roll").
     pub style: &'static str,
     pub aim_rad: f64,
     pub offset_a: f64,
     pub offset_b: f64,
     pub cue_speed_mps: f64,
-    /// Resting cue-ball distance (m) from requested target `(x, y)`.
     pub error_m: f64,
     pub final_pos: Vec3,
 }
 
-/// Normalize an angle into `[-π, π]`.
 #[inline]
 fn wrap_angle(mut a: f64) -> f64 {
     let pi = core::f64::consts::PI;
@@ -82,20 +80,39 @@ fn wrap_angle(mut a: f64) -> f64 {
     a
 }
 
+/// Identify the exact pocket id matching `target` (if any).
+fn find_target_pocket(table: &TableSpec, target: Vec3) -> (Option<usize>, f64) {
+    let mut best_id = None;
+    let mut best_r = table.corner_drop_radius;
+    let mut best_d = f64::INFINITY;
+    for (id, center, rad) in table.pocket_centers() {
+        let d = (center.xy() - target.xy()).norm();
+        if d < best_d {
+            best_d = d;
+            best_r = rad;
+            best_id = Some(id);
+        }
+    }
+    if best_d <= 0.12 {
+        (best_id, best_r)
+    } else {
+        (None, table.corner_drop_radius)
+    }
+}
+
 /// Measure closest pass of `ball_id` to `target_xy` across recorded simulation segments.
 fn min_dist_to_target(
     record: &crate::types::ShotRecord,
     ball_id: u8,
     target: Vec3,
-) -> (f64, bool) {
+) -> (f64, Option<usize>) {
     let mut best = f64::INFINITY;
-    let pocketed = record
+    let actual_pocket = record
         .final_balls
         .iter()
         .find(|b| b.id == ball_id)
-        .is_some_and(|b| b.pocket_id.is_some());
+        .and_then(|b| b.pocket_id);
 
-    // Sample segment endpoints + fine interior points.
     for seg in &record.segments {
         if seg.ball_id != ball_id {
             continue;
@@ -122,7 +139,24 @@ fn min_dist_to_target(
             best = d;
         }
     }
-    (best, pocketed)
+    (best, actual_pocket)
+}
+
+/// Estimate horizontal squirt angle (rad) so the search centers on the physical hit line
+/// even for extreme English with heavy shafts.
+fn estimate_squirt_rad(offset_a: f64, offset_b: f64, table: &TableSpec, cue: &CueSpec) -> f64 {
+    let mut a = offset_a;
+    let mut b = offset_b;
+    let r2 = a * a + b * b;
+    if r2 >= 0.995 {
+        let s = (0.995 / r2).sqrt();
+        a *= s;
+        b *= s;
+    }
+    let c = (1.0 - (a * a + b * b)).max(1e-6).sqrt();
+    let m_e = cue.end_mass.max(1e-6);
+    let denom = 1.0 + (table.ball.mass / m_e) + 2.5 * (1.0 - a * a);
+    ((2.5 * a * c) / denom).atan()
 }
 
 /// Solve the **Shot Calculator** (CB → OB → target pocket).
@@ -138,6 +172,9 @@ pub fn solve_shot_to_pocket(
     cue: CueSpec,
     human: HumanCoupling,
 ) -> Option<ShotSolution> {
+    if cue_ball_id == object_ball_id {
+        return None;
+    }
     let cb = initial_balls.iter().find(|b| b.id == cue_ball_id)?;
     let ob = initial_balls.iter().find(|b| b.id == object_ball_id)?;
 
@@ -149,7 +186,24 @@ pub fn solve_shot_to_pocket(
     let cut_cos = to_ghost.dot(to_pocket).clamp(-1.0, 1.0);
     let cut_angle = cut_cos.acos();
 
-    // Evaluate miss distance for a candidate aim angle.
+    // Physically impossible back-cut (> 88.5°): report cleanly instead of searching accidental banks!
+    if cut_angle.to_degrees() > 88.5 {
+        return Some(ShotSolution {
+            ghost_ball: ghost,
+            geometric_aim_rad: geo_aim,
+            cut_angle_rad: cut_angle,
+            physics_aim_rad: geo_aim,
+            adjustment_rad: 0.0,
+            squirt_rad: estimate_squirt_rad(offset_a, offset_b, &table, &cue),
+            miss_distance_m: 10.0,
+            pockets_ball: false,
+        });
+    }
+
+    let (target_pid, target_rad) = find_target_pocket(&table, target_pocket);
+    let est_squirt = estimate_squirt_rad(offset_a, offset_b, &table, &cue);
+    let search_center = wrap_angle(geo_aim - est_squirt);
+
     let eval_aim = |aim: f64| -> (f64, bool, f64) {
         let shot = ShotInput {
             aim_rad: aim,
@@ -159,39 +213,45 @@ pub fn solve_shot_to_pocket(
             cue_speed_mps,
         };
         let rec = simulate_shot(table, initial_balls, cue_ball_id, shot, cue, human);
-        // Penalize shots that never even hit the object ball!
         let hit_ob = rec.events.iter().any(|e| {
             e.kind == EventKind::BallBall
                 && ((e.ball_a == cue_ball_id && e.ball_b == Some(object_ball_id))
                     || (e.ball_a == object_ball_id && e.ball_b == Some(cue_ball_id)))
         });
         if !hit_ob {
-            return (10.0 + (aim - geo_aim).abs(), false, rec.impact.squirt_angle_rad);
+            return (10.0 + wrap_angle(aim - search_center).abs(), false, rec.impact.squirt_angle_rad);
         }
-        let (miss, dropped) = min_dist_to_target(&rec, object_ball_id, target_pocket);
-        (miss, dropped, rec.impact.squirt_angle_rad)
+        let scratched = rec
+            .final_balls
+            .iter()
+            .find(|b| b.id == cue_ball_id)
+            .is_some_and(|b| b.pocket_id.is_some());
+        let (miss, actual_pid) = min_dist_to_target(&rec, object_ball_id, target_pocket);
+        let correct_pocket = target_pid.is_some() && actual_pid == target_pid;
+        let made = !scratched && (correct_pocket || (actual_pid.is_none() && miss <= target_rad));
+        let score = if scratched { miss + 2.0 } else { miss };
+        (score, made, rec.impact.squirt_angle_rad)
     };
 
-    // Coarse grid search ±8° around geometric ideal (covers squirt + throw + swerve).
-    let span = 8.0_f64.to_radians();
-    let grid_n = 17;
-    let mut best_aim = geo_aim;
+    // Wide ±12° window centered on squirt-compensated aim.
+    let span = 12.0_f64.to_radians();
+    let grid_n = 25;
+    let mut best_aim = search_center;
     let mut best_score = f64::INFINITY;
-    let mut best_dropped = false;
-    let mut best_squirt = 0.0;
+    let mut best_made = false;
+    let mut best_squirt = est_squirt;
 
     for k in 0..grid_n {
-        let aim = geo_aim + span * (-1.0 + 2.0 * k as f64 / (grid_n - 1) as f64);
-        let (score, dropped, sq) = eval_aim(aim);
+        let aim = search_center + span * (-1.0 + 2.0 * k as f64 / (grid_n - 1) as f64);
+        let (score, made, sq) = eval_aim(aim);
         if score < best_score {
             best_score = score;
             best_aim = aim;
-            best_dropped = dropped;
+            best_made = made;
             best_squirt = sq;
         }
     }
 
-    // Golden-section local refinement inside ±1.2° around best coarse hit.
     let mut lo = best_aim - 1.2_f64.to_radians();
     let mut hi = best_aim + 1.2_f64.to_radians();
     let phi = 0.5 * (5.0_f64.sqrt() - 1.0);
@@ -205,7 +265,7 @@ pub fn solve_shot_to_pocket(
             if s1 < best_score {
                 best_score = s1;
                 best_aim = m1;
-                best_dropped = d1;
+                best_made = d1;
                 best_squirt = q1;
             }
         } else {
@@ -213,7 +273,7 @@ pub fn solve_shot_to_pocket(
             if s2 < best_score {
                 best_score = s2;
                 best_aim = m2;
-                best_dropped = d2;
+                best_made = d2;
                 best_squirt = q2;
             }
         }
@@ -227,11 +287,11 @@ pub fn solve_shot_to_pocket(
         adjustment_rad: wrap_angle(best_aim - geo_aim),
         squirt_rad: best_squirt,
         miss_distance_m: best_score,
-        pockets_ball: best_dropped || best_score <= table.corner_drop_radius,
+        pockets_ball: best_made,
     })
 }
 
-/// Solve the **Wall Shot Calculator** (CB → chosen rail → target pocket).
+/// Solve the **Wall Shot Calculator** (CB → requested rail → target pocket).
 pub fn solve_bank_to_pocket(
     table: TableSpec,
     initial_balls: &[BallState],
@@ -247,37 +307,73 @@ pub fn solve_bank_to_pocket(
     let cb = initial_balls.iter().find(|b| b.id == cue_ball_id)?;
     let hx = table.half_length() - table.ball.radius;
     let hy = table.half_width() - table.ball.radius;
+    let (target_pid, target_rad) = find_target_pocket(&table, target_pocket);
 
-    // Reflect target pocket across the virtual ball-center cushion contact plane (NOT rail wood!).
+    // Clamp reflection target safely outside the virtual cushion line so `mt - cb` never divides by 0
+    // or points backward away from the selected rail!
     let (mirror_target, rail_pt) = match wall {
         Wall::TopY => {
-            let mt = Vec3::new(target_pocket.x, 2.0 * hy - target_pocket.y, table.ball.radius);
-            let t = (hy - cb.pos.y) / (mt.y - cb.pos.y);
-            let rx = cb.pos.x + t * (mt.x - cb.pos.x);
+            let py = target_pocket.y.min(hy - 0.005);
+            let mt = Vec3::new(target_pocket.x, 2.0 * hy - py, table.ball.radius);
+            let denom = mt.y - cb.pos.y;
+            if denom.abs() < 1e-4 {
+                return None;
+            }
+            let t = (hy - cb.pos.y) / denom;
+            if !t.is_finite() || t <= 0.0 {
+                return None;
+            }
+            let rx = (cb.pos.x + t * (mt.x - cb.pos.x)).clamp(-hx, hx);
             (mt, Vec3::new(rx, hy, table.ball.radius))
         }
         Wall::BottomY => {
-            let mt = Vec3::new(target_pocket.x, -2.0 * hy - target_pocket.y, table.ball.radius);
-            let t = (-hy - cb.pos.y) / (mt.y - cb.pos.y);
-            let rx = cb.pos.x + t * (mt.x - cb.pos.x);
+            let py = target_pocket.y.max(-hy + 0.005);
+            let mt = Vec3::new(target_pocket.x, -2.0 * hy - py, table.ball.radius);
+            let denom = mt.y - cb.pos.y;
+            if denom.abs() < 1e-4 {
+                return None;
+            }
+            let t = (-hy - cb.pos.y) / denom;
+            if !t.is_finite() || t <= 0.0 {
+                return None;
+            }
+            let rx = (cb.pos.x + t * (mt.x - cb.pos.x)).clamp(-hx, hx);
             (mt, Vec3::new(rx, -hy, table.ball.radius))
         }
         Wall::FootX => {
-            let mt = Vec3::new(2.0 * hx - target_pocket.x, target_pocket.y, table.ball.radius);
-            let t = (hx - cb.pos.x) / (mt.x - cb.pos.x);
-            let ry = cb.pos.y + t * (mt.y - cb.pos.y);
+            let px = target_pocket.x.min(hx - 0.005);
+            let mt = Vec3::new(2.0 * hx - px, target_pocket.y, table.ball.radius);
+            let denom = mt.x - cb.pos.x;
+            if denom.abs() < 1e-4 {
+                return None;
+            }
+            let t = (hx - cb.pos.x) / denom;
+            if !t.is_finite() || t <= 0.0 {
+                return None;
+            }
+            let ry = (cb.pos.y + t * (mt.y - cb.pos.y)).clamp(-hy, hy);
             (mt, Vec3::new(hx, ry, table.ball.radius))
         }
         Wall::HeadX => {
-            let mt = Vec3::new(-2.0 * hx - target_pocket.x, target_pocket.y, table.ball.radius);
-            let t = (-hx - cb.pos.x) / (mt.x - cb.pos.x);
-            let ry = cb.pos.y + t * (mt.y - cb.pos.y);
+            let px = target_pocket.x.max(-hx + 0.005);
+            let mt = Vec3::new(-2.0 * hx - px, target_pocket.y, table.ball.radius);
+            let denom = mt.x - cb.pos.x;
+            if denom.abs() < 1e-4 {
+                return None;
+            }
+            let t = (-hx - cb.pos.x) / denom;
+            if !t.is_finite() || t <= 0.0 {
+                return None;
+            }
+            let ry = (cb.pos.y + t * (mt.y - cb.pos.y)).clamp(-hy, hy);
             (mt, Vec3::new(-hx, ry, table.ball.radius))
         }
     };
 
     let dir = (mirror_target.xy() - cb.pos.xy()).try_normalized(1e-9)?;
     let geo_aim = dir.y.atan2(dir.x);
+    let est_squirt = estimate_squirt_rad(offset_a, offset_b, &table, &cue);
+    let search_center = wrap_angle(geo_aim - est_squirt);
 
     let eval_aim = |aim: f64| -> (f64, bool) {
         let shot = ShotInput {
@@ -288,27 +384,34 @@ pub fn solve_bank_to_pocket(
             cue_speed_mps,
         };
         let rec = simulate_shot(table, initial_balls, cue_ball_id, shot, cue, human);
-        let hit_rail = rec.events.iter().any(|e| e.kind == EventKind::BallCushion && e.ball_a == cue_ball_id);
-        if !hit_rail {
-            return (10.0 + (aim - geo_aim).abs(), false);
+        // Require the FIRST cushion hit by the cue ball to match the requested `wall`!
+        let first_rail = rec
+            .events
+            .iter()
+            .find(|e| e.kind == EventKind::BallCushion && e.ball_a == cue_ball_id);
+        let hit_requested = first_rail.is_some_and(|e| wall.matches_pos(e.pos, &table));
+        if !hit_requested {
+            return (10.0 + wrap_angle(aim - search_center).abs(), false);
         }
-        min_dist_to_target(&rec, cue_ball_id, target_pocket)
+        let (miss, actual_pid) = min_dist_to_target(&rec, cue_ball_id, target_pocket);
+        let correct_pocket = target_pid.is_some() && actual_pid == target_pid;
+        let made = correct_pocket || (actual_pid.is_none() && miss <= target_rad);
+        (miss, made)
     };
 
-    // Wider search (±14°) because English + cushion compression dramatically shift rail rebounds!
-    let span = 14.0_f64.to_radians();
-    let grid_n = 21;
-    let mut best_aim = geo_aim;
+    let span = 16.0_f64.to_radians();
+    let grid_n = 25;
+    let mut best_aim = search_center;
     let mut best_score = f64::INFINITY;
-    let mut best_dropped = false;
+    let mut best_made = false;
 
     for k in 0..grid_n {
-        let aim = geo_aim + span * (-1.0 + 2.0 * k as f64 / (grid_n - 1) as f64);
+        let aim = search_center + span * (-1.0 + 2.0 * k as f64 / (grid_n - 1) as f64);
         let (s, d) = eval_aim(aim);
         if s < best_score {
             best_score = s;
             best_aim = aim;
-            best_dropped = d;
+            best_made = d;
         }
     }
 
@@ -325,14 +428,14 @@ pub fn solve_bank_to_pocket(
             if s1 < best_score {
                 best_score = s1;
                 best_aim = m1;
-                best_dropped = d1;
+                best_made = d1;
             }
         } else {
             lo = m1;
             if s2 < best_score {
                 best_score = s2;
                 best_aim = m2;
-                best_dropped = d2;
+                best_made = d2;
             }
         }
     }
@@ -343,7 +446,7 @@ pub fn solve_bank_to_pocket(
         physics_aim_rad: best_aim,
         adjustment_rad: wrap_angle(best_aim - geo_aim),
         miss_distance_m: best_score,
-        pockets_ball: best_dropped || best_score <= table.corner_drop_radius,
+        pockets_ball: best_made,
     })
 }
 
@@ -371,7 +474,6 @@ pub fn solve_cue_position(
         let mut best_err = f64::INFINITY;
         let mut best_pos = Vec3::ZERO;
 
-        // Coarse speed sweep inside safe play range.
         for k in 0..16 {
             let v = 0.4 + 3.6 * (k as f64 / 15.0);
             let shot = ShotInput {
@@ -384,7 +486,7 @@ pub fn solve_cue_position(
             let rec = simulate_shot(table, initial_balls, cue_ball_id, shot, cue, human);
             if let Some(cb_end) = rec.final_balls.iter().find(|b| b.id == cue_ball_id) {
                 if cb_end.pocket_id.is_some() {
-                    continue; // Never recommend scratching!
+                    continue;
                 }
                 let err = (cb_end.pos.xy() - target_xy.xy()).norm();
                 if err < best_err {
@@ -395,7 +497,6 @@ pub fn solve_cue_position(
             }
         }
 
-        // Local golden-section refinement around best cue speed.
         let mut lo = (best_v - 0.30).max(0.25);
         let mut hi = (best_v + 0.30).min(4.8);
         let phi = 0.5 * (5.0_f64.sqrt() - 1.0);

@@ -110,6 +110,7 @@ struct EnergyDto {
     ball_ball_loss: f64,
     cushion_loss: f64,
     cloth_loss: f64,
+    pocket_loss: f64,
     final_energy: f64,
 }
 
@@ -203,6 +204,7 @@ fn energy_dto(e: &EnergyLedger) -> EnergyDto {
         ball_ball_loss: e.ball_ball_loss,
         cushion_loss: e.cushion_loss,
         cloth_loss: e.cloth_loss,
+        pocket_loss: e.pocket_loss,
         final_energy: e.final_energy,
     }
 }

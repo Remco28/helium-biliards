@@ -80,6 +80,7 @@ html, body, #root {
   font-weight: 700;
   font-size: 13.5px;
   letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .mode-tabs {

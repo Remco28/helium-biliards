@@ -81,6 +81,7 @@ export interface EnergyLedger {
   ballBallLoss: number;
   cushionLoss: number;
   clothLoss: number;
+  pocketLoss: number;
   finalEnergy: number;
 }
 

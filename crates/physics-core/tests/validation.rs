@@ -58,6 +58,7 @@ fn t01_elastic_collinear_conservation_and_energy_ledger() {
         + rec.energy.ball_ball_loss
         + rec.energy.cushion_loss
         + rec.energy.cloth_loss
+        + rec.energy.pocket_loss
         + rec.energy.final_energy;
     assert_approx(sum, rec.energy.cue_ke_in, 1e-6, "Full energy ledger balances");
     assert!(rec.energy.cloth_loss > 0.0, "Cloth friction dissipates energy");
@@ -441,4 +442,74 @@ fn t11_stationary_object_ball_stays_visible_before_impact_even_when_pocketed() {
     assert_eq!(early.pocket_id, None, "OB #1 must NOT vanish before cue ball strikes it!");
     assert_approx(early.pos.x, ob_pos.x, 1e-6, "OB #1 stays at initial x before impact");
     assert_approx(early.pos.y, ob_pos.y, 1e-6, "OB #1 stays at initial y before impact");
+}
+
+#[test]
+fn t12_corner_pocket_mouth_never_escapes_off_table() {
+    let table = TableSpec::wpa_9ft();
+    let cases = [
+        (0.50, 0.580, 0.0_f64),
+        (1.220, 0.0, 90.0_f64.to_radians()),
+    ];
+    for (x, y, aim) in cases {
+        let balls = vec![BallState::resting(0, x, y, table.ball.radius)];
+        let shot = ShotInput { aim_rad: aim, elevation_rad: 0.0, offset_a: 0.0, offset_b: 0.0, cue_speed_mps: 3.0 };
+        let rec = simulate_shot(table, &balls, 0, shot, CueSpec::default(), HumanCoupling::default());
+        let fb = rec.final_balls[0];
+        assert!(
+            fb.pos.x.abs() <= table.half_length() + 0.15 && fb.pos.y.abs() <= table.half_width() + 0.15,
+            "Ball must NEVER escape off-table! got ({:.3}, {:.3})",
+            fb.pos.x,
+            fb.pos.y
+        );
+    }
+}
+
+#[test]
+fn t13_energy_ledger_balances_with_pocket_loss_and_regime_changes() {
+    let table = TableSpec::wpa_9ft();
+    let balls = vec![BallState::resting(0, 0.0, 0.25, table.ball.radius)];
+    let shot = ShotInput {
+        aim_rad: 90.0_f64.to_radians(),
+        elevation_rad: 0.0,
+        offset_a: 0.0,
+        offset_b: 0.0,
+        cue_speed_mps: 4.5,
+    };
+    let rec = simulate_shot(table, &balls, 0, shot, CueSpec::default(), HumanCoupling::default());
+    assert!(rec.final_balls[0].pocket_id.is_some(), "Straight shot into side pocket drops");
+    assert!(rec.energy.pocket_loss > 0.0, "Pocketed ball energy must be tracked in pocket_loss");
+    let sum = rec.energy.tip_loss
+        + rec.energy.slate_loss
+        + rec.energy.ball_ball_loss
+        + rec.energy.cushion_loss
+        + rec.energy.cloth_loss
+        + rec.energy.pocket_loss
+        + rec.energy.final_energy;
+    assert_approx(sum, rec.energy.cue_ke_in, 1e-6, "Energy ledger balances including pocket_loss");
+
+    // Verify RegimeChange events emit on a plain center-ball roll shot.
+    let open = vec![BallState::resting(0, -0.9, 0.0, table.ball.radius)];
+    let roll = ShotInput { aim_rad: 0.0, elevation_rad: 0.0, offset_a: 0.0, offset_b: 0.0, cue_speed_mps: 1.2 };
+    let r2 = simulate_shot(table, &open, 0, roll, CueSpec::default(), HumanCoupling::default());
+    let reg_events = r2.events.iter().filter(|e| e.kind == helium_physics_core::EventKind::RegimeChange).count();
+    assert!(reg_events >= 1, "Must emit RegimeChange events (Sliding -> Rolling -> Stationary)");
+}
+
+#[test]
+fn t14_airborne_jump_never_bounces_off_midair_ghost_cushion() {
+    let table = TableSpec::wpa_9ft();
+    let balls = vec![BallState::resting(0, 0.0, 0.0, table.ball.radius)];
+    let shot = ShotInput {
+        aim_rad: 0.0,
+        elevation_rad: 55.0_f64.to_radians(),
+        offset_a: 0.0,
+        offset_b: 0.0,
+        cue_speed_mps: 6.0,
+    };
+    let rec = simulate_shot(table, &balls, 0, shot, CueSpec::default(), HumanCoupling::default());
+    let bad_cush = rec.events.iter().any(|e| {
+        e.kind == helium_physics_core::EventKind::BallCushion && e.pos.x.abs() > table.half_length() + 0.10
+    });
+    assert!(!bad_cush, "Airborne ball must never bounce off an invisible mid-air cushion outside the table!");
 }

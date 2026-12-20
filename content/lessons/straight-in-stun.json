@@ -44,7 +44,7 @@
       "instruction": {
         "plain": "Hit slightly below center and the white ball hands off its energy and parks right in place.",
         "practical": "Watch the path stay orange (sliding) right up to the yellow 1-ball.",
-        "technical": "b = -0.35R, v_c = 1.65 m/s: initial backspin cancels cloth spin-up so the cue ball arrives near stun (ω_y ≈ 0)."
+        "technical": "b = -0.55R, v_c = 1.65 m/s: initial backspin cancels cloth spin-up so the cue ball arrives at true stun (ω_y ≈ 0) and parks dead (+0.1 cm)."
       },
       "allowedControls": ["shoot", "playback"],
       "allowedOverlays": ["path", "vectors"]
@@ -72,7 +72,7 @@
         { "id": 0, "x": -0.55, "y": 0.0 },
         { "id": 1, "x": 0.10, "y": 0.0 }
       ],
-      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.35, "speedMps": 1.65 },
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.55, "speedMps": 1.65 },
       "camera": "behind-cue-follow",
       "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.5

@@ -424,6 +424,7 @@ pub struct EnergyLedger {
     pub ball_ball_loss: f64,
     pub cushion_loss: f64,
     pub cloth_loss: f64,
+    pub pocket_loss: f64,
     pub final_energy: f64,
 }
 

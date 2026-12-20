@@ -498,7 +498,10 @@ export function BilliardsViewport({
     controls.minDistance = 0.14;
     controls.maxDistance = 6.5;
     controls.target.set(0, 0.02, 0);
-    controls.addEventListener('start', () => onUserOrbitRef.current());
+    // Only flip camera preset to 'free' on actual orbit drag (>5 px) or wheel zoom —
+    // NOT on a simple click in Calculators!
+    const onWheel = () => onUserOrbitRef.current();
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
 
     // Authentic overhead 3-fixture pool-room lighting.
     scene.add(new THREE.AmbientLight(0xd5e2f0, 0.32));
@@ -637,9 +640,18 @@ export function BilliardsViewport({
     const bedPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     let downX = 0;
     let downY = 0;
+    let dragged = false;
     const onDown = (e: PointerEvent) => {
       downX = e.clientX;
       downY = e.clientY;
+      dragged = false;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.buttons === 0 || dragged) return;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) {
+        dragged = true;
+        onUserOrbitRef.current();
+      }
     };
     const onUp = (e: PointerEvent) => {
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
@@ -715,10 +727,13 @@ export function BilliardsViewport({
       }
     };
     renderer.domElement.addEventListener('pointerdown', onDown);
+    renderer.domElement.addEventListener('pointermove', onMove);
     renderer.domElement.addEventListener('pointerup', onUp);
 
     return () => {
+      renderer.domElement.removeEventListener('wheel', onWheel);
       renderer.domElement.removeEventListener('pointerdown', onDown);
+      renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerup', onUp);
       cancelAnimationFrame(rafId);
       ro.disconnect();
@@ -1120,8 +1135,10 @@ export function BilliardsViewport({
       ];
       const hit = pCoords.find(([id]) => id === highlightPocketId);
       if (hit) {
+        const isSide = hit[0] === 1 || hit[0] === 4;
+        const pRad = isSide ? geom.sideDropRadius : geom.cornerDropRadius;
         const pRing = new THREE.Mesh(
-          new THREE.RingGeometry(geom.cornerDropRadius * 0.95, geom.cornerDropRadius * 1.32, 32),
+          new THREE.RingGeometry(pRad * 0.95, pRad * 1.32, 32),
           new THREE.MeshBasicMaterial({ color: 0x26e0cc, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false }),
         );
         pRing.rotation.x = -Math.PI / 2;
@@ -1166,7 +1183,15 @@ export function BilliardsViewport({
       const dirX = Math.cos(phi);
       const dirY = Math.sin(phi);
 
-      let bestT = 2.6;
+      // Clamp ray cleanly to the table cushion rectangle so dashed aim never leaves the cloth.
+      let maxT = 2.6;
+      const rxBound = hx - R;
+      const ryBound = hy - R;
+      if (dirX > 1e-6) maxT = Math.min(maxT, (rxBound - cbInit.x) / dirX);
+      else if (dirX < -1e-6) maxT = Math.min(maxT, (-rxBound - cbInit.x) / dirX);
+      if (dirY > 1e-6) maxT = Math.min(maxT, (ryBound - cbInit.y) / dirY);
+      else if (dirY < -1e-6) maxT = Math.min(maxT, (-ryBound - cbInit.y) / dirY);
+      let bestT = Math.max(0.05, maxT);
       let hitBall: TablePresetBall | null = null;
       const minD = 2 * R;
       for (const b of initialBalls) {

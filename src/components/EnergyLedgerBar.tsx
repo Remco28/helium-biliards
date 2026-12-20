@@ -10,6 +10,7 @@ const SEGMENTS: Array<{ key: keyof EnergyLedger; label: string; color: string }>
   { key: 'ballBallLoss', label: 'Balls', color: '#38bdf8' },
   { key: 'cushionLoss', label: 'Rails', color: '#a78bfa' },
   { key: 'clothLoss', label: 'Cloth', color: '#f5821f' },
+  { key: 'pocketLoss', label: 'Pocket', color: '#e11d48' },
   { key: 'finalEnergy', label: 'Left', color: '#2ec4b6' },
 ];
 

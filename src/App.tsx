@@ -132,7 +132,6 @@ export function App() {
   const [playTime, setPlayTime] = useState(0);
   const [playbackSpeed, setPlaybackSpeed] = useState(0.5);
   const [strokePullback, setStrokePullback] = useState(0);
-  const [pendingAutoShoot, setPendingAutoShoot] = useState(false);
 
   // Interactive glossary popover state.
   const [openGlossary, setOpenGlossary] = useState<GlossaryEntry | null>(null);
@@ -150,8 +149,34 @@ export function App() {
 
   const clientRef = useRef<PhysicsClient | null>(null);
   const simSeqRef = useRef(0);
+  const calcSeqRef = useRef(0);
+  const autoShootPendingRef = useRef(false);
+  const shootTimerRef = useRef<number | null>(null);
   const rafRef = useRef(0);
   const lastFrameTsRef = useRef(0);
+
+  const clearShootTimer = useCallback(() => {
+    if (shootTimerRef.current !== null) {
+      window.clearTimeout(shootTimerRef.current);
+      shootTimerRef.current = null;
+    }
+  }, []);
+
+  const launchPlaybackWithPullback = useCallback(
+    (delayMs = 110) => {
+      clearShootTimer();
+      setIsPlaying(false);
+      setPlayTime(0);
+      setStrokePullback(0.075);
+      shootTimerRef.current = window.setTimeout(() => {
+        shootTimerRef.current = null;
+        setStrokePullback(0);
+        setPlayTime(0.001);
+        setIsPlaying(true);
+      }, delayMs);
+    },
+    [clearShootTimer],
+  );
 
   const showTable = view === 'lesson-table' || view === 'sandbox' || view === 'calculators';
 
@@ -159,10 +184,11 @@ export function App() {
     const client = new PhysicsClient();
     clientRef.current = client;
     return () => {
+      clearShootTimer();
       client.dispose();
       clientRef.current = null;
     };
-  }, []);
+  }, [clearShootTimer]);
 
   // Recompute simulation in Rust/WASM Web Worker whenever table state changes.
   useEffect(() => {
@@ -192,31 +218,21 @@ export function App() {
           if (simSeqRef.current !== seq) return;
           setSimResult(res);
           setSimBusy(false);
+          if (autoShootPendingRef.current) {
+            autoShootPendingRef.current = false;
+            launchPlaybackWithPullback(220);
+          }
         })
         .catch((err) => {
           if (simSeqRef.current !== seq) return;
+          autoShootPendingRef.current = false;
           setSimError(err instanceof Error ? err.message : String(err));
           setSimBusy(false);
         });
     }, 30);
 
     return () => window.clearTimeout(timer);
-  }, [showTable, balls, cueBallId, cue, overrides]);
-
-  // Auto-shoot cleanly once the newly loaded step simulation finishes computing.
-  useEffect(() => {
-    if (pendingAutoShoot && simResult && !simBusy && showTable) {
-      setPendingAutoShoot(false);
-      setPlayTime(0);
-      setStrokePullback(0.06);
-      const t = window.setTimeout(() => {
-        setStrokePullback(0);
-        setPlayTime(0.001);
-        setIsPlaying(true);
-      }, 220);
-      return () => window.clearTimeout(t);
-    }
-  }, [pendingAutoShoot, simResult, simBusy, showTable]);
+  }, [showTable, balls, cueBallId, cue, overrides, launchPlaybackWithPullback]);
 
   // Smooth playback loop.
   useEffect(() => {
@@ -243,6 +259,8 @@ export function App() {
   }, [isPlaying, playbackSpeed, simResult]);
 
   const applyPreset = useCallback((preset: TablePreset, cameraOverride?: CameraPresetId, autoShoot = false) => {
+    clearShootTimer();
+    autoShootPendingRef.current = autoShoot;
     setIsPlaying(false);
     setPlayTime(0);
     setStrokePullback(0);
@@ -258,15 +276,17 @@ export function App() {
       showVectors: preset.overlays?.showVectors ?? false,
     });
     setPlaybackSpeed(preset.playbackSpeed ?? 0.5);
-    setPendingAutoShoot(autoShoot);
-  }, []);
+  }, [clearShootTimer]);
 
   const enterReading = useCallback((lesson: LessonModule) => {
+    clearShootTimer();
+    autoShootPendingRef.current = false;
     setIsPlaying(false);
+    setPlayTime(0);
     setActiveLessonId(lesson.id);
     setStepIndex(0);
     setView('reading');
-  }, []);
+  }, [clearShootTimer]);
 
   const enterLessonTable = useCallback(
     (lesson: LessonModule, idx = 0) => {
@@ -305,22 +325,23 @@ export function App() {
 
   const triggerShoot = () => {
     if (!simResult) return;
-    setIsPlaying(false);
-    setPlayTime(0);
-    setStrokePullback(0.08);
-    window.setTimeout(() => {
-      setStrokePullback(0);
-      setPlayTime(0.001);
-      setIsPlaying(true);
-    }, 110);
+    launchPlaybackWithPullback(110);
   };
 
-  const resetShot = () => {
-    setPendingAutoShoot(false);
+  const resetShot = useCallback(() => {
+    clearShootTimer();
+    autoShootPendingRef.current = false;
     setIsPlaying(false);
     setPlayTime(0);
     setStrokePullback(0);
-  };
+  }, [clearShootTimer]);
+
+  const invalidateCalcResults = useCallback(() => {
+    calcSeqRef.current += 1;
+    setShotSol(null);
+    setWallSol(null);
+    setPosOpts(null);
+  }, []);
 
   const runCalculator = useCallback(
     async (
@@ -338,6 +359,7 @@ export function App() {
       const wl = wallOverride ?? calcWall;
       const sp = spotOverride !== undefined ? spotOverride : calcTargetSpot;
 
+      const seq = ++calcSeqRef.current;
       setCalcBusy(true);
       setSimError(null);
       resetShot();
@@ -353,6 +375,7 @@ export function App() {
             cueSpeedMps: cue.speedMps,
             overrides,
           });
+          if (calcSeqRef.current !== seq) return;
           setShotSol(res);
           setCue((c) => ({ ...c, aimDeg: Number(res.physicsAimDeg.toFixed(2)), elevationDeg: 0 }));
         } else if (cm === 'wall') {
@@ -366,6 +389,7 @@ export function App() {
             cueSpeedMps: cue.speedMps,
             overrides,
           });
+          if (calcSeqRef.current !== seq) return;
           setWallSol(res);
           setCue((c) => ({ ...c, aimDeg: Number(res.physicsAimDeg.toFixed(2)), elevationDeg: 0 }));
         } else if (cm === 'position' && sp) {
@@ -377,6 +401,7 @@ export function App() {
             targetY: sp.y,
             overrides,
           });
+          if (calcSeqRef.current !== seq) return;
           setPosOpts(opts);
           if (opts[0]) {
             setCue((c) => ({
@@ -389,19 +414,23 @@ export function App() {
           }
         }
       } catch (err) {
+        if (calcSeqRef.current !== seq) return;
         setSimError(err instanceof Error ? err.message : String(err));
       } finally {
-        setCalcBusy(false);
+        if (calcSeqRef.current === seq) setCalcBusy(false);
       }
     },
-    [balls, cueBallId, cue.offsetA, cue.offsetB, cue.speedMps, cue.aimDeg, overrides, calcMode, calcTargetBall, calcPocketId, calcWall, calcTargetSpot],
+    [balls, cueBallId, cue.offsetA, cue.offsetB, cue.speedMps, cue.aimDeg, overrides, calcMode, calcTargetBall, calcPocketId, calcWall, calcTargetSpot, resetShot],
   );
 
   const resetCalculators = useCallback(() => {
-    setPendingAutoShoot(false);
-    setIsPlaying(false);
-    setPlayTime(0);
-    setStrokePullback(0);
+    calcSeqRef.current += 1;
+    resetShot();
+    setCalcMode('shot');
+    setCalcTargetBall(1);
+    setCalcPocketId(5);
+    setCalcWall('top');
+    setCalcTargetSpot({ x: 0.25, y: 0.0 });
     setBalls(CALC_BALLS.map((b) => ({ ...b })));
     setCueBallId(0);
     setCue({ aimDeg: 18, elevationDeg: 0, offsetA: 0, offsetB: 0, speedMps: 2.0 });
@@ -411,7 +440,7 @@ export function App() {
     setPosOpts(null);
     setSimError(null);
     setCalcBusy(false);
-  }, []);
+  }, [resetShot]);
 
   const openCalculators = useCallback(() => {
     resetCalculators();
@@ -498,7 +527,11 @@ export function App() {
           <button
             type="button"
             className={`mode-tab ${view === 'menu' || view === 'reading' || view === 'lesson-table' ? 'active' : ''}`}
-            onClick={() => setView('menu')}
+            onClick={() => {
+              resetShot();
+              calcSeqRef.current += 1;
+              setView('menu');
+            }}
           >
             <BookOpen size={14} /> Lessons
           </button>
@@ -506,6 +539,8 @@ export function App() {
             type="button"
             className={`mode-tab ${view === 'sandbox' ? 'active' : ''}`}
             onClick={() => {
+              resetShot();
+              calcSeqRef.current += 1;
               setView('sandbox');
               setDrawerOpen(false);
             }}
@@ -731,11 +766,11 @@ export function App() {
               overlays={overlays}
               strokePullback={strokePullback}
               onPickBall={
-                view === 'calculators'
+                view === 'calculators' && calcMode === 'shot'
                   ? (bid) => {
                       if (bid === cueBallId) return;
                       setCalcTargetBall(bid);
-                      if (calcMode === 'shot') void runCalculator('shot', bid);
+                      void runCalculator('shot', bid);
                     }
                   : undefined
               }
@@ -969,6 +1004,7 @@ export function App() {
                       value={cue.aimDeg}
                       onChange={(e) => {
                         resetShot();
+                        invalidateCalcResults();
                         setCue((c) => ({ ...c, aimDeg: Number(e.target.value) }));
                       }}
                     />
@@ -983,6 +1019,7 @@ export function App() {
                       value={cue.speedMps}
                       onChange={(e) => {
                         resetShot();
+                        invalidateCalcResults();
                         setCue((c) => ({ ...c, speedMps: Number(e.target.value) }));
                       }}
                     />
@@ -1080,6 +1117,7 @@ export function App() {
                 offsetB={cue.offsetB}
                 onChange={(a, b) => {
                   resetShot();
+                  if (view === 'calculators') invalidateCalcResults();
                   setCue((c) => ({ ...c, offsetA: a, offsetB: b }));
                 }}
                 overrides={overrides}

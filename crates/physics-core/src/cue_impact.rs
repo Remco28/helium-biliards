@@ -138,6 +138,11 @@ pub fn apply_cue_impact(
         if cue_ball.vel.z > 0.08 {
             jumped = true;
         }
+    } else if cue_ball.vel.z > 0.0 {
+        // Low-draw miscue can impart a small upward component; record vertical KE loss if clamped.
+        let lost_vz_ke = 0.5 * m * cue_ball.vel.z * cue_ball.vel.z;
+        slate_energy_loss_j += lost_vz_ke;
+        cue_ball.vel.z = 0.0;
     } else {
         cue_ball.vel.z = 0.0;
     }

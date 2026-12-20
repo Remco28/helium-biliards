@@ -67,8 +67,8 @@ export function CueContactWidget({
     <div className="contact-widget">
       <div className="contact-header">
         <span>Tip Contact</span>
-        <span className={isOutside || impact?.miscued ? 'badge-err' : 'badge-ok'}>
-          {impact?.miscued || isOutside ? 'MISCUE' : 'SAFE'}
+        <span className={isOutside ? 'badge-err' : 'badge-ok'}>
+          {isOutside ? 'MISCUE' : 'SAFE'}
         </span>
       </div>
       <svg

@@ -128,8 +128,13 @@ fn find_cushion_event(
 
     let hit_wall = |p: Vec3, v: Vec3| -> Option<Vec3> {
         if p.z > table.ball.radius * 2.2 {
-            return None; // Jumped above rail nose.
+            return None; // Jumped cleanly above rail nose.
         }
+        // Never bounce off invisible infinite mid-air rails outside the table perimeter!
+        if p.x.abs() > table.half_length() + 0.08 || p.y.abs() > table.half_width() + 0.08 {
+            return None;
+        }
+        // Check pocket capture funnel before suppressing straight rail bounce.
         if in_pocket_mouth_opening(p, table) {
             return None;
         }
@@ -183,7 +188,7 @@ fn find_cushion_event(
     None
 }
 
-/// Find earliest pocket drop within `[0, t_max]`.
+/// Find earliest pocket drop (or exact moment a non-airborne ball crosses past a pocket mouth shelf).
 fn find_pocket_event(b: &BallState, t_max: f64, table: &TableSpec) -> Option<(f64, usize)> {
     if matches!(
         b.regime,
@@ -191,19 +196,40 @@ fn find_pocket_event(b: &BallState, t_max: f64, table: &TableSpec) -> Option<(f6
     ) {
         return None;
     }
+    let check = |p: Vec3| -> Option<usize> {
+        if let Some(pid) = pocket_at(p, table) {
+            return Some(pid);
+        }
+        if p.z <= table.ball.radius * 2.2
+            && (p.x.abs() > table.half_length() + 0.035 || p.y.abs() > table.half_width() + 0.035)
+        {
+            return table
+                .pocket_centers()
+                .into_iter()
+                .min_by(|a, c| {
+                    (a.1 - p)
+                        .norm_xy_sq()
+                        .partial_cmp(&(c.1 - p).norm_xy_sq())
+                        .unwrap_or(core::cmp::Ordering::Equal)
+                })
+                .map(|(id, _, _)| id);
+        }
+        None
+    };
+
     let step = SAMPLE_STEP.min(t_max).max(1e-4);
     let mut t_prev = 0.0;
     let mut t_cur = step;
     while t_cur <= t_max + 1e-12 {
         let t_eval = t_cur.min(t_max);
         let s = advance_ball(*b, t_eval, &table.ball, &table.cloth);
-        if let Some(pid) = pocket_at(s.pos, table) {
+        if let Some(pid) = check(s.pos) {
             let mut lo = t_prev;
             let mut hi = t_eval;
             for _ in 0..30 {
                 let mid = 0.5 * (lo + hi);
                 let sm = advance_ball(*b, mid, &table.ball, &table.cloth);
-                if pocket_at(sm.pos, table).is_some() {
+                if check(sm.pos).is_some() {
                     hi = mid;
                 } else {
                     lo = mid;
@@ -320,6 +346,7 @@ pub fn simulate_shot(
         let dt = earliest.as_ref().map_or(t_horizon, |e| e.time()).max(0.0);
 
         // Record analytical segments & integrate cloth friction energy loss.
+        let prev_regimes: Vec<MotionRegime> = balls.iter().map(|b| b.regime).collect();
         if dt > 0.0 {
             let e_before: f64 = balls
                 .iter()
@@ -351,25 +378,64 @@ pub fn simulate_shot(
                 .map(|b| b.total_energy(&table.ball))
                 .sum();
             energy.cloth_loss += (e_before - e_after).max(0.0);
+
+            // Emit real RegimeChange events when `advance_ball` transitions regimes.
+            for (idx, b) in balls.iter().enumerate() {
+                if b.regime != prev_regimes[idx] && b.regime != MotionRegime::Pocketed {
+                    events.push(SimEvent {
+                        time: t,
+                        kind: EventKind::RegimeChange,
+                        ball_a: b.id,
+                        ball_b: None,
+                        pos: b.pos,
+                        energy_loss_j: 0.0,
+                    });
+                }
+            }
+        }
+
+        // Guard against balls escaping past the corner jaw funnel with no pocket capture.
+        for b in &mut balls {
+            if b.regime == MotionRegime::Pocketed {
+                continue;
+            }
+            let out_x = b.pos.x.abs() > table.half_length() + 0.04;
+            let out_y = b.pos.y.abs() > table.half_width() + 0.04;
+            if out_x || out_y {
+                if b.pos.z <= table.ball.radius * 2.2 {
+                    // Nearest corner pocket captures the ball cleanly (prevents off-table escape to +∞).
+                    let nearest = table
+                        .pocket_centers()
+                        .into_iter()
+                        .min_by(|a, c| {
+                            (a.1 - b.pos).norm_xy_sq().partial_cmp(&(c.1 - b.pos).norm_xy_sq()).unwrap_or(core::cmp::Ordering::Equal)
+                        })
+                        .map(|(id, _, _)| id);
+                    let loss = b.total_energy(&table.ball);
+                    energy.pocket_loss += loss;
+                    b.vel = Vec3::ZERO;
+                    b.omega = Vec3::ZERO;
+                    b.pocket_id = nearest;
+                    b.regime = MotionRegime::Pocketed;
+                    events.push(SimEvent {
+                        time: t,
+                        kind: EventKind::PocketDrop,
+                        ball_a: b.id,
+                        ball_b: None,
+                        pos: b.pos,
+                        energy_loss_j: loss,
+                    });
+                }
+            }
         }
 
         // Resolve the discrete event.
         if let Some(ev) = earliest {
             match ev {
                 NextEvent::RegimeChange { ball_idx, .. } => {
-                    let old_r = balls[ball_idx].regime;
+                    let old_r = prev_regimes[ball_idx];
                     balls[ball_idx].regime = classify_regime(&balls[ball_idx], &table.ball);
-                    if balls[ball_idx].regime != old_r {
-                        events.push(SimEvent {
-                            time: t,
-                            kind: EventKind::RegimeChange,
-                            ball_a: balls[ball_idx].id,
-                            ball_b: None,
-                            pos: balls[ball_idx].pos,
-                            energy_loss_j: 0.0,
-                        });
-                    } else if dt <= MIN_EVENT_DT {
-                        // Force clean tiny advance if classifier stayed unchanged at zero dt.
+                    if balls[ball_idx].regime == old_r && dt <= MIN_EVENT_DT {
                         balls[ball_idx] =
                             advance_ball(balls[ball_idx], 1e-6, &table.ball, &table.cloth);
                         t += 1e-6;
@@ -421,6 +487,7 @@ pub fn simulate_shot(
                 }
                 NextEvent::PocketDrop { ball_idx, pocket_id, .. } => {
                     let loss = balls[ball_idx].total_energy(&table.ball);
+                    energy.pocket_loss += loss;
                     balls[ball_idx].vel = Vec3::ZERO;
                     balls[ball_idx].omega = Vec3::ZERO;
                     balls[ball_idx].pocket_id = Some(pocket_id);
