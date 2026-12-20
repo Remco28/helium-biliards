@@ -48,12 +48,6 @@ export type OnlineStatus =
   | 'duplicate-tab'
   | 'error';
 
-export interface StampPayload {
-  kind: 'ok' | 'mid' | 'bad';
-  label: 'DEAD-ON' | 'GRAZED' | 'OFF-MARK' | 'MISCUE' | 'SCRATCH';
-  detail: string;
-}
-
 export const VARIANT_OPTIONS: Array<{ id: GameVariant; label: string; short: string }> = [
   { id: '8-ball', label: '8-Ball', short: '8-BALL' },
   { id: '9-ball', label: '9-Ball', short: '9-BALL' },
@@ -103,8 +97,6 @@ interface UseFullGameControllerOptions {
   pauseOpen: boolean;
   physicsClientRef: MutableRefObject<PhysicsClient | null>;
   initialInviteCode: string | null;
-  onFireStamp: (verdict: StampPayload) => void;
-  onClearStamp: () => void;
 }
 
 export function useFullGameController({
@@ -112,8 +104,6 @@ export function useFullGameController({
   pauseOpen,
   physicsClientRef,
   initialInviteCode,
-  onFireStamp,
-  onClearStamp,
 }: UseFullGameControllerOptions) {
   const [mode, setMode] = useState<PlayMode>(initialInviteCode ? 'online' : 'local');
   const [variant, setVariant] = useState<GameVariant>('8-ball');
@@ -246,10 +236,9 @@ export function useFullGameController({
     setDriftNotice(null);
     setOnlineStatus('idle');
     setMatch(null);
-    onClearStamp();
     clearTableHashFromUrl();
     void closeNetwork();
-  }, [clearTimers, closeNetwork, onClearStamp]);
+  }, [clearTimers, closeNetwork]);
 
   // Clean up relays and channels when leaving Full Game or unmounting.
   useEffect(() => {
@@ -309,51 +298,17 @@ export function useFullGameController({
         setMatch(outcome.state);
       }
 
-      // Compute verdict readout (Chalk & Felt terminology, Round 6).
+      // Round 6 audio outcome cue (no floating stamp/verdict banner; table + audio carry it).
       const mySeat = syncStateRef.current ? getMySeat(syncStateRef.current) : null;
       if (settled.winner !== null) {
         const lostOnline =
           modeRef.current === 'online' && (mySeat === 0 || mySeat === 1) && settled.winner !== mySeat;
-        onFireStamp({
-          kind: lostOnline ? 'bad' : 'ok',
-          label: lostOnline ? 'OFF-MARK' : 'DEAD-ON',
-          detail: settled.winReason ?? `${settled.players[settled.winner]} wins!`,
-        });
         playLabSfx(lostOnline ? 'stamp-bad' : 'stamp-ok');
-      } else if (outcome.scratched) {
-        onFireStamp({
-          kind: 'bad',
-          label: 'SCRATCH',
-          detail: outcome.foulReason ?? 'Cue ball scratched — ball-in-hand.',
-        });
-        playLabSfx('stamp-bad');
-      } else if (sim.impact.miscued) {
-        onFireStamp({
-          kind: 'bad',
-          label: 'MISCUE',
-          detail: 'Tip slipped off the cue ball.',
-        });
-        playLabSfx('stamp-bad');
-      } else if (outcome.foul) {
-        onFireStamp({
-          kind: 'bad',
-          label: 'OFF-MARK',
-          detail: outcome.foulReason ?? 'Foul — incoming player has ball-in-hand.',
-        });
+      } else if (outcome.scratched || sim.impact.miscued || outcome.foul) {
         playLabSfx('stamp-bad');
       } else if (outcome.pocketedObjectBalls.length > 0) {
-        onFireStamp({
-          kind: 'ok',
-          label: 'DEAD-ON',
-          detail: `Pocketed #${outcome.pocketedObjectBalls.join(', #')}.`,
-        });
         playLabSfx('stamp-ok');
       } else {
-        onFireStamp({
-          kind: 'mid',
-          label: 'GRAZED',
-          detail: settled.lastSummary,
-        });
         playLabSfx('stamp-mid');
       }
 
@@ -362,7 +317,7 @@ export function useFullGameController({
       setPlaceError(null);
       setPickMode(settled.ballInHand ? 'place' : 'aim');
     },
-    [commitSyncState, onFireStamp],
+    [commitSyncState],
   );
 
   finalizeRef.current = finalizeLiveShot;
@@ -414,7 +369,6 @@ export function useFullGameController({
       }
       const runId = ++shotRunIdRef.current;
       clearTimers();
-      onClearStamp();
       setPlaceError(null);
       setIsReplayingLast(false);
       setActiveSim(null);
@@ -456,7 +410,7 @@ export function useFullGameController({
         setOnlineError(err instanceof Error ? err.message : String(err));
       }
     },
-    [physicsClientRef, clearTimers, onClearStamp],
+    [physicsClientRef, clearTimers],
   );
 
   const handleRemoteShot = useCallback(
@@ -526,9 +480,8 @@ export function useFullGameController({
     setOnlineError(null);
     setOnlineStatus('idle');
     setPickMode('place');
-    onClearStamp();
     playLabSfx('ui');
-  }, [clearTimers, closeNetwork, playerNames, variant, ruleOverrides, onClearStamp]);
+  }, [clearTimers, closeNetwork, playerNames, variant, ruleOverrides]);
 
   const connectOnlineTable = useCallback(
     async (isHost: boolean, explicitCode?: string) => {
@@ -542,7 +495,6 @@ export function useFullGameController({
       shotRunIdRef.current += 1;
       clearTimers();
       await closeNetwork();
-      onClearStamp();
 
       setMode('online');
       setOnlineCode(targetCode);
@@ -676,7 +628,6 @@ export function useFullGameController({
       codeInput,
       clearTimers,
       closeNetwork,
-      onClearStamp,
       playerNames,
       variant,
       ruleOverrides,
@@ -690,7 +641,6 @@ export function useFullGameController({
     shotRunIdRef.current += 1;
     clearTimers();
     pendingShotRef.current = null;
-    onClearStamp();
     setActiveSim(null);
     setLastSim(null);
     setLastCue(null);
@@ -716,7 +666,7 @@ export function useFullGameController({
       setMatch(fresh);
     }
     playLabSfx('ui');
-  }, [clearTimers, onClearStamp, commitSyncState]);
+  }, [clearTimers, commitSyncState]);
 
   const placeCueBall = useCallback(
     (x: number, y: number) => {

@@ -45,6 +45,7 @@ export function CueContactWidget({
   const muEff = muStatic + Math.min(0.45, tipRadius / tipCurve) * 0.04;
   const safeSin = muEff / Math.sqrt(1 + muEff * muEff);
   const isOutside = Math.hypot(offsetA, offsetB) > safeSin;
+  const isMiscue = isOutside || Boolean(impact?.miscued);
 
   // Compact expandable corner badge (R3 #5: B)
   if (!embedded && !expanded && onToggleExpand) {
@@ -68,15 +69,15 @@ export function CueContactWidget({
             cx={c}
             cy={c}
             r={rSafeMini}
-            fill={isOutside ? 'rgba(225, 37, 27, 0.2)' : 'rgba(13, 148, 136, 0.22)'}
-            stroke={isOutside ? '#e1251b' : '#0d9488'}
+            fill={isMiscue ? 'rgba(225, 37, 27, 0.2)' : 'rgba(13, 148, 136, 0.22)'}
+            stroke={isMiscue ? '#e1251b' : '#0d9488'}
             strokeWidth="1.4"
             strokeDasharray="2.5 2"
           />
           <CrashTestTargetSVG cx={tx} cy={ty} r={5} />
         </svg>
-        <span className={isOutside ? 'badge-err' : 'badge-ok'}>
-          {isOutside ? 'MISCUE!' : 'TIP +'}
+        <span className={isMiscue ? 'badge-err' : 'badge-ok'}>
+          {isMiscue ? 'MISCUE' : 'TIP +'}
         </span>
       </button>
     );
@@ -113,8 +114,8 @@ export function CueContactWidget({
       <div className="contact-header">
         <span>Tip Contact</span>
         <span className="contact-head-right">
-          <span className={isOutside ? 'badge-err' : 'badge-ok'}>
-            {isOutside ? 'MISCUE' : 'SAFE'}
+          <span className={isMiscue ? 'badge-err' : 'badge-ok'}>
+            {isMiscue ? 'MISCUE' : 'SAFE'}
           </span>
           {!embedded && onToggleExpand && (
             <button
@@ -164,8 +165,8 @@ export function CueContactWidget({
           cx={cx}
           cy={cy}
           r={rSafe}
-          fill={isOutside ? 'rgba(225, 37, 27, 0.16)' : 'rgba(13, 148, 136, 0.18)'}
-          stroke={isOutside ? '#e1251b' : '#0d9488'}
+          fill={isMiscue ? 'rgba(225, 37, 27, 0.16)' : 'rgba(13, 148, 136, 0.18)'}
+          stroke={isMiscue ? '#e1251b' : '#0d9488'}
           strokeWidth="1.9"
           strokeDasharray="3.5 2.5"
         />

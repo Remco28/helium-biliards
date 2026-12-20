@@ -142,3 +142,11 @@ A chronological record of locked decisions, rationale, and rejected alternatives
   - **Motion & audio:** Tactile `90ms cubic-bezier(0.22, 1, 0.36, 1)` press (animating `transform`/`opacity` only, honoring `prefers-reduced-motion`, no `transition: all`); optional Web Audio SFX (stamp thump, low buzzer, UI click) with persisted mute toggle.
   - **Photorealism preserved (`D-003`):** The 3D 9 ft Simonis 860 pool table, walnut rails, phenolic balls, measles cue ball, and maple cue remain photorealistic; the Science Show Mashup wraps only the shell, HUD, Codex, stamps, and technical overlays.
 - **Rationale:** Balances playful science-communication warmth with crisp, unmistakable engineering diagrams and zero visual clutter around the photorealistic 3D table.
+
+### D-025 — Retire rubber stamps & generic verdict banners; real Round 6 audio
+- **Date:** 2026-12-19
+- **Decision:** Amend `D-024` (7 signature props retained; rubber stamps retired):
+  1. Remove tilted rubber stamps and all generic floating post-shot verdict banners (`CONFIRMED!`, `BUSTED!`, `PLAUSIBLE!`, `DEAD-ON`, `GRAZED`, `OFF-MARK`).
+  2. Replace oscillator SFX with the locked Round 6 48 kHz mono pool audio & physics-driven foley assets (`public/audio/`, `src/audio/sfx.ts`).
+  3. Keep only quiet, actionable inline feedback where watching the balls alone is not self-evident: `MISCUE` on the Tip Contact widget and exact numeric miss / position error (`X.X cm off target`) inside the Calculator card.
+- **Rationale:** You can already see and hear whether a ball dropped, rattled, or missed; dropping overlay slams keeps the photoreal 3D table uncluttered (`D-021`).

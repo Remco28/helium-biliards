@@ -63,12 +63,6 @@ import { BilliardsViewport } from './scene/BilliardsViewport';
 type AppView = 'hub' | 'codex' | 'lesson-table' | 'sandbox' | 'calculators' | 'full-game';
 type CalcMode = 'shot' | 'wall' | 'position';
 
-interface StampVerdict {
-  kind: 'ok' | 'mid' | 'bad';
-  label: 'DEAD-ON' | 'GRAZED' | 'OFF-MARK' | 'MISCUE' | 'SCRATCH';
-  detail: string;
-}
-
 const CALC_BALLS: TablePresetBall[] = [
   { id: 0, x: -0.58, y: -0.18 },
   { id: 1, x: 0.3, y: 0.14 },
@@ -206,7 +200,6 @@ export function App() {
   const [playTime, setPlayTime] = useState(0);
   const [playbackSpeed, setPlaybackSpeed] = useState(0.5);
   const [strokePullback, setStrokePullback] = useState(0);
-  const [stampVerdict, setStampVerdict] = useState<StampVerdict | null>(null);
 
   // Interactive glossary slide-over sheet state.
   const [openGlossary, setOpenGlossary] = useState<GlossaryEntry | null>(null);
@@ -232,7 +225,7 @@ export function App() {
   const shootTimerRef = useRef<number | null>(null);
   const rafRef = useRef(0);
   const lastFrameTsRef = useRef(0);
-  const settledStampFiredRef = useRef(false);
+  const settledAudioFiredRef = useRef(false);
   const audioTimeRef = useRef(0);
   const firedAudioRef = useRef<Set<number>>(new Set());
   const readerPaneRef = useRef<HTMLDivElement>(null);
@@ -267,23 +260,21 @@ export function App() {
   const resetShot = useCallback(() => {
     clearShootTimer();
     autoShootPendingRef.current = false;
-    settledStampFiredRef.current = false;
+    settledAudioFiredRef.current = false;
     audioTimeRef.current = 0;
     firedAudioRef.current.clear();
     setIsPlaying(false);
     setHasShot(false);
     setPlayTime(0);
     setStrokePullback(0);
-    setStampVerdict(null);
   }, [clearShootTimer]);
 
   const launchPlaybackWithPullback = useCallback(
     (delayMs = 110) => {
       clearShootTimer();
-      settledStampFiredRef.current = false;
+      settledAudioFiredRef.current = false;
       audioTimeRef.current = 0;
       firedAudioRef.current.clear();
-      setStampVerdict(null);
       setIsPlaying(false);
       setPlayTime(0);
       setStrokePullback(0.075);
@@ -356,19 +347,14 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [showInteractiveTable, balls, cueBallId, cue, overrides, launchPlaybackWithPullback]);
 
-  // Compute rubber ink stamp verdict when playback settles.
-  const fireStampForResult = useCallback(
+  // Play real Round 6 audio settlement cue without any floating verdict banner (D-021).
+  const playOutcomeAudioForResult = useCallback(
     (res: SimResult) => {
-      if (settledStampFiredRef.current) return;
-      settledStampFiredRef.current = true;
+      if (settledAudioFiredRef.current) return;
+      settledAudioFiredRef.current = true;
       const lastRow = res.frames[res.frames.length - 1] ?? [];
 
       if (res.impact.miscued) {
-        setStampVerdict({
-          kind: 'bad',
-          label: 'MISCUE',
-          detail: 'Tip slipped off the cue ball (miscue).',
-        });
         playLabSfx('stamp-bad');
         return;
       }
@@ -376,120 +362,34 @@ export function App() {
       if (view === 'calculators') {
         if (calcMode === 'shot') {
           const ob = lastRow.find((b) => b.id === calcTargetBall);
-          if (ob?.pocketId === calcPocketId) {
-            setStampVerdict({
-              kind: 'ok',
-              label: 'DEAD-ON',
-              detail: `Ball #${calcTargetBall} dropped in ${POCKET_NAMES[calcPocketId]}!`,
-            });
-            playLabSfx('stamp-ok');
-          } else if (shotSol && shotSol.missDistanceM < 0.14) {
-            setStampVerdict({
-              kind: 'mid',
-              label: 'GRAZED',
-              detail: `Close — missed by ${(shotSol.missDistanceM * 100).toFixed(1)} cm.`,
-            });
-            playLabSfx('stamp-mid');
-          } else {
-            setStampVerdict({
-              kind: 'bad',
-              label: 'OFF-MARK',
-              detail: ob?.pocketId !== null && ob?.pocketId !== undefined
-                ? `Went into ${POCKET_NAMES[ob.pocketId]} instead.`
-                : `Ball #${calcTargetBall} missed ${POCKET_NAMES[calcPocketId]}.`,
-            });
-            playLabSfx('stamp-bad');
-          }
+          if (ob?.pocketId === calcPocketId) playLabSfx('stamp-ok');
+          else if (shotSol && shotSol.missDistanceM < 0.14) playLabSfx('stamp-mid');
+          else playLabSfx('stamp-bad');
           return;
         }
         if (calcMode === 'wall') {
           const cb = lastRow.find((b) => b.id === cueBallId);
-          if (cb?.pocketId === calcPocketId) {
-            setStampVerdict({
-              kind: 'ok',
-              label: 'DEAD-ON',
-              detail: `Banked clean into ${POCKET_NAMES[calcPocketId]}!`,
-            });
-            playLabSfx('stamp-ok');
-          } else if (wallSol && wallSol.missDistanceM < 0.15) {
-            setStampVerdict({
-              kind: 'mid',
-              label: 'GRAZED',
-              detail: `Close bank — missed by ${(wallSol.missDistanceM * 100).toFixed(1)} cm.`,
-            });
-            playLabSfx('stamp-mid');
-          } else {
-            setStampVerdict({
-              kind: 'bad',
-              label: 'OFF-MARK',
-              detail: `Missed ${POCKET_NAMES[calcPocketId]}. Adjust aim or spin.`,
-            });
-            playLabSfx('stamp-bad');
-          }
+          if (cb?.pocketId === calcPocketId) playLabSfx('stamp-ok');
+          else if (wallSol && wallSol.missDistanceM < 0.15) playLabSfx('stamp-mid');
+          else playLabSfx('stamp-bad');
           return;
         }
         if (calcMode === 'position' && calcTargetSpot) {
           const cb = lastRow.find((b) => b.id === cueBallId);
           if (cb && cb.pocketId === null) {
             const errCm = Math.hypot(cb.pos[0] - calcTargetSpot.x, cb.pos[1] - calcTargetSpot.y) * 100;
-            if (errCm <= 6) {
-              setStampVerdict({
-                kind: 'ok',
-                label: 'DEAD-ON',
-                detail: `Parked ${errCm.toFixed(1)} cm from target!`,
-              });
-              playLabSfx('stamp-ok');
-            } else if (errCm <= 15) {
-              setStampVerdict({
-                kind: 'mid',
-                label: 'GRAZED',
-                detail: `Finished ${errCm.toFixed(1)} cm from target.`,
-              });
-              playLabSfx('stamp-mid');
-            } else {
-              setStampVerdict({
-                kind: 'bad',
-                label: 'OFF-MARK',
-                detail: `Finished ${errCm.toFixed(1)} cm off target.`,
-              });
-              playLabSfx('stamp-bad');
-            }
+            if (errCm <= 6) playLabSfx('stamp-ok');
+            else if (errCm <= 15) playLabSfx('stamp-mid');
+            else playLabSfx('stamp-bad');
           } else {
-            setStampVerdict({
-              kind: 'bad',
-              label: 'SCRATCH',
-              detail: 'Cue ball left the playing bed.',
-            });
             playLabSfx('stamp-bad');
           }
           return;
         }
       }
 
-      const pottedAnyObj = lastRow.some((b) => b.id !== cueBallId && b.pocketId !== null);
       const cbOut = lastRow.some((b) => b.id === cueBallId && b.pocketId !== null);
-      if (cbOut) {
-        setStampVerdict({
-          kind: 'bad',
-          label: 'SCRATCH',
-          detail: 'Cue ball went off the bed.',
-        });
-        playLabSfx('stamp-bad');
-      } else if (pottedAnyObj) {
-        setStampVerdict({
-          kind: 'ok',
-          label: 'DEAD-ON',
-          detail: 'Clean strike — object ball pocketed!',
-        });
-        playLabSfx('stamp-ok');
-      } else {
-        setStampVerdict({
-          kind: 'ok',
-          label: 'DEAD-ON',
-          detail: `Shot settled in ${res.totalTime.toFixed(2)}s.`,
-        });
-        playLabSfx('stamp-ok');
-      }
+      playLabSfx(cbOut ? 'stamp-bad' : 'stamp-ok');
     },
     [view, calcMode, calcTargetBall, calcPocketId, calcTargetSpot, cueBallId, shotSol, wallSol],
   );
@@ -514,25 +414,24 @@ export function App() {
       setPlayTime(nextT);
       if (nextT >= simResult.totalTime) {
         setIsPlaying(false);
-        fireStampForResult(simResult);
+        playOutcomeAudioForResult(simResult);
         return;
       }
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [isPlaying, playbackSpeed, simResult, pauseOpen, fireStampForResult, cue.speedMps]);
+  }, [isPlaying, playbackSpeed, simResult, pauseOpen, playOutcomeAudioForResult, cue.speedMps]);
 
   const applyPreset = useCallback(
     (preset: TablePreset, cameraOverride?: CameraPresetId, autoShoot = false) => {
       clearShootTimer();
-      settledStampFiredRef.current = false;
+      settledAudioFiredRef.current = false;
       autoShootPendingRef.current = autoShoot;
       setIsPlaying(false);
       setHasShot(false);
       setPlayTime(0);
       setStrokePullback(0);
-      setStampVerdict(null);
       setBalls(preset.balls.map((b) => ({ ...b })));
       setCueBallId(preset.cueBallId ?? 0);
       setCue({ ...preset.cue });
@@ -633,14 +532,11 @@ export function App() {
     playLabSfx('ui');
   }, [resetCalculators]);
 
-  const clearStamp = useCallback(() => setStampVerdict(null), []);
   const game = useFullGameController({
     active: view === 'full-game',
     pauseOpen,
     physicsClientRef: clientRef,
     initialInviteCode,
-    onFireStamp: setStampVerdict,
-    onClearStamp: clearStamp,
   });
 
   const openFullGame = useCallback(() => {
@@ -949,10 +845,9 @@ export function App() {
         onClick={() => {
           if (!simResult) return;
           if (playTime >= simResult.totalTime - 0.005) {
-            settledStampFiredRef.current = false;
+            settledAudioFiredRef.current = false;
             audioTimeRef.current = 0;
             firedAudioRef.current.clear();
-            setStampVerdict(null);
             setPlayTime(0.001);
             setIsPlaying(true);
           } else {
@@ -1656,17 +1551,6 @@ export function App() {
 
             {simError && <div className="sim-error">{simError}</div>}
 
-            {/* Subtle Chalk & Felt verdict readout pill (flat pending user confirmation on stamps) */}
-            {stampVerdict && (
-              <div className="verdict-overlay" aria-live="polite">
-                <div className={`verdict-pill ${stampVerdict.kind}`}>
-                  <span className="verdict-dot" />
-                  <span className="verdict-label">{stampVerdict.label}</span>
-                  <span className="verdict-detail">{stampVerdict.detail}</span>
-                </div>
-              </div>
-            )}
-
             {/* Floating Bottom Corners (R3 #3: A) */}
             {view !== 'full-game' ? (
               <div className="t-bot">
@@ -1884,7 +1768,7 @@ export function App() {
                     {calcMode === 'shot' && (
                       <>
                         <p className="t-step-prose">
-                          Click any target ball (#{calcTargetBall}) and pocket ({POCKET_NAMES[calcPocketId]}), then Solve &amp; Aim or shoot to stamp the test!
+                          Click any target ball (#{calcTargetBall}) and pocket ({POCKET_NAMES[calcPocketId]}), then Solve &amp; Aim and shoot to test it.
                         </p>
                         {shotSol && (
                           <div className="calc-metrics">
@@ -1898,7 +1782,7 @@ export function App() {
                             <span className={shotSol.pocketsBall ? 'badge-ok' : 'badge-warn'}>
                               {shotSol.pocketsBall
                                 ? 'MAKES IT'
-                                : `MISS ${(shotSol.missDistanceM * 100).toFixed(1)}cm`}
+                                : `${(shotSol.missDistanceM * 100).toFixed(1)} cm off`}
                             </span>
                           </div>
                         )}
@@ -1921,7 +1805,7 @@ export function App() {
                             <span className={wallSol.pocketsBall ? 'badge-ok' : 'badge-warn'}>
                               {wallSol.pocketsBall
                                 ? 'MAKES IT'
-                                : `MISS ${(wallSol.missDistanceM * 100).toFixed(1)}cm`}
+                                : `${(wallSol.missDistanceM * 100).toFixed(1)} cm off`}
                             </span>
                           </div>
                         )}
@@ -1957,6 +1841,27 @@ export function App() {
                             ))}
                           </div>
                         )}
+                        {hasShot && !isPlaying && simResult && calcTargetSpot && (() => {
+                          const lastRow = simResult.frames[simResult.frames.length - 1] ?? [];
+                          const cb = lastRow.find((b) => b.id === cueBallId);
+                          if (!cb || cb.pocketId !== null) {
+                            return (
+                              <div className="calc-metrics">
+                                <span className="badge-err">Cue ball left the playing bed</span>
+                              </div>
+                            );
+                          }
+                          const errCm =
+                            Math.hypot(cb.pos[0] - calcTargetSpot.x, cb.pos[1] - calcTargetSpot.y) *
+                            100;
+                          return (
+                            <div className="calc-metrics">
+                              <span className={errCm <= 6 ? 'badge-ok' : 'badge-warn'}>
+                                {errCm.toFixed(1)} cm off target
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </>
                     )}
 

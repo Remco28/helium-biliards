@@ -148,54 +148,7 @@ html, body, #root {
   font-weight: 800;
 }
 
-/* Subtle flat verdict readout pill (replaces tilted rubber-stamp slam pending user preference) */
-.verdict-overlay {
-  position: absolute;
-  top: 96px;
-  right: 12px;
-  z-index: 25;
-  pointer-events: none;
-}
-.verdict-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border: 2px solid var(--m-ink);
-  border-radius: 2px;
-  background: var(--m-card);
-  color: var(--m-ink);
-  box-shadow: var(--shadow-sm);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  animation: verdict-fade 160ms ease-out both;
-}
-.verdict-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 1.5px solid var(--m-ink);
-  flex-shrink: 0;
-}
-.verdict-pill.ok .verdict-dot { background: var(--m-green); }
-.verdict-pill.mid .verdict-dot { background: var(--m-yellow); }
-.verdict-pill.bad .verdict-dot { background: var(--m-red); }
-.verdict-label {
-  font-weight: 900;
-  letter-spacing: 0.05em;
-}
-.verdict-pill.ok .verdict-label { color: var(--m-green-stamp); }
-.verdict-pill.mid .verdict-label { color: var(--m-amber); }
-.verdict-pill.bad .verdict-label { color: var(--m-red-stamp); }
-.verdict-detail {
-  color: var(--m-ink);
-  font-weight: 700;
-}
-
-@keyframes verdict-fade {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+/* Rubber stamps & floating verdict banners retired per final design decision (D-021). */
 
 /* Prop 3: Caution Hazard Stripe */
 .hazard-bar {

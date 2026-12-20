@@ -740,7 +740,7 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
             offsetB={cue.offsetB}
             onChange={(a, b) => setCue((c) => ({ ...c, offsetA: a, offsetB: b }))}
             overrides={{}}
-            impact={null}
+            impact={activeSim?.impact ?? null}
             expanded={tipExpanded}
             onToggleExpand={onToggleTip}
           />
