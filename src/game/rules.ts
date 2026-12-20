@@ -189,7 +189,7 @@ export function createMatch(
 const isClear = (balls: TablePresetBall[], ignoreId: number, x: number, y: number, r: number) =>
   balls.every((b) => b.id === ignoreId || Math.hypot(b.x - x, b.y - y) >= 2 * r - 1e-4);
 
-/** Spot a ball strictly without overlap: walks foot spot -> foot rail, then searches full playing bed. */
+/** Spot a ball strictly without overlap: walks head spot -> head rail for CB, foot spot -> foot rail for OBs, then full bed. */
 function spotBall(
   balls: TablePresetBall[],
   id: number,
@@ -204,6 +204,27 @@ function spotBall(
   const allowed = (x: number, y: number) =>
     isClear(balls, id, x, y, r) &&
     (!skipPoint || Math.hypot(x - skipPoint.x, y - skipPoint.y) >= 2 * r - 1e-4);
+
+  if (id === CUE_BALL_ID) {
+    const headX = -footX;
+    for (let x = headX; x >= -hx; x -= step) {
+      if (allowed(x, 0)) {
+        return [...balls.filter((b) => b.id !== id), { id, x: q(x), y: 0 }].sort((a, b) => a.id - b.id);
+      }
+    }
+    // Search kitchen region (y rings behind head string) before spilling onto full bed.
+    for (let gx = headX; gx >= -hx; gx -= step) {
+      for (let ring = 1; ring * step <= hy; ring++) {
+        for (const y of [ring * step, -ring * step]) {
+          if (allowed(gx, y)) {
+            return [...balls.filter((b) => b.id !== id), { id, x: q(gx), y: q(y) }].sort(
+              (a, b) => a.id - b.id,
+            );
+          }
+        }
+      }
+    }
+  }
 
   for (let x = footX; x <= hx; x += step) {
     if (allowed(x, 0)) {

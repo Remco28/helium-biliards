@@ -367,4 +367,23 @@ describe('9-ball, 10-ball, 14.1, one-pocket, bank-pool & serialization', () => {
     expect(opFoul.state.foulDebt).toEqual([1, 0]);
     expect(opFoul.state.balls.some((b) => b.id === 4)).toBe(false);
   });
+
+  it('respawns a scratched cue ball on the head spot in the kitchen instead of behind the rack', () => {
+    const start = createMatch('8-ball', ['Alice', 'Bob']);
+    const sim = makeSim(
+      [
+        { id: 0, x: 0, y: 0.635, pocketId: 4 },
+        ...start.balls.filter((b) => b.id !== 0),
+      ],
+      [],
+    );
+    const out = resolveShotOutcome(start, sim);
+    expect(out.scratched).toBe(true);
+    expect(out.foul).toBe(true);
+    expect(out.state.ballInHand).toBe(true);
+    expect(out.state.ballInHandKitchenOnly).toBe(true);
+    const cb = out.state.balls.find((b) => b.id === 0)!;
+    expect(cb.x).toBeLessThanOrEqual(-start.table.length * 0.25 + 1e-6);
+    expect(cb.y).toBe(0);
+  });
 });

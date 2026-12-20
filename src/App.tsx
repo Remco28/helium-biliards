@@ -20,8 +20,15 @@ import { getSfxMuted, playLabSfx, setSfxMuted } from './audio/sfx';
 import { HeliumMini, HeliumTile } from './components/BrandMark';
 import { CueContactWidget } from './components/CueContactWidget';
 import { EnergyLedgerBar } from './components/EnergyLedgerBar';
+import {
+  FullGameBottomHud,
+  FullGameMatchBug,
+  FullGameTopLeft,
+} from './components/FullGameHud';
 import { GlossaryPopover } from './components/GlossaryPopover';
 import { LessonDiagram } from './components/LessonDiagrams';
+import { useFullGameController } from './game/useFullGameController';
+import { tableFromHash } from './net/protocol';
 import { GLOSSARY, GLOSSARY_BY_ID, LESSON_BY_ID, LESSONS, PRESET_BY_ID } from './content/loader';
 import type {
   CameraPresetId,
@@ -151,7 +158,10 @@ interface ChapterGroup {
 }
 
 export function App() {
-  const [view, setView] = useState<AppView>('hub');
+  const [initialInviteCode] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? tableFromHash(window.location.hash) : null,
+  );
+  const [view, setView] = useState<AppView>(() => (initialInviteCode ? 'full-game' : 'hub'));
   const [level, setLevel] = useState<ComprehensionLevel>('plain');
   const [activeLessonId, setActiveLessonId] = useState<string>(
     LESSONS[0]?.id ?? 'reading-arrows-and-angles',
@@ -179,8 +189,8 @@ export function App() {
   const [overrides, setOverrides] = useState<EquipmentOverrides>(
     () => LESSONS[0]?.presets[0]?.overrides ?? {},
   );
-  const [cameraPreset, setCameraPreset] = useState<CameraPresetId>(
-    () => LESSONS[0]?.presets[0]?.camera ?? 'overhead',
+  const [cameraPreset, setCameraPreset] = useState<CameraPresetId>(() =>
+    initialInviteCode ? 'overhead' : (LESSONS[0]?.presets[0]?.camera ?? 'overhead'),
   );
   const [overlays, setOverlays] = useState<OverlayFlags>({
     ...DEFAULT_OVERLAYS,
@@ -602,10 +612,21 @@ export function App() {
     playLabSfx('ui');
   }, [resetCalculators]);
 
-  const openFullGamePreview = useCallback(() => {
+  const clearStamp = useCallback(() => setStampVerdict(null), []);
+  const game = useFullGameController({
+    active: view === 'full-game',
+    pauseOpen,
+    physicsClientRef: clientRef,
+    initialInviteCode,
+    onFireStamp: setStampVerdict,
+    onClearStamp: clearStamp,
+  });
+
+  const openFullGame = useCallback(() => {
     resetShot();
     setPauseOpen(false);
     setSwitcherOpen(false);
+    setTipExpanded(false);
     setCameraPreset('overhead');
     setView('full-game');
     playLabSfx('ui');
@@ -767,7 +788,7 @@ export function App() {
         return;
       }
 
-      if ((e.key === 'c' || e.key === 'C') && showInteractiveTable && !pauseOpen && !switcherOpen) {
+      if ((e.key === 'c' || e.key === 'C') && (showInteractiveTable || view === 'full-game') && !pauseOpen && !switcherOpen) {
         e.preventDefault();
         setCameraPreset((prev) => {
           const idx = CAMERA_OPTIONS.findIndex((o) => o.id === prev);
@@ -777,14 +798,15 @@ export function App() {
         return;
       }
 
-      if (e.code === 'Space' && showInteractiveTable && !pauseOpen && !switcherOpen && !openGlossary) {
+      if (e.code === 'Space' && (showInteractiveTable || view === 'full-game') && !pauseOpen && !switcherOpen && !openGlossary) {
         e.preventDefault();
-        triggerShoot();
+        if (view === 'full-game') game.shoot();
+        else triggerShoot();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openGlossary, switcherOpen, view, pauseOpen, showInteractiveTable, triggerShoot]);
+  }, [openGlossary, switcherOpen, view, pauseOpen, showInteractiveTable, triggerShoot, game.shoot]);
 
   const activeLesson = LESSON_BY_ID.get(activeLessonId) ?? LESSONS[0];
   const activeStep = activeLesson?.steps[stepIndex] ?? activeLesson?.steps[0];
@@ -1012,8 +1034,8 @@ export function App() {
               <button type="button" className="hub-nav" onClick={openCalculators}>
                 Calculators <small>AUTO-AIM</small>
               </button>
-              <button type="button" className="hub-nav" onClick={openFullGamePreview}>
-                Full Game <small>8-BALL PREVIEW</small>
+              <button type="button" className="hub-nav" onClick={openFullGame}>
+                Full Game <small>6 GAMES · P2P</small>
               </button>
             </div>
 
@@ -1288,17 +1310,26 @@ export function App() {
 
           <main className="viewport-area arena-bg">
             <BilliardsViewport
-              initialBalls={view === 'full-game' ? HUB_RACK_BALLS : balls}
+              initialBalls={view === 'full-game' ? game.displayedBalls : balls}
               cueBallId={view === 'full-game' ? 0 : cueBallId}
-              cue={view === 'full-game' ? HUB_CUE : cue}
+              cue={view === 'full-game' ? game.displayedCue : cue}
               equipmentOverrides={view === 'full-game' ? undefined : overrides}
-              simResult={view === 'full-game' ? null : simResult}
-              playTime={view === 'full-game' ? 0 : playTime}
-              isPlaying={view === 'full-game' ? false : isPlaying}
+              simResult={view === 'full-game' ? game.activeSim : simResult}
+              playTime={view === 'full-game' ? game.playTime : playTime}
+              isPlaying={view === 'full-game' ? game.isPlaying : isPlaying}
               cameraPreset={cameraPreset}
               onUserOrbit={() => setCameraPreset('free')}
-              overlays={view === 'full-game' ? HUB_OVERLAYS : overlays}
-              strokePullback={view === 'full-game' ? 0 : strokePullback}
+              overlays={
+                view === 'full-game'
+                  ? {
+                      showPath: game.guidesEnabled && game.showPathGuide,
+                      showGeometry: game.guidesEnabled && game.showGeoGuide,
+                      showTangent: false,
+                      showVectors: game.guidesEnabled && game.showVecGuide,
+                    }
+                  : overlays
+              }
+              strokePullback={view === 'full-game' ? game.strokePullback : strokePullback}
               onPickBall={
                 view === 'calculators' && calcMode === 'shot'
                   ? (bid) => {
@@ -1306,7 +1337,19 @@ export function App() {
                       setCalcTargetBall(bid);
                       void runCalculator('shot', bid);
                     }
-                  : undefined
+                  : view === 'full-game' && game.match && game.isMyTurn && !game.shotBusy && !game.isAnimatingLive
+                    ? game.pickMode === 'call' && game.match.config.callShot && !game.match.isBreakShot
+                      ? (bid) => {
+                          if (bid !== 0) game.setCalledBallId(bid);
+                        }
+                      : game.pickMode === 'aim'
+                        ? (bid) => {
+                            if (bid === 0) return;
+                            const target = game.match?.balls.find((b) => b.id === bid);
+                            if (target) game.aimTowardSpot(target.x, target.y);
+                          }
+                        : undefined
+                    : undefined
               }
               onPickWall={
                 view === 'calculators' && calcMode === 'wall'
@@ -1322,7 +1365,16 @@ export function App() {
                       setCalcPocketId(pid);
                       void runCalculator(calcMode, undefined, pid);
                     }
-                  : undefined
+                  : view === 'full-game' &&
+                      game.match &&
+                      game.isMyTurn &&
+                      !game.shotBusy &&
+                      !game.isAnimatingLive &&
+                      game.pickMode === 'call' &&
+                      game.match.config.callShot &&
+                      !game.match.isBreakShot
+                    ? (pid) => game.setCalledPocketId(pid)
+                    : undefined
               }
               onPickSpot={
                 view === 'calculators' && calcMode === 'position'
@@ -1331,19 +1383,51 @@ export function App() {
                       setCalcTargetSpot(pt);
                       void runCalculator('position', undefined, undefined, undefined, pt);
                     }
-                  : undefined
+                  : view === 'full-game' && game.match && game.isMyTurn && !game.shotBusy && !game.isAnimatingLive
+                    ? game.pickMode === 'place' && game.match.ballInHand
+                      ? (x, y) => game.placeCueBall(x, y)
+                      : game.pickMode === 'aim'
+                        ? (x, y) => game.aimTowardSpot(x, y)
+                        : undefined
+                    : undefined
               }
-              highlightBallId={view === 'calculators' && calcMode === 'shot' ? calcTargetBall : null}
+              highlightBallId={
+                view === 'calculators' && calcMode === 'shot'
+                  ? calcTargetBall
+                  : view === 'full-game' && game.match && !game.match.isBreakShot
+                    ? game.calledBallId
+                    : null
+              }
               highlightPocketId={
                 view === 'calculators' && (calcMode === 'shot' || calcMode === 'wall')
                   ? calcPocketId
-                  : null
+                  : view === 'full-game' && game.match
+                    ? game.calledPocketId !== null
+                      ? game.calledPocketId
+                      : game.match.config.variant === 'one-pocket'
+                        ? game.match.targetPockets[game.match.turn]
+                        : null
+                    : null
               }
               highlightWall={view === 'calculators' && calcMode === 'wall' ? calcWall : null}
               targetSpot={view === 'calculators' && calcMode === 'position' ? calcTargetSpot : null}
             />
 
             {/* Top-Left Identity / Mode Pills (D-023) */}
+            {view === 'full-game' ? (
+              <FullGameTopLeft
+                variant={game.variant}
+                mode={game.mode}
+                match={game.match}
+                onlineCode={game.onlineCode}
+                seatRole={game.seatRole}
+                onPause={() => {
+                  setPauseOpen(true);
+                  playLabSfx('ui');
+                }}
+                onLeave={game.leaveMatch}
+              />
+            ) : (
             <div className="t-tl">
               <button
                 type="button"
@@ -1418,28 +1502,17 @@ export function App() {
                 </>
               )}
 
-              {view === 'full-game' && (
-                <div className="t-pill">
-                  <HeliumMini compact />
-                  <span>8-BALL</span>
-                  <em>PREVIEW</em>
-                </div>
-              )}
             </div>
+            )}
 
             {/* Full Game Slim Match Bug Top-Center (R2 #6: A) */}
             {view === 'full-game' && (
-              <div className="match-bug" aria-label="Match scoreboard preview">
-                <div className="mb-side">
-                  <span>PLAYER 1</span>
-                  <span className="mb-score">0</span>
-                </div>
-                <div className="mb-mid">8-BALL · MILESTONE 4</div>
-                <div className="mb-side">
-                  <span className="mb-score">0</span>
-                  <span>PLAYER 2</span>
-                </div>
-              </div>
+              <FullGameMatchBug
+                match={game.match}
+                variant={game.variant}
+                mode={game.mode}
+                seatRole={game.seatRole}
+              />
             )}
 
             {/* Top-Right Camera Views (5) + Step-Scoped Overlays + Sandbox Drawer Toggle */}
@@ -1462,7 +1535,45 @@ export function App() {
                 </div>
               </div>
 
-              {view !== 'full-game' && (
+              {view === 'full-game' ? (
+                <div className="t-row">
+                  <div className="hud-group" role="group" aria-label="Assisted guides">
+                    <button
+                      type="button"
+                      className={`hud-seg-btn ${game.guidesEnabled ? 'active yellow-seg' : ''}`}
+                      onClick={() => game.setGuidesEnabled((g) => !g)}
+                      title="Real pool has no aim or path lines — toggle only for training assistance"
+                    >
+                      {game.guidesEnabled ? 'Guides (Assisted)' : 'Guides Off'}
+                    </button>
+                    {game.guidesEnabled && (
+                      <>
+                        <button
+                          type="button"
+                          className={`hud-seg-btn ${game.showGeoGuide ? 'active' : ''}`}
+                          onClick={() => game.setShowGeoGuide((v) => !v)}
+                        >
+                          Aim
+                        </button>
+                        <button
+                          type="button"
+                          className={`hud-seg-btn ${game.showPathGuide ? 'active green' : ''}`}
+                          onClick={() => game.setShowPathGuide((v) => !v)}
+                        >
+                          Path
+                        </button>
+                        <button
+                          type="button"
+                          className={`hud-seg-btn ${game.showVecGuide ? 'active blue' : ''}`}
+                          onClick={() => game.setShowVecGuide((v) => !v)}
+                        >
+                          Vec
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ) : (
                 <div className="t-row">
                   <div className="hud-group" role="group" aria-label="Overlay toggles">
                     {allowedOverlays.has('path') && (
@@ -1914,30 +2025,60 @@ export function App() {
                 </div>
               </div>
             ) : (
-              /* Full Game Honest Preview Bottom Card */
-              <div className="t-bot">
-                <div className="t-step-card">
-                  <span
-                    className="tape"
-                    style={{ top: -7, left: 16, width: 38, height: 10, transform: 'rotate(-5deg)' }}
-                  />
-                  <h2 className="t-step-title">FULL GAME CONTROLLER · COMING NEXT</h2>
-                  <p className="t-step-prose">
-                    The 6 American rulesets (<code>8-ball</code>, <code>9-ball</code>,{' '}
-                    <code>10-ball</code>, <code>14.1</code>, <code>one-pocket</code>,{' '}
-                    <code>bank-pool</code>) and serverless WebRTC P2P transport pass unit tests —
-                    live match turn UI plugs into this exact HUD frame next.
-                  </p>
-                  <div className="t-step-nav">
-                    <button type="button" className="m-btn compact" onClick={() => setView('hub')}>
-                      <ArrowLeft size={12} /> Title Hub
-                    </button>
-                    <button type="button" className="m-btn compact yellow" onClick={openSandbox}>
-                      Try Sandbox Instead
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <FullGameBottomHud
+                mode={game.mode}
+                setMode={game.setMode}
+                variant={game.variant}
+                onSelectVariant={game.selectVariant}
+                playerNames={game.playerNames}
+                setPlayerNames={game.setPlayerNames}
+                ruleOverrides={game.ruleOverrides}
+                setRuleOverrides={game.setRuleOverrides}
+                match={game.match}
+                cue={game.cue}
+                setCue={game.setCue}
+                pickMode={game.pickMode}
+                setPickMode={game.setPickMode}
+                calledBallId={game.calledBallId}
+                setCalledBallId={game.setCalledBallId}
+                calledPocketId={game.calledPocketId}
+                setCalledPocketId={game.setCalledPocketId}
+                placeError={game.placeError}
+                activeSim={game.activeSim}
+                lastSim={game.lastSim}
+                isReplayingLast={game.isReplayingLast}
+                isAnimatingLive={game.isAnimatingLive}
+                isPlaying={game.isPlaying}
+                setIsPlaying={game.setIsPlaying}
+                playTime={game.playTime}
+                setPlayTime={game.setPlayTime}
+                playbackSpeed={game.playbackSpeed}
+                setPlaybackSpeed={game.setPlaybackSpeed}
+                shotBusy={game.shotBusy}
+                isMyTurn={game.isMyTurn}
+                codeInput={game.codeInput}
+                setCodeInput={game.setCodeInput}
+                onlineCode={game.onlineCode}
+                onlineStatus={game.onlineStatus}
+                onlineError={game.onlineError}
+                memberCount={game.memberCount}
+                seatRole={game.seatRole}
+                driftNotice={game.driftNotice}
+                copiedLink={game.copiedLink}
+                tipExpanded={tipExpanded}
+                onToggleTip={() => {
+                  setTipExpanded((e) => !e);
+                  playLabSfx('ui');
+                }}
+                onStartLocal={game.startLocalMatch}
+                onConnectOnline={(isHost) => void game.connectOnlineTable(isHost)}
+                onCopyInvite={() => void game.copyInviteLink()}
+                onRematch={game.rematch}
+                onLeave={game.leaveMatch}
+                onShoot={game.shoot}
+                onStartReplayLast={game.startReplayLast}
+                onStopReplayLast={game.stopReplayLast}
+              />
             )}
 
             {/* General Sandbox Right Collapsible Drawer (Tip Contact embedded permanently inside!) */}
@@ -2211,6 +2352,9 @@ export function App() {
               </button>
               <button type="button" className="modal-nav-btn" onClick={openCalculators}>
                 Auto-Aim Calculators
+              </button>
+              <button type="button" className="modal-nav-btn" onClick={openFullGame}>
+                Full Game (6 Rulesets · P2P)
               </button>
               <button
                 type="button"
