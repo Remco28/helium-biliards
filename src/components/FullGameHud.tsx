@@ -30,6 +30,7 @@ interface FullGameTopLeftProps {
   mode: PlayMode;
   match: GameState | null;
   onlineCode: string | null;
+  seatsLocked: boolean;
   seatRole: SeatRole;
   onPause: () => void;
   onLeave: () => void;
@@ -40,6 +41,7 @@ export function FullGameTopLeft({
   mode,
   match,
   onlineCode,
+  seatsLocked,
   seatRole,
   onPause,
   onLeave,
@@ -56,7 +58,11 @@ export function FullGameTopLeft({
           ? `P2P · ${formatTableCode(onlineCode)}`
           : 'ONLINE';
   const needsConfirm =
-    mode === 'online' && match !== null && match.winner === null && seatRole !== 'spectator';
+    mode === 'online' &&
+    match !== null &&
+    match.winner === null &&
+    seatsLocked &&
+    seatRole !== 'spectator';
 
   return (
     <div className="t-tl">
@@ -69,7 +75,7 @@ export function FullGameTopLeft({
         <em>{modeBadge}</em>
       </div>
       {(match || onlineCode) &&
-        (confirmLeave ? (
+        (confirmLeave && needsConfirm ? (
           <>
             <span className="t-pill">Leave live match?</span>
             <button

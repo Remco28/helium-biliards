@@ -508,6 +508,7 @@ export function App() {
 
   const invalidateCalcResults = useCallback(() => {
     calcSeqRef.current += 1;
+    setCalcBusy(false);
     setShotSol(null);
     setWallSol(null);
     setPosOpts(null);
@@ -730,6 +731,22 @@ export function App() {
 
       if ((e.key === 'j' || e.key === 'J') && (view === 'lesson-table' || pauseOpen)) {
         e.preventDefault();
+        const activeOnlineMatch =
+          view === 'full-game' &&
+          game.mode === 'online' &&
+          game.match !== null &&
+          game.match.winner === null &&
+          game.seatsLocked &&
+          game.seatRole !== 'spectator';
+        if (activeOnlineMatch) {
+          setPauseOpen(true);
+          setPendingPauseLeave(() => () => {
+            setPauseOpen(false);
+            setSwitcherOpen(true);
+          });
+          playLabSfx('ui');
+          return;
+        }
         setPauseOpen(false);
         setPendingPauseLeave(null);
         setSwitcherOpen((s) => !s);
@@ -747,7 +764,19 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openGlossary, switcherOpen, view, pauseOpen, showInteractiveTable, triggerShoot, game.shoot]);
+  }, [
+    openGlossary,
+    switcherOpen,
+    view,
+    pauseOpen,
+    showInteractiveTable,
+    triggerShoot,
+    game.shoot,
+    game.mode,
+    game.match,
+    game.seatsLocked,
+    game.seatRole,
+  ]);
 
   const activeLesson = LESSON_BY_ID.get(activeLessonId) ?? LESSONS[0];
   const activeStep = activeLesson?.steps[stepIndex] ?? activeLesson?.steps[0];
@@ -1365,6 +1394,7 @@ export function App() {
                 mode={game.mode}
                 match={game.match}
                 onlineCode={game.onlineCode}
+                seatsLocked={game.seatsLocked}
                 seatRole={game.seatRole}
                 onPause={() => {
                   setPauseOpen(true);
@@ -1437,6 +1467,7 @@ export function App() {
                         onClick={() => {
                           if (cm === calcMode) return;
                           calcSeqRef.current += 1;
+                          setCalcBusy(false);
                           setCalcMode(cm);
                           setSimResult(null);
                           setSelectedPosStyle(null);

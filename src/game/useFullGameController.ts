@@ -205,6 +205,7 @@ export function useFullGameController({
   const [lastRejected, setLastRejected] = useState<string | null>(null);
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [seatsLocked, setSeatsLocked] = useState<boolean>(false);
+  const [seatsPair, setSeatsPair] = useState<[string, string] | null>(null);
   const [seatRole, setSeatRole] = useState<SeatRole>('unseated');
   const [pendingRebindPeerId, setPendingRebindPeerId] = useState<string | null>(null);
   const [driftNotice, setDriftNotice] = useState<string | null>(null);
@@ -250,6 +251,7 @@ export function useFullGameController({
     syncStateRef.current = next;
     setSeatRole(next ? getMySeat(next) : 'unseated');
     setSeatsLocked(Boolean(next?.seats));
+    setSeatsPair(next?.seats ? [next.seats[0], next.seats[1]] : null);
     setDriftNotice(next?.lastDriftNotice ?? null);
     setLastRejected(next?.lastRejected ?? null);
     if (next?.match) setMatch(next.match);
@@ -289,6 +291,7 @@ export function useFullGameController({
     membersRef.current = [];
     setMemberIds([]);
     setSeatsLocked(false);
+    setSeatsPair(null);
     setSeatRole('unseated');
     setPendingRebindPeerId(null);
     setOnlineCode(null);
@@ -337,15 +340,18 @@ export function useFullGameController({
     };
   }, [clearTimers, closeNetwork]);
 
+  // Clear stale placement error when leaving placement mode (G3).
+  useEffect(() => {
+    if (pickMode !== 'place') setPlaceError(null);
+  }, [pickMode]);
+
   const opponentPresent = useMemo(() => {
     if (mode !== 'online') return true;
-    const sync = syncStateRef.current;
-    if (!sync?.seats) return false;
-    const role = getMySeat(sync);
-    if (role !== 0 && role !== 1) return false;
-    const oppId = sync.seats[role === 0 ? 1 : 0];
+    if (!seatsPair) return false;
+    if (seatRole !== 0 && seatRole !== 1) return false;
+    const oppId = seatsPair[seatRole === 0 ? 1 : 0];
     return memberIds.includes(oppId);
-  }, [mode, memberIds, seatsLocked, seatRole]);
+  }, [mode, memberIds, seatsPair, seatRole]);
 
   // Finalize an animated live match shot into the next authoritative GameState.
   const finalizeLiveShot = useCallback(
@@ -648,9 +654,10 @@ export function useFullGameController({
       const saved = !isHost ? loadSettledSession(targetCode) : null;
       const savedMatch = saved ? parseGameState(saved.matchJson) : null;
       const p1 = playerNames[0].trim() || 'Host';
+      // Only load initialMatch on the host immediately; guests wait until openTable verifies seat ownership (N4).
       const initialMatch = isHost
         ? createMatch(variant, [p1, 'Opponent'], ruleOverrides)
-        : savedMatch;
+        : null;
       if (initialMatch) {
         setMatch(initialMatch);
         setPickMode(initialMatch.ballInHand ? 'place' : 'aim');
@@ -715,6 +722,18 @@ export function useFullGameController({
             membersRef.current = members;
             setMemberIds(members);
             if (members.length > 0) setOnlineStatus('connected');
+            // Re-evaluate seat rebind on membership changes too (handles reload where old connection drops AFTER new joins, N3).
+            const cur = syncStateRef.current;
+            const role = cur ? getMySeat(cur) : 'unseated';
+            if (cur?.seats && (role === 0 || role === 1)) {
+              const oppId = cur.seats[role === 0 ? 1 : 0];
+              if (members.includes(oppId)) {
+                setPendingRebindPeerId(null);
+              } else {
+                const candidate = members.find((id) => id !== cur.seats![0] && id !== cur.seats![1]);
+                setPendingRebindPeerId(candidate ?? null);
+              }
+            }
           },
           onProblem: (message) => {
             if (connectRunIdRef.current !== myConnectId) return;
@@ -739,6 +758,7 @@ export function useFullGameController({
             match: savedMatch,
           };
           commitSyncState(session, true);
+          setPickMode(savedMatch.ballInHand ? 'place' : 'aim');
         } else {
           commitSyncState(session, false);
         }

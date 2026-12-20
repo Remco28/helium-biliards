@@ -214,7 +214,8 @@ describe('matchSync P2P controller state machine', () => {
     expect(dup.applied).toBe(false);
     expect(dup.state.lastRejected).toBeNull();
 
-    // Human-approved opponent seat rebind succeeds when old opponent is absent, fails if still present
+    // Human-approved opponent seat rebind succeeds when old opponent is absent, fails if still present.
+    // Note: Trystero omits `self` from `connectedMembers`, so never include receiver ID in the array.
     const rebound = rebindOpponentSeat(guest1, 'p1-new');
     expect(rebound.sync.seats).toEqual(['p1-new', 'p2']);
     const hostWithOppPresent = applyIncomingSync(
@@ -222,17 +223,23 @@ describe('matchSync P2P controller state machine', () => {
       rebound.sync,
       'p2',
       false,
-      ['p1', 'p2', 'p1-new'],
+      ['p2', 'p1-new'],
     );
     expect(hostWithOppPresent.applied).toBe(false);
     expect(hostWithOppPresent.reason).toMatch(/locked/i);
+
+    // Crafted seat-hijack where p2 tries to replace host p1's own seat MUST be rejected even though p1 is not in `connectedMembers`.
+    const hijack = { ...rebound.sync, seats: ['sock', 'p2'] as [string, string] };
+    const blockedHijack = applyIncomingSync(host1, hijack, 'p2', false, ['p2']);
+    expect(blockedHijack.applied).toBe(false);
+    expect(blockedHijack.reason).toMatch(/locked/i);
 
     const newHost = applyIncomingSync(
       createSyncSession('ABCD2345', 'p1-new', false, null),
       rebound.sync,
       'p2',
       false,
-      ['p2', 'p1-new'],
+      ['p2'],
     );
     expect(newHost.applied).toBe(true);
     expect(getMySeat(newHost.state)).toBe(0);

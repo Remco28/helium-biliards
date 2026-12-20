@@ -216,7 +216,10 @@ export function applyIncomingSync(
       const oppIdx = senderIdx === 0 ? 1 : 0;
       const senderKeptSeat = sync.seats[senderIdx] === from;
       const replacedId = local.seats[oppIdx];
-      const oppAbsent = !connectedMembers || !connectedMembers.includes(replacedId);
+      // Trystero omits `self` from `connectedMembers`, so never treat the receiver's own seat as absent.
+      const oppAbsent =
+        replacedId !== local.myId &&
+        (!connectedMembers || !connectedMembers.includes(replacedId));
       const isMeRebound = sync.seats[oppIdx] === local.myId;
       if (!senderKeptSeat || (!oppAbsent && !isMeRebound)) {
         return {
