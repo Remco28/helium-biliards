@@ -1715,6 +1715,11 @@ html, body, #root {
   background: var(--m-blue);
   box-shadow: inset 0 -3px 0 var(--m-yellow);
 }
+.mb-side.winner {
+  background: #008a42;
+  color: #ffffff;
+  box-shadow: inset 0 -3px 0 var(--m-yellow);
+}
 .mb-name {
   max-width: 110px;
   overflow: hidden;
@@ -1753,9 +1758,15 @@ html, body, #root {
 }
 
 .t-step-card.game-card {
-  width: min(440px, 41vw);
-  max-height: 54vh;
+  width: min(420px, 39vw);
+  max-height: 48vh;
+  padding: 8px 10px;
+  gap: 5px;
   transform: rotate(-0.25deg);
+}
+.contact-widget:not(.embedded) {
+  width: 158px;
+  padding: 7px 8px;
 }
 .game-variant-grid {
   display: grid;
@@ -1912,4 +1923,29 @@ html, body, #root {
 }
 .btn-nudge:hover {
   background: var(--m-yellow);
+}
+.aim-num-input {
+  width: 64px;
+  border: 1.5px solid var(--m-ink);
+  border-radius: 2px;
+  background: #ffffff;
+  color: var(--m-ink);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 4px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+.aim-num-input::-webkit-inner-spin-button,
+.aim-num-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.aim-deg-unit {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  margin-left: -2px;
 }

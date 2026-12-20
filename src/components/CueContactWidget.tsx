@@ -83,10 +83,10 @@ export function CueContactWidget({
     );
   }
 
-  const size = 136;
+  const size = embedded ? 136 : 112;
   const cx = size / 2;
   const cy = size / 2;
-  const rBall = 52;
+  const rBall = embedded ? 52 : 43;
   const rSafe = Math.min(rBall, safeSin * rBall);
 
   const updateFromEvent = (e: PointerEvent<SVGSVGElement>) => {

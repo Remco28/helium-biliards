@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copy, Check, Pause, Play, RotateCcw, Users, Wifi, X, Zap } from 'lucide-react';
 import type { CueShotConfig } from '../content/schema';
 import type { SeatRole } from '../game/matchSync';
@@ -183,7 +183,9 @@ export function FullGameMatchBug({ match, variant, mode, seatRole }: FullGameMat
 
   return (
     <div className="match-bug" aria-label="Match scoreboard">
-      <div className={`mb-side ${match.winner === null && match.turn === 0 ? 'turn-active' : ''}`}>
+      <div
+        className={`mb-side ${match.winner === 0 ? 'winner' : match.winner === null && match.turn === 0 ? 'turn-active' : ''}`}
+      >
         <span className="mb-name">{match.players[0]}</span>
         {renderBadge(0)}
         {renderFouls(0)}
@@ -193,7 +195,9 @@ export function FullGameMatchBug({ match, variant, mode, seatRole }: FullGameMat
         <span>{varLabel}</span>
         <em>{centerTag}</em>
       </div>
-      <div className={`mb-side ${match.winner === null && match.turn === 1 ? 'turn-active' : ''}`}>
+      <div
+        className={`mb-side ${match.winner === 1 ? 'winner' : match.winner === null && match.turn === 1 ? 'turn-active' : ''}`}
+      >
         <span className="mb-score">{match.scores[1]}</span>
         {renderFouls(1)}
         {renderBadge(1)}
@@ -321,6 +325,31 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
   } = props;
 
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [aimDraft, setAimDraft] = useState<string>(cue.aimDeg.toFixed(2));
+  const [editingAim, setEditingAim] = useState(false);
+
+  useEffect(() => {
+    if (!editingAim) setAimDraft(cue.aimDeg.toFixed(2));
+  }, [cue.aimDeg, editingAim]);
+
+  const wrapAim = (deg: number): number => {
+    let d = deg;
+    while (d > 180) d -= 360;
+    while (d < -180) d += 360;
+    return Number(d.toFixed(2));
+  };
+
+  const commitAimDraft = (raw: string) => {
+    const parsed = Number(raw);
+    if (raw.trim() !== '' && Number.isFinite(parsed)) {
+      const wrapped = wrapAim(parsed);
+      setCue((c) => ({ ...c, aimDeg: wrapped }));
+      setAimDraft(wrapped.toFixed(2));
+    } else {
+      setAimDraft(cue.aimDeg.toFixed(2));
+    }
+    setEditingAim(false);
+  };
 
   // LOBBY / MATCH SETUP
   if (!match) {
@@ -645,26 +674,64 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
         {/* Aim / Speed / Elevation sliders */}
         {canInteract && (
           <div className="t-step-controls">
-            <label className="step-slider">
+            <div className="step-slider">
               <span className="step-slider-row">
                 <span>Aim angle</span>
                 <span className="nudge-group">
                   <button
                     type="button"
                     className="btn-nudge"
-                    onClick={() =>
-                      setCue((c) => ({ ...c, aimDeg: Number((c.aimDeg - 0.5).toFixed(2)) }))
-                    }
+                    onClick={() => setCue((c) => ({ ...c, aimDeg: wrapAim(c.aimDeg - 0.5) }))}
+                    title="Nudge aim −0.50°"
                   >
                     −0.5°
                   </button>
-                  <code>{cue.aimDeg.toFixed(1)}°</code>
                   <button
                     type="button"
                     className="btn-nudge"
-                    onClick={() =>
-                      setCue((c) => ({ ...c, aimDeg: Number((c.aimDeg + 0.5).toFixed(2)) }))
-                    }
+                    onClick={() => setCue((c) => ({ ...c, aimDeg: wrapAim(c.aimDeg - 0.05) }))}
+                    title="Fine nudge aim −0.05°"
+                  >
+                    −0.05°
+                  </button>
+                  <input
+                    type="number"
+                    className="aim-num-input"
+                    aria-label="Aim angle in degrees"
+                    step={0.01}
+                    min={-180}
+                    max={180}
+                    value={aimDraft}
+                    onFocus={() => setEditingAim(true)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setAimDraft(val);
+                      const parsed = Number(val);
+                      if (val.trim() !== '' && Number.isFinite(parsed)) {
+                        setCue((c) => ({ ...c, aimDeg: wrapAim(parsed) }));
+                      }
+                    }}
+                    onBlur={(e) => commitAimDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.currentTarget.blur();
+                      }
+                    }}
+                  />
+                  <span className="aim-deg-unit">°</span>
+                  <button
+                    type="button"
+                    className="btn-nudge"
+                    onClick={() => setCue((c) => ({ ...c, aimDeg: wrapAim(c.aimDeg + 0.05) }))}
+                    title="Fine nudge aim +0.05°"
+                  >
+                    +0.05°
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-nudge"
+                    onClick={() => setCue((c) => ({ ...c, aimDeg: wrapAim(c.aimDeg + 0.5) }))}
+                    title="Nudge aim +0.50°"
                   >
                     +0.5°
                   </button>
@@ -672,13 +739,14 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
               </span>
               <input
                 type="range"
+                aria-label="Aim angle slider"
                 min={-180}
                 max={180}
-                step={0.25}
+                step={0.05}
                 value={cue.aimDeg}
                 onChange={(e) => setCue((c) => ({ ...c, aimDeg: Number(e.target.value) }))}
               />
-            </label>
+            </div>
             <div className="game-slider-split">
               <label className="step-slider">
                 <span className="step-slider-row">

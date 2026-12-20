@@ -411,6 +411,10 @@ export function useFullGameController({
       setCalledBallId(null);
       setCalledPocketId(null);
       setPlaceError(null);
+      // Reset hard break power back to a comfortable medium shot for the next turn (G4).
+      if (meta.matchSnapshot.isBreakShot && settled.winner === null) {
+        setCue((c) => ({ ...c, speedMps: 2.0 }));
+      }
       setPickMode(settled.ballInHand ? 'place' : 'aim');
     },
     [commitSyncState],

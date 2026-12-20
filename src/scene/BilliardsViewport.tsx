@@ -2427,13 +2427,14 @@ export function BilliardsViewport({
         ctx.camera.position.copy(physToThree(liveCb.x - fx * 0.85, liveCb.y - fy * 0.85, 0.42));
         ctx.controls.target.copy(physToThree(liveCb.x + fx * 0.65, liveCb.y + fy * 0.65, 0.02));
       } else if (cameraPreset === 'overhead') {
+        // Reserve clear space along the bottom edge so HUD cards never occlude the near corner pockets (G2).
         const neededY = Math.max(
-          2.75,
-          (ctx.footprint.outerW * 1.12) / tanH,
-          (ctx.footprint.outerH * 1.18) / tanV,
+          3.2,
+          (ctx.footprint.outerW * 1.18) / tanH,
+          (ctx.footprint.outerH * 1.48) / tanV,
         );
-        ctx.camera.position.set(0, neededY, 0.02);
-        ctx.controls.target.set(0, 0, 0);
+        ctx.camera.position.set(0, neededY, 0.28);
+        ctx.controls.target.set(0, 0, 0.26);
       } else if (cameraPreset === 'rail-low') {
         const neededZ = Math.max(1.85, (ctx.footprint.outerW * 0.80) / tanH);
         const shiftX = Math.max(-0.35, Math.min(0.35, initCb.x * 0.25));
