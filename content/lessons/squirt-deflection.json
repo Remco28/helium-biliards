@@ -10,7 +10,7 @@
   "summary": {
     "plain": "Because the front of your cue has real weight, hitting the cue ball off-center shoves the heavy ball sideways a touch — hit the right side, and the ball squirts slightly left.",
     "practical": "Squirt happens even on a perfectly flat, smooth stroke. To cancel squirt alone, aim slightly toward the side of your English (right English pushes left, so aim slightly right) — or switch to a lighter low-deflection shaft.",
-    "technical": "Squirt angle ψ (sign convention: positive = clockwise/rightward from above) arises from lateral impulse against shaft effective end-mass m_e: tan(ψ) ≈ -(2.5·a·c) / (1 + m/m_e + 2.5(1 - a²)), where c = √(1 - a² - b²). Notably, ψ is nearly independent of stroke speed V_c."
+    "technical": "Squirt angle ψ (sign convention: positive = counterclockwise/leftward from above, +y local) arises from lateral impulse against shaft effective end-mass m_e: tan(ψ) ≈ (2.5·a·c) / (1 + m/m_e + 2.5(1 - a²)), where c = √(1 - a² - b²). Notably, ψ is nearly independent of stroke speed V_c."
   },
   "blocks": [
     {
@@ -26,7 +26,7 @@
       "type": "equation",
       "id": "eq1",
       "label": "End-Mass Squirt Angle Approximation",
-      "formula": "tan(ψ) ≈ -(2.5 · a · c) / (1 + m/m_e + 2.5·(1 - a²))",
+      "formula": "tan(ψ) ≈ (2.5 · a · c) / (1 + m/m_e + 2.5·(1 - a²))",
       "caption": {
         "plain": "More sidespin or a heavier front tip pushes the ball farther off line.",
         "practical": "Because cue speed doesn't appear in this formula, squirt stays consistent from soft hits to hard hits.",

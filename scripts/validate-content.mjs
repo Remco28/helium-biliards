@@ -182,7 +182,8 @@ for (const { file, data } of lessonItems) {
         for (let j = i + 1; j < p.balls.length; j++) {
           const a = p.balls[i];
           const b = p.balls[j];
-          const d = Math.hypot(b.x - a.x, b.y - a.y);
+          const dz = (b.z ?? R) - (a.z ?? R);
+          const d = Math.hypot(b.x - a.x, b.y - a.y, dz);
           if (d < 2 * R - 1e-4) {
             errors.push(`${tag} preset "${p.id}": balls ${a.id} & ${b.id} overlap (d=${d.toFixed(4)}m)`);
           }

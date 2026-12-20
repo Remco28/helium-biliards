@@ -310,5 +310,86 @@ fn r2_thin_cut_closest_approach_airborne_oob_and_initial_pe() {
         + rec_pe.energy.cloth_loss
         + rec_pe.energy.pocket_loss
         + rec_pe.energy.final_energy;
-    assert!((accounted - rec_pe.energy.cue_ke_in).abs() < 1e-4, "Initial PE must balance ledger: in={}, acc={accounted}", rec_pe.energy.cue_ke_in);
+    assert_eq!(rec_pe.energy.cue_ke_in, 0.0, "Zero cue speed must report 0 cue_ke_in");
+    assert!(rec_pe.energy.initial_pe_in > 0.4, "Elevated ball must report positive initial_pe_in");
+    assert!(
+        (accounted - rec_pe.energy.total_in()).abs() < 1e-4,
+        "Initial PE must balance ledger: in={}, acc={accounted}",
+        rec_pe.energy.total_in()
+    );
+}
+
+#[test]
+fn r3_exact_crossings_and_active_initial_pe() {
+    let table = TableSpec::wpa_9ft();
+
+    // R3-1: Final partial interval thin cut at (1.051665087157138, 0.057149) at 5 m/s.
+    let thin_r3 = vec![
+        BallState::resting(0, -0.5, 0.0, table.ball.radius),
+        BallState::resting(1, 1.051665087157138, 0.057149, table.ball.radius),
+    ];
+    let rec_thin = simulate_shot(
+        table,
+        &thin_r3,
+        0,
+        ShotInput {
+            aim_rad: 0.0,
+            elevation_rad: 0.0,
+            offset_a: 0.0,
+            offset_b: 0.0,
+            cue_speed_mps: 5.0,
+        },
+        CueSpec::default(),
+        HumanCoupling::default(),
+    );
+    let first_event = rec_thin
+        .events
+        .iter()
+        .find(|e| matches!(e.kind, EventKind::BallBall | EventKind::BallCushion))
+        .expect("must collide");
+    assert_eq!(
+        first_event.kind,
+        EventKind::BallBall,
+        "R3-1: cue ball must hit object ball BEFORE rebounding off foot rail"
+    );
+
+    // R3-2: Airborne 2.5 m/s @ 55° toward side pocket from (0, 0.356812290560059) must be OffTable!
+    let jmp_r3 = vec![BallState::resting(0, 0.0, 0.356812290560059, table.ball.radius)];
+    let rec_jmp = simulate_shot(
+        table,
+        &jmp_r3,
+        0,
+        ShotInput {
+            aim_rad: core::f64::consts::FRAC_PI_2,
+            elevation_rad: 55.0_f64.to_radians(),
+            offset_a: 0.0,
+            offset_b: 0.0,
+            cue_speed_mps: 2.5,
+        },
+        CueSpec::default(),
+        HumanCoupling::default(),
+    );
+    assert_eq!(rec_jmp.final_balls[0].regime, MotionRegime::OffTable);
+    assert_eq!(rec_jmp.final_balls[0].pocket_id, None);
+
+    // R3-3: Removed OffTable ball at z = 0.2 must NOT add to initial_pe_in!
+    let mut removed = BallState::resting(1, 0.2, 0.0, table.ball.radius);
+    removed.pos.z = 0.2;
+    removed.regime = MotionRegime::OffTable;
+    let rec_off = simulate_shot(
+        table,
+        &[BallState::resting(0, -0.5, 0.0, table.ball.radius), removed],
+        0,
+        ShotInput {
+            aim_rad: 0.0,
+            elevation_rad: 0.0,
+            offset_a: 0.0,
+            offset_b: 0.0,
+            cue_speed_mps: 0.0,
+        },
+        CueSpec::default(),
+        HumanCoupling::default(),
+    );
+    assert_eq!(rec_off.energy.initial_pe_in, 0.0);
+    assert_eq!(rec_off.energy.total_in(), 0.0);
 }

@@ -754,7 +754,24 @@ export function parseGameState(json: string): GameState | null {
     ) {
       return null;
     }
-    if (tbl.length <= 0.5 || tbl.width <= 0.25 || tbl.ballRadius <= 0.01 || tbl.ballRadius >= 0.1) return null;
+    if (
+      tbl.length <= 0.5 ||
+      tbl.width <= 0.25 ||
+      tbl.ballRadius <= 0.01 ||
+      tbl.ballRadius >= 0.1 ||
+      tbl.cushionNoseHeight <= 0 ||
+      tbl.cushionNoseHeight >= 4 * tbl.ballRadius ||
+      tbl.cornerPocketMouth <= 2 * tbl.ballRadius ||
+      tbl.cornerPocketMouth >= tbl.width ||
+      tbl.sidePocketMouth <= 2 * tbl.ballRadius ||
+      tbl.sidePocketMouth >= tbl.length ||
+      tbl.cornerDropRadius <= tbl.ballRadius ||
+      tbl.cornerDropRadius >= 0.2 ||
+      tbl.sideDropRadius <= tbl.ballRadius ||
+      tbl.sideDropRadius >= 0.2
+    ) {
+      return null;
+    }
 
     if (!Array.isArray(s.players) || s.players.length !== 2 || typeof s.players[0] !== 'string' || typeof s.players[1] !== 'string') return null;
     if (s.turn !== 0 && s.turn !== 1) return null;
@@ -771,34 +788,60 @@ export function parseGameState(json: string): GameState | null {
     if (typeof s.lastSummary !== 'string') return null;
 
     if (!Array.isArray(s.balls) || s.balls.length === 0 || s.balls.length > 16) return null;
+    const variant = cfg.variant as GameVariant;
+    const maxBallId = variant === '9-ball' || variant === 'bank-pool' ? 9 : variant === '10-ball' ? 10 : 15;
     const r = tbl.ballRadius;
     const hx = tbl.length * 0.5;
     const hy = tbl.width * 0.5;
     const dc = tbl.cornerPocketMouth * Math.SQRT1_2;
     const sh = tbl.sidePocketMouth * 0.5;
+    const co = 0.015;
+    const so = 0.022;
+    const pockets: Array<[number, number, number, boolean]> = [
+      [-hx - co, -hy - co, tbl.cornerDropRadius, false],
+      [0, -hy - so, tbl.sideDropRadius, true],
+      [hx + co, -hy - co, tbl.cornerDropRadius, false],
+      [-hx - co, hy + co, tbl.cornerDropRadius, false],
+      [0, hy + so, tbl.sideDropRadius, true],
+      [hx + co, hy + co, tbl.cornerDropRadius, false],
+    ];
+    const inDropPocket = (x: number, y: number): boolean => {
+      for (const [cx, cy, pr, isSide] of pockets) {
+        if (Math.hypot(x - cx, y - cy) <= pr) {
+          const pastMouth = isSide
+            ? Math.abs(y) >= hy - 0.002
+            : Math.abs(x) + Math.abs(y) >= hx + hy - dc + 0.012;
+          if (pastMouth) return true;
+        }
+      }
+      return false;
+    };
     const inMouthOrBed = (x: number, y: number): boolean => {
-      if (Math.abs(x) <= hx - r + 1e-3 && Math.abs(y) <= hy - r + 1e-3) return true;
-      // Allow balls legitimately resting against angled pocket jaws just inside a mouth opening.
-      const inCorner = Math.abs(x) > hx - dc && Math.abs(x) <= hx + 0.04 && Math.abs(y) > hy - dc && Math.abs(y) <= hy + 0.04;
-      const inSide = Math.abs(x) < sh && Math.abs(y) > hy - 1.5 * r && Math.abs(y) <= hy + 0.04;
-      return inCorner || inSide;
+      if (Math.abs(x) <= hx - r + 1e-4 && Math.abs(y) <= hy - r + 1e-4) return true;
+      // Unified rule matching Rust `is_valid_resting_ball_pos`: jaw-resting inside mouth, NOT past drop rim!
+      if (Math.abs(x) > hx + 0.04 || Math.abs(y) > hy + 0.04) return false;
+      const inCorner = Math.abs(x) > hx - dc && Math.abs(y) > hy - dc;
+      const inSide = Math.abs(x) < sh && Math.abs(y) > hy - 1.5 * r;
+      return (inCorner || inSide) && !inDropPocket(x, y);
     };
     const seen = new Set<number>();
     const checkedBalls: TablePresetBall[] = [];
     for (const b of s.balls) {
       if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
       const br = b as Record<string, unknown>;
-      if (!Number.isInteger(br.id) || (br.id as number) < 0 || (br.id as number) > 15) return null;
+      if (!Number.isInteger(br.id) || (br.id as number) < 0 || (br.id as number) > maxBallId) return null;
       if (seen.has(br.id as number)) return null;
       if (!isFiniteNum(br.x) || !isFiniteNum(br.y)) return null;
-      if (br.z !== undefined && (!isFiniteNum(br.z) || br.z < r - 1e-4)) return null;
+      if (br.z !== undefined && (!isFiniteNum(br.z) || br.z < r - 1e-6)) return null;
       if (!inMouthOrBed(br.x, br.y)) return null;
       seen.add(br.id as number);
       checkedBalls.push({ id: br.id as number, x: br.x, y: br.y, ...(br.z !== undefined ? { z: br.z } : {}) });
     }
+    if (!seen.has(CUE_BALL_ID)) return null;
     for (let i = 0; i < checkedBalls.length; i++) {
       for (let j = i + 1; j < checkedBalls.length; j++) {
-        if (Math.hypot(checkedBalls[j].x - checkedBalls[i].x, checkedBalls[j].y - checkedBalls[i].y) < 2 * r - 1e-3) {
+        const dz = (checkedBalls[j].z ?? r) - (checkedBalls[i].z ?? r);
+        if (Math.hypot(checkedBalls[j].x - checkedBalls[i].x, checkedBalls[j].y - checkedBalls[i].y, dz) < 2 * r - 1e-4) {
           return null;
         }
       }

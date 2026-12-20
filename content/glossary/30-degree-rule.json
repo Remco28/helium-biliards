@@ -6,9 +6,9 @@
   "symbol": "≈ 30°–33.7°",
   "units": "deg",
   "summary": {
-    "plain": "A handy shortcut for medium cuts: when a ball arrives already rolling smoothly, it bends forward roughly 30° from the 90° corner line (~26°–30° off straight ahead on a half-ball cut; less on very thin or very thick hits).",
-    "practical": "Use the 30° rule (the peace-sign shortcut) on quarter- to three-quarter-ball cuts with natural roll — measured forward from the 90° tangent line (shrinking smaller on very thin or very full hits).",
-    "technical": "For a pure-rolling cue ball (ω_y = v₀/R) striking at cut angle φ with e_bb ≈ 1 and negligible throw, post-impact cloth friction bends the cue ball forward **from the 90° stun tangent line** by θ_def = atan(sinφ·cosφ / (sin²φ + 2/5)), peaking near ~33.7° around φ ≈ 30° (distinct from cue-tip squirt)."
+    "plain": "A handy shortcut for medium cuts: when a ball arrives already rolling smoothly, it bends roughly 30°–34° away from its original straight-ahead path (~26° past the 90° corner line on a half-ball cut; less on very thin or very thick hits).",
+    "practical": "Use the 30° rule (the peace-sign shortcut) on quarter- to three-quarter-ball cuts with natural roll — measured off the cue ball's incoming straight-ahead line (peaks around ~33.8° from arrival, or ~26.2° forward past the 90° tangent line).",
+    "technical": "For a pure-rolling cue ball (ω_y = v₀/R) striking at cut angle φ with e_bb ≈ 1 and negligible throw, post-impact cloth friction bends the cue ball **away from its incoming arrival direction** by θ_def = atan(sinφ·cosφ / (sin²φ + 2/5)), peaking at ~33.75° near φ ≈ 28.1° (= ~26.3° forward past the 90° stun tangent line on a 30° half-ball cut; distinct from cue-tip squirt)."
   },
   "destinations": [
     { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles, Throw & the Tangent Line" },

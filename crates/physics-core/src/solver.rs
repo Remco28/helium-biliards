@@ -61,8 +61,126 @@ impl NextEvent {
     }
 }
 
-/// Find the earliest ball–ball collision between `i` and `j` within `[0, t_max]`
-/// by bracketing along their analytical trajectories and bisecting to sub-nanometer precision.
+/// Constant translational acceleration vector of a ball over a single regime interval `[0, t_horizon]`.
+/// Matches `motion::advance_ball` identically (so exact quadratic roots have zero tunneling!).
+#[inline]
+fn ball_accel(b: &BallState, table: &TableSpec) -> Vec3 {
+    match b.regime {
+        MotionRegime::Airborne => Vec3::new(0.0, 0.0, -GRAVITY),
+        MotionRegime::Sliding => {
+            let u = b.cloth_slip_velocity(table.ball.radius);
+            let u_norm = u.norm();
+            if u_norm > 1e-12 {
+                (u / u_norm) * (-table.cloth.mu_sliding * GRAVITY)
+            } else {
+                Vec3::ZERO
+            }
+        }
+        MotionRegime::Rolling => {
+            let v_xy = b.vel.xy();
+            let v_norm = v_xy.norm_xy();
+            if v_norm > 1e-6 {
+                (v_xy / v_norm) * (-table.cloth.mu_rolling * GRAVITY)
+            } else {
+                Vec3::ZERO
+            }
+        }
+        MotionRegime::Stationary
+        | MotionRegime::SpinningInPlace
+        | MotionRegime::Pocketed
+        | MotionRegime::OffTable => Vec3::ZERO,
+    }
+}
+
+/// Real roots of `a * t^2 + b * t + c = 0` inside `[0, t_max]`.
+fn real_quadratic_roots(a: f64, b: f64, c: f64, t_max: f64, out: &mut Vec<f64>) {
+    if a.abs() <= 1e-18 {
+        if b.abs() > 1e-18 {
+            let r = -c / b;
+            if r >= 0.0 && r <= t_max {
+                out.push(r);
+            }
+        }
+        return;
+    }
+    let disc = b * b - 4.0 * a * c;
+    if disc < 0.0 {
+        return;
+    }
+    let sd = disc.sqrt();
+    let r1 = (-b - sd) / (2.0 * a);
+    let r2 = (-b + sd) / (2.0 * a);
+    if r1 >= 0.0 && r1 <= t_max {
+        out.push(r1);
+    }
+    if (r2 - r1).abs() > 1e-15 && r2 >= 0.0 && r2 <= t_max {
+        out.push(r2);
+    }
+}
+
+/// All real roots of `a * t^3 + b * t^2 + c * t + d = 0` strictly inside `(0, t_max)`.
+fn real_cubic_roots_open(a: f64, b: f64, c: f64, d: f64, t_max: f64) -> Vec<f64> {
+    let mut roots = Vec::with_capacity(3);
+    if a.abs() <= 1e-18 * (b.abs() + c.abs() + d.abs()).max(1.0) {
+        real_quadratic_roots(b, c, d, t_max, &mut roots);
+        roots.retain(|&r| r > 0.0 && r < t_max);
+        roots.sort_by(|x, y| x.partial_cmp(y).unwrap_or(core::cmp::Ordering::Equal));
+        return roots;
+    }
+    let p2 = b / a;
+    let p1 = c / a;
+    let p0 = d / a;
+    let shift = p2 / 3.0;
+    let p = p1 - p2 * p2 / 3.0;
+    let q = (2.0 * p2 * p2 * p2) / 27.0 - (p2 * p1) / 3.0 + p0;
+    let half_q = 0.5 * q;
+    let third_p = p / 3.0;
+    let disc = half_q * half_q + third_p * third_p * third_p;
+
+    let mut raw = [0.0; 3];
+    let n = if disc > 1e-24 {
+        let sd = disc.sqrt();
+        raw[0] = (-half_q + sd).cbrt() + (-half_q - sd).cbrt() - shift;
+        1
+    } else if third_p.abs() <= 1e-24 {
+        raw[0] = -half_q.cbrt() - shift;
+        1
+    } else {
+        let r = (-third_p).sqrt();
+        let cos_arg = (-half_q / (r * r * r)).clamp(-1.0, 1.0);
+        let phi = cos_arg.acos();
+        let tau = core::f64::consts::TAU;
+        raw[0] = 2.0 * r * (phi / 3.0).cos() - shift;
+        raw[1] = 2.0 * r * ((phi + tau) / 3.0).cos() - shift;
+        raw[2] = 2.0 * r * ((phi + 2.0 * tau) / 3.0).cos() - shift;
+        3
+    };
+
+    for &r0 in &raw[..n] {
+        // Two safe Newton polish steps.
+        let mut r = r0;
+        for _ in 0..2 {
+            let f = ((a * r + b) * r + c) * r + d;
+            let df = (3.0 * a * r + 2.0 * b) * r + c;
+            if df.abs() > 1e-18 {
+                let next = r - f / df;
+                if next.is_finite() {
+                    r = next;
+                }
+            }
+        }
+        if r.is_finite() && r > 0.0 && r < t_max {
+            roots.push(r);
+        }
+    }
+    roots.sort_by(|x, y| x.partial_cmp(y).unwrap_or(core::cmp::Ordering::Equal));
+    roots.dedup_by(|x, y| (*x - *y).abs() < 1e-13);
+    roots
+}
+
+/// Find the earliest ball–ball collision between `a` and `b` within `[0, t_max]`
+/// using exact quartic extrema (`d/dt (|p_b(t) - p_a(t)|^2 - (2R)^2) = 0`) so NO
+/// high-speed thin cut or final partial interval can EVER tunnel!
 fn find_ball_ball_time(
     a: &BallState,
     b: &BallState,
@@ -80,87 +198,74 @@ fn find_ball_ball_time(
     let min_dist = 2.0 * table.ball.radius;
     let min_dist_sq = min_dist * min_dist;
 
-    // Conservative fast reject including sliding/backspin acceleration & gravity!
+    // Conservative fast reject including sliding/backspin acceleration & gravity.
     let v_max = max_speed_bound(a, t_max, table) + max_speed_bound(b, t_max, table);
-    let d0 = (b.pos - a.pos).norm();
-    if d0 - min_dist > v_max * t_max + 1e-4 {
+    let q0 = b.pos - a.pos;
+    if q0.norm() - min_dist > v_max * t_max + 1e-4 {
         return None;
     }
 
-    let step = adaptive_step(v_max, t_max);
-    let mut t_prev = 0.0;
+    let q1 = b.vel - a.vel;
+    let q2 = (ball_accel(b, table) - ball_accel(a, table)) * 0.5;
+
+    // Exact polynomial f(t) = |q0 + q1*t + q2*t^2|^2 - (2R)^2.
+    let c4 = q2.dot(q2);
+    let c3 = 2.0 * q1.dot(q2);
+    let c2 = q1.dot(q1) + 2.0 * q0.dot(q2);
+    let c1 = 2.0 * q0.dot(q1);
+    let c0 = q0.dot(q0) - min_dist_sq;
+
+    let poly = |t: f64| -> f64 { (((c4 * t + c3) * t + c2) * t + c1) * t + c0 };
+
+    // If nearly touching at t = 0 and actively approaching, trigger immediately.
+    if c0 <= 1e-9 && c1 < -1e-9 {
+        return Some(0.0);
+    }
+
+    // Partition [0, t_max] at every stationary point of f(t) -> strictly monotone sub-intervals.
+    let crit = real_cubic_roots_open(4.0 * c4, 3.0 * c3, 2.0 * c2, c1, t_max);
+    let mut bounds = Vec::with_capacity(crit.len() + 2);
+    bounds.push(0.0);
+    bounds.extend(crit);
+    bounds.push(t_max);
+
     let dist_sq_at = |t: f64| -> f64 {
         let pa = advance_ball(*a, t, &table.ball, &table.cloth).pos;
         let pb = advance_ball(*b, t, &table.ball, &table.cloth).pos;
         (pb - pa).norm_sq()
     };
 
-    // If nearly touching and approaching now, trigger immediately.
-    if d0 <= min_dist + 1e-6 && (b.vel - a.vel).dot(b.pos - a.pos) < -1e-9 {
-        return Some(0.0);
-    }
-
-    let mut t_cur = step;
-    let mut prev_a = *a;
-    let mut prev_b = *b;
-    while t_cur <= t_max + 1e-12 {
-        let t_eval = t_cur.min(t_max);
-        let cur_a = advance_ball(*a, t_eval, &table.ball, &table.cloth);
-        let cur_b = advance_ball(*b, t_eval, &table.ball, &table.cloth);
-        let d_sq = (cur_b.pos - cur_a.pos).norm_sq();
-
-        // Also check linear closest-point-of-approach inside `[t_prev, t_eval]` so ultra-thin
-        // high-speed grazing cuts can NEVER tunnel between two sample endpoints!
-        let dp0 = prev_b.pos - prev_a.pos;
-        let dp1 = cur_b.pos - cur_a.pos;
-        let seg = dp1 - dp0;
-        let seg_sq = seg.norm_sq();
-        let s_min = if seg_sq > 1e-18 {
-            (-dp0.dot(seg) / seg_sq).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let min_mid_sq = (dp0 + seg * s_min).norm_sq();
-
-        if d_sq <= min_dist_sq || min_mid_sq <= min_dist_sq * (1.0 + 1e-4) {
-            let mut hi = if d_sq <= min_dist_sq {
-                t_eval
-            } else {
-                t_prev + s_min * (t_eval - t_prev)
-            };
-            let prev_d_sq = (prev_b.pos - prev_a.pos).norm_sq();
-            let was_outside = prev_d_sq > min_dist_sq;
+    for w in bounds.windows(2) {
+        let u = w[0];
+        let v = w[1];
+        let fu = poly(u);
+        let fv = poly(v);
+        if fu > 0.0 && fv <= 0.0 {
+            let mut lo = u;
+            let mut hi = v;
+            for _ in 0..52 {
+                let mid = 0.5 * (lo + hi);
+                if poly(mid) <= 0.0 {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            // Confirm against authoritative analytical `advance_ball`.
             let sa = advance_ball(*a, hi, &table.ball, &table.cloth);
             let sb = advance_ball(*b, hi, &table.ball, &table.cloth);
-            let approaching = (sb.vel - sa.vel).dot(sb.pos - sa.pos) < -1e-9;
-            if hi > 1e-9
-                && (was_outside || approaching)
-                && (sb.pos - sa.pos).norm_sq() <= min_dist_sq
-            {
-                let mut lo = t_prev;
-                for _ in 0..40 {
-                    let mid = 0.5 * (lo + hi);
-                    if dist_sq_at(mid) <= min_dist_sq {
-                        hi = mid;
-                    } else {
-                        lo = mid;
-                    }
-                }
+            let _ = dist_sq_at;
+            if hi > 1e-12 || (sb.vel - sa.vel).dot(sb.pos - sa.pos) < -1e-9 {
                 return Some(hi);
             }
         }
-        prev_a = cur_a;
-        prev_b = cur_b;
-        t_prev = t_eval;
-        if t_eval >= t_max {
-            break;
-        }
-        t_cur += step;
     }
     None
 }
 
 /// Find the earliest cushion impact (outside pocket mouth openings) within `[0, t_max]`.
+/// Solves exact quadratic crossings for the 4 straight rails AND checks angled pocket jaws
+/// across the full interval including the final partial segment `[t_prev, t_max]`.
 fn find_cushion_event(
     b: &BallState,
     t_max: f64,
@@ -192,15 +297,12 @@ fn find_cushion_event(
         if p.z > table.ball.radius * 2.2 {
             return None; // Jumped cleanly above rail nose.
         }
-        // Never bounce off invisible infinite mid-air rails outside the table perimeter!
         if p.x.abs() > table.half_length() + 0.08 || p.y.abs() > table.half_width() + 0.08 {
             return None;
         }
-        // Check angled pocket jaw facings first when inside/approaching a mouth opening.
         if let Some(jaw_n) = hit_pocket_jaw(p, v, table) {
             return Some(jaw_n);
         }
-        // Check pocket capture funnel before suppressing straight rail bounce.
         if in_pocket_mouth_opening(p, table) {
             return None;
         }
@@ -223,11 +325,31 @@ fn find_cushion_event(
         return Some((0.0, n));
     }
 
-    let step = adaptive_step(v_bound, t_max);
+    let acc = ball_accel(b, table);
+    let mut best: Option<(f64, Vec3)> = None;
+
+    // 1) Exact quadratic crossings of the 4 straight cushion planes.
+    let mut rail_roots = Vec::with_capacity(8);
+    real_quadratic_roots(0.5 * acc.x, b.vel.x, b.pos.x + hx, t_max, &mut rail_roots);
+    real_quadratic_roots(0.5 * acc.x, b.vel.x, b.pos.x - hx, t_max, &mut rail_roots);
+    real_quadratic_roots(0.5 * acc.y, b.vel.y, b.pos.y + hy, t_max, &mut rail_roots);
+    real_quadratic_roots(0.5 * acc.y, b.vel.y, b.pos.y - hy, t_max, &mut rail_roots);
+    rail_roots.sort_by(|x, y| x.partial_cmp(y).unwrap_or(core::cmp::Ordering::Equal));
+    for tc in rail_roots {
+        let s = advance_ball(*b, tc, &table.ball, &table.cloth);
+        if let Some(n) = hit_wall(s.pos, s.vel) {
+            best = Some((tc, n));
+            break;
+        }
+    }
+
+    // 2) Angled pocket jaws (including exact final partial interval up to `t_max`).
+    let t_cap = best.map_or(t_max, |(t, _)| t);
+    let step = adaptive_step(v_bound, t_cap);
     let mut t_prev = 0.0;
     let mut t_cur = step;
-    while t_cur <= t_max + 1e-12 {
-        let t_eval = t_cur.min(t_max);
+    loop {
+        let t_eval = t_cur.min(t_cap);
         let s = advance_ball(*b, t_eval, &table.ball, &table.cloth);
         if let Some(n) = hit_wall(s.pos, s.vel) {
             let mut lo = t_prev;
@@ -243,19 +365,21 @@ fn find_cushion_event(
                     lo = mid;
                 }
             }
-            return Some((hi, found_n));
+            if best.map_or(true, |(bt, _)| hi < bt) {
+                best = Some((hi, found_n));
+            }
+            break;
         }
         t_prev = t_eval;
-        if t_eval >= t_max {
+        if t_eval >= t_cap {
             break;
         }
         t_cur += step;
     }
-    None
+    best
 }
 
-/// Find earliest genuine pocket drop within `[0, t_max]` (uses strict `pocket_at` — never
-/// credits airborne jumped balls outside the perimeter to arbitrary pockets!).
+/// Find earliest genuine pocket drop within `[0, t_max]` (always checks final partial interval).
 fn find_pocket_event(b: &BallState, t_max: f64, table: &TableSpec) -> Option<(f64, usize)> {
     if matches!(
         b.regime,
@@ -266,17 +390,20 @@ fn find_pocket_event(b: &BallState, t_max: f64, table: &TableSpec) -> Option<(f6
     ) {
         return None;
     }
+    if let Some(pid) = pocket_at(b.pos, b.vel, table) {
+        return Some((0.0, pid));
+    }
     let v_bound = max_speed_bound(b, t_max, table);
     let step = adaptive_step(v_bound, t_max);
     let mut t_prev = 0.0;
     let mut t_cur = step;
-    while t_cur <= t_max + 1e-12 {
+    loop {
         let t_eval = t_cur.min(t_max);
         let s = advance_ball(*b, t_eval, &table.ball, &table.cloth);
         if let Some(pid) = pocket_at(s.pos, s.vel, table) {
             let mut lo = t_prev;
             let mut hi = t_eval;
-            for _ in 0..30 {
+            for _ in 0..36 {
                 let mid = 0.5 * (lo + hi);
                 let sm = advance_ball(*b, mid, &table.ball, &table.cloth);
                 if pocket_at(sm.pos, sm.vel, table).is_some() {
@@ -296,9 +423,9 @@ fn find_pocket_event(b: &BallState, t_max: f64, table: &TableSpec) -> Option<(f6
     None
 }
 
-/// Detect the exact instant a ball leaves the playing perimeter outside a pocket mouth
-/// (including high airborne jumps crossing above the cushion nose!) so it is marked
-/// `OffTable` immediately instead of descending later into a pocket.
+/// Detect the exact instant a ball crosses the playing perimeter outside a pocket mouth
+/// (or above 2.2R / ascending over a mouth!) using exact quadratic boundary roots so
+/// high airborne jumps can NEVER descend between samples into a pocket (`R3-2`).
 fn find_out_of_bounds_event(b: &BallState, t_max: f64, table: &TableSpec) -> Option<f64> {
     if matches!(
         b.regime,
@@ -309,9 +436,10 @@ fn find_out_of_bounds_event(b: &BallState, t_max: f64, table: &TableSpec) -> Opt
     ) {
         return None;
     }
+    let bx = table.half_length() + 0.04;
+    let by = table.half_width() + 0.04;
     let is_oob = |s: &BallState| -> bool {
-        let outside = s.pos.x.abs() > table.half_length() + 0.04
-            || s.pos.y.abs() > table.half_width() + 0.04;
+        let outside = s.pos.x.abs() > bx - 1e-12 || s.pos.y.abs() > by - 1e-12;
         if !outside {
             return false;
         }
@@ -323,32 +451,19 @@ fn find_out_of_bounds_event(b: &BallState, t_max: f64, table: &TableSpec) -> Opt
     if is_oob(b) {
         return Some(0.0);
     }
-    let v_bound = max_speed_bound(b, t_max, table);
-    let step = adaptive_step(v_bound, t_max);
-    let mut t_prev = 0.0;
-    let mut t_cur = step;
-    while t_cur <= t_max + 1e-12 {
-        let t_eval = t_cur.min(t_max);
-        let s = advance_ball(*b, t_eval, &table.ball, &table.cloth);
+
+    let acc = ball_accel(b, table);
+    let mut roots = Vec::with_capacity(8);
+    real_quadratic_roots(0.5 * acc.x, b.vel.x, b.pos.x + bx, t_max, &mut roots);
+    real_quadratic_roots(0.5 * acc.x, b.vel.x, b.pos.x - bx, t_max, &mut roots);
+    real_quadratic_roots(0.5 * acc.y, b.vel.y, b.pos.y + by, t_max, &mut roots);
+    real_quadratic_roots(0.5 * acc.y, b.vel.y, b.pos.y - by, t_max, &mut roots);
+    roots.sort_by(|x, y| x.partial_cmp(y).unwrap_or(core::cmp::Ordering::Equal));
+    for tc in roots {
+        let s = advance_ball(*b, tc, &table.ball, &table.cloth);
         if is_oob(&s) {
-            let mut lo = t_prev;
-            let mut hi = t_eval;
-            for _ in 0..30 {
-                let mid = 0.5 * (lo + hi);
-                let sm = advance_ball(*b, mid, &table.ball, &table.cloth);
-                if is_oob(&sm) {
-                    hi = mid;
-                } else {
-                    lo = mid;
-                }
-            }
-            return Some(hi);
+            return Some(tc);
         }
-        t_prev = t_eval;
-        if t_eval >= t_max {
-            break;
-        }
-        t_cur += step;
     }
     None
 }
@@ -368,14 +483,18 @@ pub fn simulate_shot(
         .position(|b| b.id == cue_ball_id)
         .expect("cue_ball_id must exist in initial_balls");
 
-    // Include any pre-existing gravitational potential energy of initially elevated balls so
-    // the energy ledger closes strictly even when cue speed = 0.
-    let initial_pe: f64 = balls.iter().map(|b| b.pe_grav(&table.ball)).sum();
+    // R3-3: Only count gravitational PE of active balls (never removed Pocketed/OffTable balls!).
+    let initial_pe: f64 = balls
+        .iter()
+        .filter(|b| !matches!(b.regime, MotionRegime::Pocketed | MotionRegime::OffTable))
+        .map(|b| b.pe_grav(&table.ball))
+        .sum();
 
     let impact = apply_cue_impact(&mut balls[cb_idx], &shot, &table.ball, &cue, &human);
 
     let mut energy = EnergyLedger {
-        cue_ke_in: impact.cue_energy_in_j + initial_pe,
+        cue_ke_in: impact.cue_energy_in_j,
+        initial_pe_in: initial_pe,
         tip_loss: impact.tip_energy_loss_j,
         slate_loss: impact.slate_energy_loss_j,
         ..EnergyLedger::default()

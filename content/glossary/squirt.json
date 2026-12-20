@@ -8,7 +8,7 @@
   "summary": {
     "plain": "When you hit the left or right side of the cue ball, the ball pushes slightly the opposite way — like nudging a marble sideways off center.",
     "practical": "Right English pushes the cue ball slightly left of your cue line (and vice versa). Low-deflection shafts have lighter tips/front ends so you have to compensate less.",
-    "technical": "Cue-ball deflection angle ψ (positive = clockwise/rightward from above) arises from lateral momentum exchange between ball mass m and effective front-end mass m_e: tan(ψ) ≈ -(2.5 a c) / (1 + m/m_e + 2.5(1 - a²)), where a is normalized horizontal offset and c = √(1 - a² - b²)."
+    "technical": "Cue-ball deflection angle ψ (positive = counterclockwise/leftward from above, +y local) arises from lateral momentum exchange between ball mass m and effective front-end mass m_e: tan(ψ) ≈ (2.5 a c) / (1 + m/m_e + 2.5(1 - a²)), where a is normalized horizontal offset and c = √(1 - a² - b²)."
   },
   "destinations": [
     { "type": "lesson", "id": "squirt-deflection", "label": "Lesson: Squirt (Cue-Ball Deflection)" },

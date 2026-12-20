@@ -19,7 +19,7 @@
       "text": {
         "plain": "Think of a heavy hammer versus a light wooden mallet: the heavy one keeps moving through a nail more easily. Pool cues work the same way — except a pool ball is already light (6 oz), so moving from an 18 oz cue to a 21 oz cue changes ball speed by only a small percentage.",
         "practical": "What changes your game dramatically more is end-mass — how heavy the first few inches behind the tip are. Lighter front ends bend away from sidespin hits cleanly instead of shoving the cue ball offline.",
-        "technical": "Because M_eff (≈ 0.512 kg at default grip 0.50 × 0.539 kg) is already ~3× ball mass m = 0.170 kg, bumping cue mass from 0.51 kg (18 oz) to 0.60 kg (21 oz) raises launch speed by only ~3–4% at equal V_c. By contrast, halving m_e from 0.018 kg to 0.009 kg nearly halves squirt angle ψ."
+        "technical": "Because M_eff (≈ 0.512 kg at default grip 0.50, effective-mass multiplier 0.95 × 0.539 kg) is already ~3× ball mass m = 0.170 kg, bumping cue mass from 0.51 kg (18 oz) to 0.60 kg (21 oz) raises launch speed by only ~3–4% at equal V_c. By contrast, halving m_e from 0.018 kg to 0.009 kg nearly halves squirt angle ψ."
       }
     },
     {

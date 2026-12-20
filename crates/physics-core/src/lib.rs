@@ -20,7 +20,8 @@ pub use calculators::{
 };
 
 pub use collisions::{
-    hit_pocket_jaw, pocket_jaws, resolve_ball_ball, resolve_ball_cushion, resolve_ball_slate,
+    hit_pocket_jaw, in_pocket_mouth_opening, is_valid_resting_ball_pos, pocket_at, pocket_jaws,
+    resolve_ball_ball, resolve_ball_cushion, resolve_ball_slate,
 };
 pub use cue_impact::apply_cue_impact;
 pub use motion::{advance_ball, classify_regime, time_to_regime_change};

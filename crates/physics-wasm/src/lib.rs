@@ -105,6 +105,7 @@ struct BallFrameDto {
 #[serde(rename_all = "camelCase")]
 struct EnergyDto {
     cue_ke_in: f64,
+    initial_pe_in: f64,
     tip_loss: f64,
     slate_loss: f64,
     ball_ball_loss: f64,
@@ -202,6 +203,7 @@ fn impact_dto(i: &ImpactReport) -> ImpactDto {
 fn energy_dto(e: &EnergyLedger) -> EnergyDto {
     EnergyDto {
         cue_ke_in: e.cue_ke_in,
+        initial_pe_in: e.initial_pe_in,
         tip_loss: e.tip_loss,
         slate_loss: e.slate_loss,
         ball_ball_loss: e.ball_ball_loss,
@@ -253,26 +255,26 @@ pub fn run_simulate_json(req_json: &str) -> Result<String, String> {
         return Err("At least one ball is required".into());
     }
     let mut seen_ids = std::collections::HashSet::with_capacity(req.balls.len());
-    let hx = table.half_length() + 0.04;
-    let hy = table.half_width() + 0.04;
-    let min_z = table.ball.radius - 1e-6;
     for b in &req.balls {
-        if !b.x.is_finite() || !b.y.is_finite() || b.z.is_some_and(|z| !z.is_finite()) {
+        let z = b.z.unwrap_or(table.ball.radius);
+        let pos = helium_physics_core::Vec3::new(b.x, b.y, z);
+        if !b.x.is_finite() || !b.y.is_finite() || !z.is_finite() {
             return Err(format!("Ball {} has non-finite coordinates", b.id));
         }
-        if b.x.abs() > hx || b.y.abs() > hy {
-            return Err(format!("Ball {} lies outside table bounds", b.id));
+        if z < table.ball.radius - 1e-6 {
+            return Err(format!("Ball {} height z={z} lies below slate", b.id));
         }
-        if let Some(z) = b.z {
-            if z < min_z {
-                return Err(format!("Ball {} height z={z} lies below slate", b.id));
-            }
+        if !helium_physics_core::is_valid_resting_ball_pos(pos, &table) {
+            return Err(format!(
+                "Ball {} position ({:.4}, {:.4}) lies inside a rail, pocket drop, or outside table bounds",
+                b.id, b.x, b.y
+            ));
         }
         if !seen_ids.insert(b.id) {
             return Err(format!("Duplicate ball id {}", b.id));
         }
     }
-    let min_dist = 2.0 * table.ball.radius - 1e-3;
+    let min_dist = 2.0 * table.ball.radius - 1e-4;
     for i in 0..req.balls.len() {
         for j in (i + 1)..req.balls.len() {
             let a = &req.balls[i];

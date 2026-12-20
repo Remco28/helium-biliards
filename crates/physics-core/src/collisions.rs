@@ -277,6 +277,30 @@ pub fn in_pocket_mouth_opening(pos: Vec3, table: &TableSpec) -> bool {
     false
 }
 
+/// Unified placement rule for active balls on a table (matches TS `rules.ts` & `validate-content.mjs`):
+/// - Finite coordinates with `z >= ball.radius - 1e-6`.
+/// - Either inside the playable bed (`|x| <= hx - R + 1e-4 && |y| <= hy - R + 1e-4`), OR
+///   resting against pocket jaws inside a pocket-mouth opening (`|x| <= hx + 0.04 && |y| <= hy + 0.04`)
+///   without already having dropped past the pocket rim (`pocket_at == None`).
+pub fn is_valid_resting_ball_pos(pos: Vec3, table: &TableSpec) -> bool {
+    if !pos.x.is_finite() || !pos.y.is_finite() || !pos.z.is_finite() {
+        return false;
+    }
+    let r = table.ball.radius;
+    if pos.z < r - 1e-6 {
+        return false;
+    }
+    let hx = table.half_length();
+    let hy = table.half_width();
+    if pos.x.abs() <= hx - r + 1e-4 && pos.y.abs() <= hy - r + 1e-4 {
+        return true;
+    }
+    pos.x.abs() <= hx + 0.04
+        && pos.y.abs() <= hy + 0.04
+        && in_pocket_mouth_opening(pos, table)
+        && pocket_at(pos, Vec3::ZERO, table).is_none()
+}
+
 /// 12 angled rubber pocket-jaw segments (8 corner + 4 side) anchoring at the exact
 /// regulation cushion nose endpoints (`corner_setback = w_c / sqrt(2)` for true 4.5 in corners).
 ///

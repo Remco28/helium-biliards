@@ -145,7 +145,10 @@ export function readCuePlacement(
 export function computeStateChecksum(state: GameState): string {
   const ballsCanon = [...state.balls]
     .sort((a, b) => a.id - b.id)
-    .map((b) => `${b.id}:${Math.round(b.x * 1e6)},${Math.round(b.y * 1e6)}`)
+    .map(
+      (b) =>
+        `${b.id}:${Math.round(b.x * 1e6)},${Math.round(b.y * 1e6)},${Math.round((b.z ?? state.table.ballRadius) * 1e6)}`,
+    )
     .join('|');
   const payload = [
     `v${state.schemaVersion}`,

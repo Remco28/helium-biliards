@@ -15,7 +15,8 @@ const SEGMENTS: Array<{ key: keyof EnergyLedger; label: string; color: string }>
 ];
 
 export function EnergyLedgerBar({ energy }: EnergyLedgerBarProps) {
-  if (!energy || energy.cueKeIn <= 1e-9) {
+  const totalIn = energy ? energy.cueKeIn + (energy.initialPeIn ?? 0) : 0;
+  if (!energy || totalIn <= 1e-9) {
     return (
       <div className="energy-ledger">
         <span className="energy-label">Energy</span>
@@ -25,13 +26,17 @@ export function EnergyLedgerBar({ energy }: EnergyLedgerBarProps) {
     );
   }
 
+  const parts: string[] = [];
+  if (energy.cueKeIn > 1e-9) parts.push(`Cue KE: ${energy.cueKeIn.toFixed(3)} J`);
+  if ((energy.initialPeIn ?? 0) > 1e-9) parts.push(`Initial PE: ${energy.initialPeIn.toFixed(3)} J`);
+
   return (
-    <div className="energy-ledger" title={`Initial energy: ${energy.cueKeIn.toFixed(3)} J`}>
+    <div className="energy-ledger" title={parts.join(' · ')}>
       <span className="energy-label">Energy</span>
       <div className="energy-track">
         {SEGMENTS.map((seg) => {
           const val = energy[seg.key];
-          const pct = Math.max(0, (val / energy.cueKeIn) * 100);
+          const pct = Math.max(0, (val / totalIn) * 100);
           if (pct < 0.3) return null;
           return (
             <div
@@ -43,7 +48,7 @@ export function EnergyLedgerBar({ energy }: EnergyLedgerBarProps) {
           );
         })}
       </div>
-      <span className="energy-total">{energy.cueKeIn.toFixed(2)} J</span>
+      <span className="energy-total">{totalIn.toFixed(2)} J</span>
     </div>
   );
 }

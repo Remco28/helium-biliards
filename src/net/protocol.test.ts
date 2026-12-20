@@ -45,6 +45,9 @@ describe('seats, bounded Lamport stamps, and full-state checksums', () => {
     expect(computeStateChecksum({ ...base, scores: [1, 0] })).not.toBe(h0);
     expect(computeStateChecksum({ ...base, foulDebt: [1, 0] })).not.toBe(h0);
     expect(computeStateChecksum({ ...base, table: { ...base.table, ballRadius: 0.03 } })).not.toBe(h0);
+    // R3-7: ball height z must affect checksum!
+    const liftedBalls = base.balls.map((b, i) => (i === 0 ? { ...b, z: 0.15 } : b));
+    expect(computeStateChecksum({ ...base, balls: liftedBalls })).not.toBe(h0);
     expect(computeStateChecksum({ ...base, balls: [...base.balls].reverse() })).toBe(h0);
   });
 });

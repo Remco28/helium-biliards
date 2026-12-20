@@ -56,7 +56,7 @@
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Same speed, same 30° contact spot (clipping the left side of the yellow ball). Adding right spin — called 'outside' spin because it sits on the outer edge away from the cut — lets both touching edges match speed like tiny gears, canceling squirt via aim adjustment so the yellow ball rides right on the 30° dashed line!",
+        "plain": "Same speed, same 30° contact spot (clipping the right side of the yellow ball). Adding right spin — called 'outside' spin because it sits on the outer edge away from the cut — lets both touching edges match speed like tiny gears, canceling squirt via aim adjustment so the yellow ball rides right on the 30° dashed line!",
         "practical": "Notice the Shot Calculator automatically compensates both throw and squirt together for any tip offset you pick.",
         "technical": "offsetA = +0.25R, aimDeg = -2.62° (cancels exact squirt), b = -0.25R, v_c = 2.2 m/s → object ball exits at 29.98° (-0.02° throw, essentially zero!)."
       },

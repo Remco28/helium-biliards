@@ -133,7 +133,7 @@ fn all_lesson_presets_simulate_cleanly_and_match_pedagogical_claims() {
         let res = simulate_preset(p);
         assert!(!res["truncated"].as_bool().unwrap(), "Preset {id} truncated before settling!");
         let energy = &res["energy"];
-        let ke_in = energy["cueKeIn"].as_f64().unwrap();
+        let ke_in = energy["cueKeIn"].as_f64().unwrap() + energy["initialPeIn"].as_f64().unwrap_or(0.0);
         let accounted = energy["tipLoss"].as_f64().unwrap()
             + energy["slateLoss"].as_f64().unwrap()
             + energy["ballBallLoss"].as_f64().unwrap()
@@ -225,4 +225,17 @@ fn all_lesson_presets_simulate_cleanly_and_match_pedagogical_claims() {
     assert!(results["tip-flat-demo"]["impact"]["miscued"].as_bool().unwrap());
     assert!(results["qa-follow-through-draw"]["impact"]["miscueRatio"].as_f64().unwrap() < 0.90);
     assert!(find_ball(&results["clock-draw-demo"], 0)["pos"][0].as_f64().unwrap() < -0.15);
+
+    // 11) R3-4 / R3-6: Unified WASM placement validation rejects rail interior, 0.85 mm overlap,
+    // pocket drop hole center, and z below slate, while keeping jaw-resting mouth ball valid.
+    let rail_ball = r#"{"balls":[{"id":0,"x":0.5,"y":0.65}],"cueBallId":0,"shot":{"aimRad":0,"elevationRad":0,"offsetA":0,"offsetB":0,"cueSpeedMps":0}}"#;
+    assert!(run_simulate_json(rail_ball).is_err(), "Ball inside solid rail (0.5, 0.65) must be rejected");
+    let overlap_balls = r#"{"balls":[{"id":0,"x":0,"y":0},{"id":1,"x":0.0563,"y":0}],"cueBallId":0,"shot":{"aimRad":0,"elevationRad":0,"offsetA":0,"offsetB":0,"cueSpeedMps":0}}"#;
+    assert!(run_simulate_json(overlap_balls).is_err(), "0.85 mm overlapping balls must be rejected");
+    let pocket_center = r#"{"balls":[{"id":0,"x":0,"y":0.657}],"cueBallId":0,"shot":{"aimRad":0,"elevationRad":0,"offsetA":0,"offsetB":0,"cueSpeedMps":0}}"#;
+    assert!(run_simulate_json(pocket_center).is_err(), "Side-pocket center (0, 0.657) must be rejected");
+    let jaw_ball = r#"{"balls":[{"id":0,"x":1.246162,"y":0.598314}],"cueBallId":0,"shot":{"aimRad":0,"elevationRad":0,"offsetA":0,"offsetB":0,"cueSpeedMps":0}}"#;
+    assert!(run_simulate_json(jaw_ball).is_ok(), "Jaw-resting corner mouth ball must remain accepted");
+    let low_z = r#"{"balls":[{"id":0,"x":0,"y":0,"z":0.028525}],"cueBallId":0,"shot":{"aimRad":0,"elevationRad":0,"offsetA":0,"offsetB":0,"cueSpeedMps":0}}"#;
+    assert!(run_simulate_json(low_z).is_err(), "R3-6: z = 0.028525 below slate must be rejected");
 }

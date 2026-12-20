@@ -420,7 +420,10 @@ pub struct SimEvent {
 /// Full energy accounting ledger for a shot (J).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct EnergyLedger {
+    /// Kinetic energy delivered by the cue strike (0 when cue speed = 0).
     pub cue_ke_in: f64,
+    /// Gravitational potential energy of active elevated balls at t = 0.
+    pub initial_pe_in: f64,
     pub tip_loss: f64,
     pub slate_loss: f64,
     pub ball_ball_loss: f64,
@@ -428,6 +431,13 @@ pub struct EnergyLedger {
     pub cloth_loss: f64,
     pub pocket_loss: f64,
     pub final_energy: f64,
+}
+
+impl EnergyLedger {
+    #[inline]
+    pub fn total_in(&self) -> f64 {
+        self.cue_ke_in + self.initial_pe_in
+    }
 }
 
 /// Immutable result of simulating one shot from strike until all balls rest.

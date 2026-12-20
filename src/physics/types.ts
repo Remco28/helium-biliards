@@ -78,6 +78,7 @@ export interface BallFrame {
 
 export interface EnergyLedger {
   cueKeIn: number;
+  initialPeIn: number;
   tipLoss: number;
   slateLoss: number;
   ballBallLoss: number;

@@ -41,6 +41,7 @@ function makeSim(
     events,
     energy: {
       cueKeIn: 1,
+      initialPeIn: 0,
       tipLoss: 0.1,
       slateLoss: 0,
       ballBallLoss: 0,
@@ -271,6 +272,15 @@ describe('9-ball, 10-ball, 14.1, one-pocket, bank-pool & serialization', () => {
     expect(parseGameState(JSON.stringify({ ...v2, groups: ['solids', 'solids'] }))).toBeNull();
     expect(parseGameState(JSON.stringify({ ...v2, balls: [{ id: 0, x: 0, y: 0, z: 'bad' }] }))).toBeNull();
     expect(parseGameState(JSON.stringify({ ...v2, balls: [{ id: 0, x: 1.246162, y: 0.598314 }] }))).not.toBeNull();
+    // R3-5 / R3-6: Reject negative cushion, zero pocket width, ball 15 in 9-ball, missing CB,
+    // side-pocket drop center (0, 0.657), and z = 0.028525 (matching WASM strictly!).
+    const tbl = v2.table as Record<string, number>;
+    expect(parseGameState(JSON.stringify({ ...v2, table: { ...tbl, cushionNoseHeight: -0.01 } }))).toBeNull();
+    expect(parseGameState(JSON.stringify({ ...v2, table: { ...tbl, sidePocketMouth: 0 } }))).toBeNull();
+    expect(parseGameState(JSON.stringify({ ...v2, balls: [{ id: 0, x: 0, y: 0 }, { id: 15, x: 0.4, y: 0 }] }))).toBeNull();
+    expect(parseGameState(JSON.stringify({ ...v2, balls: [{ id: 1, x: 0, y: 0 }] }))).toBeNull();
+    expect(parseGameState(JSON.stringify({ ...v2, balls: [{ id: 0, x: 0, y: 0.657 }] }))).toBeNull();
+    expect(parseGameState(JSON.stringify({ ...v2, balls: [{ id: 0, x: 0, y: 0, z: 0.028525 }] }))).toBeNull();
     const { foulDebt: _drop, ...v1Rest } = v2;
     expect(parseGameState(JSON.stringify({ ...v1Rest, schemaVersion: 1 }))?.foulDebt).toEqual([0, 0]);
   });
