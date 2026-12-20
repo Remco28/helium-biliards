@@ -25,8 +25,8 @@ const BALL_COLORS: Record<number, string> = {
  * Uses fine pseudo-random micro-grain (ZERO diagonal moiré banding!).
  */
 export function createClothTexture(): THREE.CanvasTexture {
-  const w = 1024;
-  const h = 512;
+  const w = 2048;
+  const h = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -34,24 +34,25 @@ export function createClothTexture(): THREE.CanvasTexture {
 
   const img = ctx.createImageData(w, h);
   const data = img.data;
-  // Base Simonis 860 Tournament Blue: #205c78 (32, 92, 120).
+  // Base Simonis 860 Tournament Blue: #205c78 (32, 92, 120) with tight fine worsted wool grain
+  // (~1.24 mm/texel, mild amplitude to prevent blocky/rippled close-up artifacts in Shot 10).
   let seed = 1337;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 0xffffffff;
   };
   for (let i = 0; i < data.length; i += 4) {
-    const n = (rand() - 0.5) * 9;
+    const n = (rand() - 0.5) * 6;
     data[i] = Math.max(0, Math.min(255, 32 + n));
-    data[i + 1] = Math.max(0, Math.min(255, 92 + n * 1.1));
-    data[i + 2] = Math.max(0, Math.min(255, 120 + n * 1.1));
+    data[i + 1] = Math.max(0, Math.min(255, 92 + n * 1.05));
+    data[i + 2] = Math.max(0, Math.min(255, 120 + n * 1.05));
     data[i + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
 
   // Subtle head string (exact 25% of playing length L = -L/4).
   ctx.strokeStyle = 'rgba(232, 240, 246, 0.28)';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(w * 0.25, 0);
   ctx.lineTo(w * 0.25, h);
@@ -64,10 +65,10 @@ export function createClothTexture(): THREE.CanvasTexture {
     ctx.fillStyle = fill;
     ctx.fill();
   };
-  drawSpot(w * 0.25, h * 0.5, 4.2, 'rgba(232, 240, 246, 0.52)');
-  drawSpot(w * 0.5, h * 0.5, 3.0, 'rgba(232, 240, 246, 0.28)');
-  drawSpot(w * 0.75, h * 0.5, 6.0, '#111417');
-  drawSpot(w * 0.75, h * 0.5, 2.0, '#e5e9ee');
+  drawSpot(w * 0.25, h * 0.5, 8.4, 'rgba(232, 240, 246, 0.52)');
+  drawSpot(w * 0.5, h * 0.5, 6.0, 'rgba(232, 240, 246, 0.28)');
+  drawSpot(w * 0.75, h * 0.5, 12.0, '#111417');
+  drawSpot(w * 0.75, h * 0.5, 4.0, '#e5e9ee');
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
