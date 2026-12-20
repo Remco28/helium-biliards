@@ -93,6 +93,26 @@ function makeCornerJawsXZ(sx: number, syPhys: number, hx: number, hy: number, dc
   return [jaws, toXZ(a1x, a1y), toXZ(b1x, b1y)];
 }
 
+/**
+ * Intersect ray/segment `a -> b` with circle `(cx, cz, r)`, returning `t in [0, 1]` where it crosses.
+ */
+function segCircleHitT(a: XZ, b: XZ, cx: number, cz: number, r: number): number {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const fx = a.x - cx;
+  const fz = a.z - cz;
+  const qa = dx * dx + dz * dz;
+  const qb = 2 * (fx * dx + fz * dz);
+  const qc = fx * fx + fz * fz - r * r;
+  const disc = Math.max(0, qb * qb - 4 * qa * qc);
+  const s = Math.sqrt(disc);
+  const t1 = (-qb - s) / (2 * qa);
+  const t2 = (-qb + s) / (2 * qa);
+  if (t1 >= 0 && t1 <= 1) return t1;
+  if (t2 >= 0 && t2 <= 1) return t2;
+  return Math.max(0, Math.min(1, t1));
+}
+
 /** Sample a circular arc around `(cx, cz)` from angle `a0` to `a1` (XZ plane: `x = cos, z = sin`). */
 function sampleArc(cx: number, cz: number, r: number, a0: number, a1: number, steps = 12): XZ[] {
   const pts: XZ[] = [];
@@ -101,6 +121,20 @@ function sampleArc(cx: number, cz: number, r: number, a0: number, a1: number, st
     pts.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r });
   }
   return pts;
+}
+
+/**
+ * Sample the INNER pocket capture arc (sweeping toward the table center) between two points on
+ * the capture circle `(pk.cx, pk.cz, r)`.
+ */
+function sampleInnerPocketArc(pk: PocketSpec, p0: XZ, p1: XZ, r: number, steps = 12): XZ[] {
+  const a0 = Math.atan2(p0.z - pk.cz, p0.x - pk.cx);
+  const a1 = Math.atan2(p1.z - pk.cz, p1.x - pk.cx);
+  // Pick the shorter angular arc (which always faces inward across the pocket throat!).
+  let d = a1 - a0;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return sampleArc(pk.cx, pk.cz, r, a0, a0 + d, steps);
 }
 
 /**
@@ -209,10 +243,18 @@ export function buildTableFootprint(geom: TableGeometry): TableFootprint {
     },
   ];
 
-  // Continuous closed 2D cushion+jaw polygons (back edge extends all the way to the walnut wood face
-  // at `±(hx + cushionThick)` / `±(hy + cushionThick)` with zero gaps!).
+  // Continuous closed 2D cushion+jaw polygons (back corners extend precisely to the walnut circle
+  // cutout intersection `±dxS` / `±dxC` / `±dzC` along `±backX/±backZ` — ZERO gap, G4! — while
+  // keeping all 12 physics jaw endpoints 100% unchanged!).
   const backX = hx + cushionThick;
   const backZ = hy + cushionThick;
+  const rc = geom.cornerDropRadius;
+  const rs = geom.sideDropRadius;
+  const dzC = Math.sqrt(Math.max(0, rc * rc - (backX - (hx + co)) ** 2));
+  const dxC = Math.sqrt(Math.max(0, rc * rc - (backZ - (hy + co)) ** 2));
+  const dxS = Math.sqrt(Math.max(0, rs * rs - (backZ - (hy + so)) ** 2));
+  const cBackX = hx + co - dxC;
+  const cBackZ = hy + co - dzC;
 
   const rails: RailSection[] = [
     // Far-Left long cushion (-z side, x in [-hx+dc .. -sh])
@@ -222,8 +264,8 @@ export function buildTableFootprint(geom: TableGeometry): TableFootprint {
         pt(-(hx - dc), hy),
         pt(-sh, hy),
         sFar.left[1],
-        { x: sFar.left[1].x, z: -backZ },
-        { x: cTL[1].x, z: -backZ },
+        { x: -dxS, z: -backZ },
+        { x: -cBackX, z: -backZ },
         cTL[1],
       ],
       noseStart: pt(-(hx - dc), hy),
@@ -239,8 +281,8 @@ export function buildTableFootprint(geom: TableGeometry): TableFootprint {
         pt(sh, hy),
         pt(hx - dc, hy),
         cTR[1],
-        { x: cTR[1].x, z: -backZ },
-        { x: sFar.right[1].x, z: -backZ },
+        { x: cBackX, z: -backZ },
+        { x: dxS, z: -backZ },
         sFar.right[1],
       ],
       noseStart: pt(sh, hy),
@@ -256,8 +298,8 @@ export function buildTableFootprint(geom: TableGeometry): TableFootprint {
         pt(-sh, -hy),
         pt(-(hx - dc), -hy),
         cBL[1],
-        { x: cBL[1].x, z: backZ },
-        { x: sNear.left[1].x, z: backZ },
+        { x: -cBackX, z: backZ },
+        { x: -dxS, z: backZ },
         sNear.left[1],
       ],
       noseStart: pt(-(hx - dc), -hy),
@@ -273,8 +315,8 @@ export function buildTableFootprint(geom: TableGeometry): TableFootprint {
         pt(hx - dc, -hy),
         pt(sh, -hy),
         sNear.right[1],
-        { x: sNear.right[1].x, z: backZ },
-        { x: cBR[1].x, z: backZ },
+        { x: dxS, z: backZ },
+        { x: cBackX, z: backZ },
         cBR[1],
       ],
       noseStart: pt(sh, -hy),
@@ -290,8 +332,8 @@ export function buildTableFootprint(geom: TableGeometry): TableFootprint {
         pt(-hx, -(hy - dc)),
         pt(-hx, hy - dc),
         cTL[2],
-        { x: -backX, z: cTL[2].z },
-        { x: -backX, z: cBL[2].z },
+        { x: -backX, z: -cBackZ },
+        { x: -backX, z: cBackZ },
         cBL[2],
       ],
       noseStart: pt(-hx, -(hy - dc)),
@@ -307,8 +349,8 @@ export function buildTableFootprint(geom: TableGeometry): TableFootprint {
         pt(hx, hy - dc),
         pt(hx, -(hy - dc)),
         cBR[2],
-        { x: backX, z: cBR[2].z },
-        { x: backX, z: cTR[2].z },
+        { x: backX, z: cBackZ },
+        { x: backX, z: -cBackZ },
         cTR[2],
       ],
       noseStart: pt(hx, hy - dc),
@@ -322,13 +364,7 @@ export function buildTableFootprint(geom: TableGeometry): TableFootprint {
   // ---------------------------------------------------------------------------------------------
   // 1) Walnut rail INNER CUTOUT (`railInnerCut`): simple rectangle `[-backX,+backX] × [-backZ,+backZ]`
   //    with 6 exact analytical outward circular pocket bites (`r = dropRadius`).
-  //    ZERO self-intersections, ZERO jaw crossovers, watertight with `pocketLeatherMat` drop liners!
   // ---------------------------------------------------------------------------------------------
-  const rc = geom.cornerDropRadius;
-  const rs = geom.sideDropRadius;
-  const dzC = Math.sqrt(Math.max(0, rc * rc - (backX - (hx + co)) ** 2)); // corner intersection offset along axis
-  const dxC = Math.sqrt(Math.max(0, rc * rc - (backZ - (hy + co)) ** 2));
-  const dxS = Math.sqrt(Math.max(0, rs * rs - (backZ - (hy + so)) ** 2));
 
   // Compute exact outer circular arc angles (XZ plane) for each pocket circle cutting the wood rail.
   const angSideFarL = Math.atan2(-backZ - pockets[4].cz, -dxS - pockets[4].cx); // ~ -2.600 rad
@@ -367,72 +403,65 @@ export function buildTableFootprint(geom: TableGeometry): TableFootprint {
 
   // ---------------------------------------------------------------------------------------------
   // 2) Slate & cloth playing bed (`bedOutline`): extends under all 6 cushions to `±backX/±backZ`
-  //    (zero exposed sub-bed strip, F1!), with 6 clean INWARD throat cutouts stopping strictly at
-  //    the `collisions.rs` `past_mouth` drop lines so ZERO blue cloth covers any pocket well!
+  //    (zero exposed sub-bed strip, F1!), with exact G2 circle/mouth/jaw intersection cutouts:
+  //    - Corners: exact capture circle arc (`r = 0.064`) between the two jaw∩circle intersections!
+  //    - Sides: exact `past_mouth` chord `|z| = hy - 0.002` (`0.633`) clipped to side capture circle!
   // ---------------------------------------------------------------------------------------------
   const lerpXZ = (a: XZ, b: XZ, t: number): XZ => ({
     x: a.x + (b.x - a.x) * t,
     z: a.z + (b.z - a.z) * t,
   });
-  // Exact parameter along corner jaw where |x| + |z| hits `hx + hy - dc + 0.012` (collisions.rs:250).
-  const cornerDropT = (a0: XZ, a1: XZ): number => {
-    const target = hx + hy - dc + 0.012;
-    const s0 = Math.abs(a0.x) + Math.abs(a0.z);
-    const s1 = Math.abs(a1.x) + Math.abs(a1.z);
-    return Math.max(0, Math.min(0.6, (target - s0) / Math.max(1e-9, s1 - s0)));
+  const cornerCircleCut = (pk: PocketSpec, jA: [XZ, XZ], jB: [XZ, XZ]): XZ[] => {
+    const pA = lerpXZ(jA[0], jA[1], segCircleHitT(jA[0], jA[1], pk.cx, pk.cz, rc));
+    const pB = lerpXZ(jB[0], jB[1], segCircleHitT(jB[0], jB[1], pk.cx, pk.cz, rc));
+    return sampleInnerPocketArc(pk, pA, pB, rc, 12);
   };
-
-  const cTLd0 = lerpXZ(cTL[0][0][0], cTL[0][0][1], cornerDropT(cTL[0][0][0], cTL[0][0][1]));
-  const cTLd1 = lerpXZ(cTL[0][1][0], cTL[0][1][1], cornerDropT(cTL[0][1][0], cTL[0][1][1]));
-  const cTRd0 = lerpXZ(cTR[0][0][0], cTR[0][0][1], cornerDropT(cTR[0][0][0], cTR[0][0][1]));
-  const cTRd1 = lerpXZ(cTR[0][1][0], cTR[0][1][1], cornerDropT(cTR[0][1][0], cTR[0][1][1]));
-  const cBRd0 = lerpXZ(cBR[0][0][0], cBR[0][0][1], cornerDropT(cBR[0][0][0], cBR[0][0][1]));
-  const cBRd1 = lerpXZ(cBR[0][1][0], cBR[0][1][1], cornerDropT(cBR[0][1][0], cBR[0][1][1]));
-  const cBLd0 = lerpXZ(cBL[0][0][0], cBL[0][0][1], cornerDropT(cBL[0][0][0], cBL[0][0][1]));
-  const cBLd1 = lerpXZ(cBL[0][1][0], cBL[0][1][1], cornerDropT(cBL[0][1][0], cBL[0][1][1]));
+  // Side drop chord at |z| = hy - 0.002 (collisions.rs:248), clipped to side capture circle radius `rs`.
+  const sideChordZ = hy - 0.002;
+  const sideChordHalfX = Math.sqrt(Math.max(0, rs * rs - (hy + so - sideChordZ) ** 2)); // ~0.06148 m
 
   const bedOutline: XZ[] = [
-    // Far-left under cushion -> far side pocket 4 notch (inward throat stops right at z = -hy)
-    { x: cTL[1].x, z: -backZ },
-    { x: sFar.left[1].x, z: -backZ },
+    // Far-left under cushion -> far side pocket 4 exact drop chord (z = -0.633, |x| <= 0.06148)
+    { x: -cBackX, z: -backZ },
+    { x: -dxS, z: -backZ },
     sFar.left[1],
     pt(-sh, hy),
+    { x: -sideChordHalfX, z: -sideChordZ },
+    { x: sideChordHalfX, z: -sideChordZ },
     pt(sh, hy),
     sFar.right[1],
-    { x: sFar.right[1].x, z: -backZ },
-    // Far-right -> top-right corner pocket 5 notch
-    { x: cTR[1].x, z: -backZ },
+    { x: dxS, z: -backZ },
+    // Far-right -> top-right corner pocket 5 exact circle cutout (jaw∩circle -> inner arc -> jaw∩circle)
+    { x: cBackX, z: -backZ },
     cTR[1],
-    cTRd0,
-    cTRd1,
+    ...cornerCircleCut(pockets[5], cTR[0][0], cTR[0][1]),
     cTR[2],
-    { x: backX, z: cTR[2].z },
-    // Foot rail -> bottom-right corner pocket 2 notch
-    { x: backX, z: cBR[2].z },
+    { x: backX, z: -cBackZ },
+    // Foot rail -> bottom-right corner pocket 2 exact circle cutout
+    { x: backX, z: cBackZ },
     cBR[2],
-    cBRd1,
-    cBRd0,
+    ...cornerCircleCut(pockets[2], cBR[0][1], cBR[0][0]),
     cBR[1],
-    { x: cBR[1].x, z: backZ },
-    // Near-right -> near side pocket 1 notch (stops right at z = +hy)
-    { x: sNear.right[1].x, z: backZ },
+    { x: cBackX, z: backZ },
+    // Near-right -> near side pocket 1 exact drop chord (z = +0.633)
+    { x: dxS, z: backZ },
     sNear.right[1],
     pt(sh, -hy),
+    { x: sideChordHalfX, z: sideChordZ },
+    { x: -sideChordHalfX, z: sideChordZ },
     pt(-sh, -hy),
     sNear.left[1],
-    { x: sNear.left[1].x, z: backZ },
-    // Near-left -> bottom-left corner pocket 0 notch
-    { x: cBL[1].x, z: backZ },
+    { x: -dxS, z: backZ },
+    // Near-left -> bottom-left corner pocket 0 exact circle cutout
+    { x: -cBackX, z: backZ },
     cBL[1],
-    cBLd0,
-    cBLd1,
+    ...cornerCircleCut(pockets[0], cBL[0][0], cBL[0][1]),
     cBL[2],
-    { x: -backX, z: cBL[2].z },
-    // Head rail -> top-left corner pocket 3 notch
-    { x: -backX, z: cTL[2].z },
+    { x: -backX, z: cBackZ },
+    // Head rail -> top-left corner pocket 3 exact circle cutout
+    { x: -backX, z: -cBackZ },
     cTL[2],
-    cTLd1,
-    cTLd0,
+    ...cornerCircleCut(pockets[3], cTL[0][1], cTL[0][0]),
     cTL[1],
   ];
 
@@ -456,8 +485,30 @@ export function buildTableFootprint(geom: TableGeometry): TableFootprint {
 }
 
 /**
+ * Exact supported-slate predicate matching `collisions.rs` `pocket_at` & playing bed (`P2`, `O4`):
+ * true when Physics XY `(x, y)` lies inside the bed and NOT inside any pocket drop region.
+ */
+export function isOverSupportedBed(x: number, y: number, fp: TableFootprint, inset = 0): boolean {
+  if (Math.abs(x) > fp.hx - inset || Math.abs(y) > fp.hy - inset) {
+    // Allow tiny pocket-mouth shelf before entering a capture circle.
+    if (Math.abs(x) > fp.hx + 0.04 || Math.abs(y) > fp.hy + 0.04) return false;
+  }
+  const z = -y;
+  for (const pk of fp.pockets) {
+    const dist = Math.hypot(x - pk.cx, z - pk.cz);
+    if (dist <= pk.dropRadius + inset) {
+      const pastMouth = pk.isSide
+        ? Math.abs(y) >= fp.hy - 0.002 - inset
+        : Math.abs(x) + Math.abs(y) >= fp.hx + fp.hy - fp.dc + 0.012 - inset;
+      if (pastMouth) return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Clip a 2D ray in Physics XY (`p + t * dir`, `t >= 0`) strictly to the playable cushion-center
- * rectangle `[-hx + R, hx - R] × [-hy + R, hy - R]`, returning exact hit parameter `t >= 0`.
+ * rectangle `[-hx + R, hx - R] × [-hy + R, hy - R]`, gracefully handling origins inside a pocket mouth (`O4`).
  */
 export function clipRayToPlayBed(
   px: number,
@@ -469,17 +520,34 @@ export function clipRayToPlayBed(
 ): number {
   const bx = geom.length * 0.5 - geom.ballRadius;
   const by = geom.width * 0.5 - geom.ballRadius;
-  let tMax = maxDist;
-  if (dx > 1e-8) tMax = Math.min(tMax, (bx - px) / dx);
-  else if (dx < -1e-8) tMax = Math.min(tMax, (-bx - px) / dx);
-  if (dy > 1e-8) tMax = Math.min(tMax, (by - py) / dy);
-  else if (dy < -1e-8) tMax = Math.min(tMax, (-by - py) / dy);
-  return Math.max(0, tMax);
+  let t0 = 0;
+  let t1 = maxDist;
+  const clip = (p: number, q: number): boolean => {
+    if (Math.abs(p) < 1e-12) return q >= 0;
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return false;
+      if (r < t1) t1 = r;
+    }
+    return true;
+  };
+  if (
+    !clip(-dx, px + bx) ||
+    !clip(dx, bx - px) ||
+    !clip(-dy, py + by) ||
+    !clip(dy, by - py)
+  ) {
+    return 0;
+  }
+  return Math.max(0, t1);
 }
 
 /**
- * Clip a 2D segment in Physics XY `[p0, p1]` to the exact playable bed perimeter `[-hx, hx] × [-hy, hy]`
- * so tangent bars and OB exit rays never spill across pocket cavities or wood rails.
+ * Clip a 2D segment in Physics XY `[p0, p1]` to the exact supported bed (excluding pocket drop
+ * mouths, `O4`) by clipping to `[-hx, hx] × [-hy, hy]` and trimming ends outside `isOverSupportedBed`.
  */
 export function clipLineToBed(
   x0: number,
@@ -487,6 +555,7 @@ export function clipLineToBed(
   x1: number,
   y1: number,
   geom: TableGeometry,
+  fp?: TableFootprint,
 ): [{ x: number; y: number }, { x: number; y: number }] | null {
   const bx = geom.length * 0.5 - geom.ballRadius * 0.25;
   const by = geom.width * 0.5 - geom.ballRadius * 0.25;
@@ -514,8 +583,25 @@ export function clipLineToBed(
   ) {
     return null;
   }
-  return [
-    { x: x0 + dx * t0, y: y0 + dy * t0 },
-    { x: x0 + dx * t1, y: y0 + dy * t1 },
-  ];
+  let a = { x: x0 + dx * t0, y: y0 + dy * t0 };
+  let b = { x: x0 + dx * t1, y: y0 + dy * t1 };
+  if (fp) {
+    // Trim outward toward the interior along the segment whenever an endpoint sits over a pocket cutout.
+    const steps = 64;
+    const stepTrim = (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      if (isOverSupportedBed(from.x, from.y, fp, 0)) return from;
+      for (let i = 1; i <= steps; i++) {
+        const u = i / steps;
+        const p = { x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u };
+        if (isOverSupportedBed(p.x, p.y, fp, 0)) return p;
+      }
+      return from;
+    };
+    const a2 = stepTrim(a, b);
+    const b2 = stepTrim(b, a);
+    if (!isOverSupportedBed(a2.x, a2.y, fp, 0) || !isOverSupportedBed(b2.x, b2.y, fp, 0)) return null;
+    a = a2;
+    b = b2;
+  }
+  return [a, b];
 }

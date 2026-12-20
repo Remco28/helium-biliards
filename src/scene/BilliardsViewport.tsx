@@ -14,6 +14,7 @@ import {
   buildTableFootprint,
   clipLineToBed,
   clipRayToPlayBed,
+  isOverSupportedBed,
   type RailSection,
   type TableFootprint,
 } from './tableGeometry';
@@ -101,8 +102,8 @@ function createCrashTestDiscTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Deduplicated GPU disposal helper for any Three.js object subtree. */
-function disposeObjectTree(root: THREE.Object3D): void {
+/** Deduplicated GPU disposal helper for any Three.js object subtree (`P5`: preserves viewport-shared textures). */
+function disposeObjectTree(root: THREE.Object3D, skipTextures?: Set<THREE.Texture>): void {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
@@ -117,7 +118,7 @@ function disposeObjectTree(root: THREE.Object3D): void {
     for (const m of mats) {
       materials.add(m);
       for (const value of Object.values(m)) {
-        if (value instanceof THREE.Texture) {
+        if (value instanceof THREE.Texture && !skipTextures?.has(value)) {
           textures.add(value);
         }
       }
@@ -219,17 +220,41 @@ function fitDirectionalShadowCamera(
   cam.updateProjectionMatrix();
 }
 
-/** Build a solid 3D cylindrical/conical arrow with renderOrder above path tubes. */
-function buildSolidArrow(color: number, shaftR: number, headR: number, headLen: number): THREE.Group {
+/** Build a solid 3D cylindrical/conical arrow with optional translucent x-ray copy for occluded spin axes (`O6`). */
+function buildSolidArrow(
+  color: number,
+  shaftR: number,
+  headR: number,
+  headLen: number,
+  withXray = false,
+): THREE.Group {
   const group = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ color, depthWrite: true });
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(shaftR, shaftR, 1, 14), mat);
+  const shaftGeo = new THREE.CylinderGeometry(shaftR, shaftR, 1, 14);
+  const headGeo = new THREE.ConeGeometry(headR, headLen, 16);
+  const shaft = new THREE.Mesh(shaftGeo, mat);
   shaft.name = 'shaft';
   shaft.renderOrder = 12;
-  const head = new THREE.Mesh(new THREE.ConeGeometry(headR, headLen, 16), mat);
+  const head = new THREE.Mesh(headGeo, mat);
   head.name = 'head';
   head.renderOrder = 12;
   group.add(shaft, head);
+  if (withXray) {
+    const xrayMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.28,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const xShaft = new THREE.Mesh(shaftGeo, xrayMat);
+    xShaft.name = 'xShaft';
+    xShaft.renderOrder = 11;
+    const xHead = new THREE.Mesh(headGeo, xrayMat);
+    xHead.name = 'xHead';
+    xHead.renderOrder = 11;
+    group.add(xShaft, xHead);
+  }
   group.userData = { headLen };
   return group;
 }
@@ -242,8 +267,139 @@ function updateSolidArrow(arrow: THREE.Group, origin: THREE.Vector3, dir: THREE.
   shaft.scale.set(1, shaftLen, 1);
   shaft.position.set(0, shaftLen / 2, 0);
   head.position.set(0, shaftLen + headLen / 2, 0);
+  const xShaft = arrow.getObjectByName('xShaft') as THREE.Mesh | undefined;
+  const xHead = arrow.getObjectByName('xHead') as THREE.Mesh | undefined;
+  if (xShaft && xHead) {
+    xShaft.scale.set(1, shaftLen, 1);
+    xShaft.position.set(0, shaftLen / 2, 0);
+    xHead.position.set(0, shaftLen + headLen / 2, 0);
+  }
   arrow.position.copy(origin);
   arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+}
+
+/**
+ * Build a rotation-minimizing (parallel-transported) smooth tube geometry with zero Frenet twist
+ * and closed spherical joint/end caps (`O1`), eliminating open cut ends & dark seam notches in `10/11`.
+ */
+function buildParallelTransportTube(
+  pts: THREE.Vector3[],
+  radius: number,
+  radialSegs = 10,
+): THREE.BufferGeometry {
+  const n = pts.length;
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  // Compute smoothed tangent at each vertex.
+  const tangents: THREE.Vector3[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = new THREE.Vector3();
+    if (i === 0) t.subVectors(pts[1], pts[0]);
+    else if (i === n - 1) t.subVectors(pts[n - 1], pts[n - 2]);
+    else {
+      const a = new THREE.Vector3().subVectors(pts[i], pts[i - 1]).normalize();
+      const b = new THREE.Vector3().subVectors(pts[i + 1], pts[i]).normalize();
+      t.addVectors(a, b);
+      if (t.lengthSq() < 1e-8) t.copy(a);
+    }
+    if (t.lengthSq() < 1e-12) t.set(1, 0, 0);
+    tangents.push(t.normalize());
+  }
+
+  // Parallel-transport initial normal along the polyline.
+  const ref = Math.abs(tangents[0].y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  let normal = new THREE.Vector3().crossVectors(tangents[0], ref).normalize();
+  let binormal = new THREE.Vector3().crossVectors(tangents[0], normal).normalize();
+
+  for (let i = 0; i < n; i++) {
+    if (i > 0) {
+      const q = new THREE.Quaternion().setFromUnitVectors(tangents[i - 1], tangents[i]);
+      normal = normal.clone().applyQuaternion(q).normalize();
+      binormal = new THREE.Vector3().crossVectors(tangents[i], normal).normalize();
+    }
+    const p = pts[i];
+    for (let j = 0; j < radialSegs; j++) {
+      const a = (j / radialSegs) * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      positions.push(
+        p.x + (normal.x * c + binormal.x * s) * radius,
+        p.y + (normal.y * c + binormal.y * s) * radius,
+        p.z + (normal.z * c + binormal.z * s) * radius,
+      );
+    }
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const r0 = i * radialSegs;
+    const r1 = (i + 1) * radialSegs;
+    for (let j = 0; j < radialSegs; j++) {
+      const jn = (j + 1) % radialSegs;
+      indices.push(r0 + j, r1 + j, r1 + jn, r0 + j, r1 + jn, r0 + jn);
+    }
+  }
+  // Flat closed end caps sealing start and end rings cleanly.
+  const startCenterIdx = positions.length / 3;
+  positions.push(pts[0].x, pts[0].y, pts[0].z);
+  const endCenterIdx = positions.length / 3;
+  positions.push(pts[n - 1].x, pts[n - 1].y, pts[n - 1].z);
+  const lastRing = (n - 1) * radialSegs;
+  for (let j = 0; j < radialSegs; j++) {
+    const jn = (j + 1) % radialSegs;
+    indices.push(startCenterIdx, jn, j);
+    indices.push(endCenterIdx, lastRing + j, lastRing + jn);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Build a flush capped curved brass casting ribbon sitting cleanly at `y <= railH + 0.0008` (`G5`, A2). */
+function buildFlushBrassCastingGeometry(
+  cx: number,
+  cz: number,
+  rIn: number,
+  rOut: number,
+  aStart: number,
+  aEnd: number,
+  yBot: number,
+  yTop: number,
+  segs = 20,
+): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const pushQuad = (a: number[], b: number[], c: number[], d: number[]) => {
+    pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  };
+  const pt = (r: number, a: number, y: number) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
+
+  for (let s = 0; s < segs; s++) {
+    const a0 = aStart + ((aEnd - aStart) * s) / segs;
+    const a1 = aStart + ((aEnd - aStart) * (s + 1)) / segs;
+    const ib0 = pt(rIn, a0, yBot);
+    const ib1 = pt(rIn, a1, yBot);
+    const it0 = pt(rIn, a0, yTop);
+    const it1 = pt(rIn, a1, yTop);
+    const ob0 = pt(rOut, a0, yBot);
+    const ob1 = pt(rOut, a1, yBot);
+    const ot0 = pt(rOut, a0, yTop);
+    const ot1 = pt(rOut, a1, yTop);
+    // Top face (+Y), bottom face (-Y), inner wall (facing pocket center), outer wall (facing wood).
+    pushQuad(it0, it1, ot1, ot0);
+    pushQuad(ob0, ob1, ib1, ib0);
+    pushQuad(ib0, ib1, it1, it0);
+    pushQuad(ob1, ob0, ot0, ot1);
+  }
+  // Closed flat end caps sealing both ends cleanly against the straight cushion edge!
+  pushQuad(pt(rIn, aStart, yBot), pt(rIn, aStart, yTop), pt(rOut, aStart, yTop), pt(rOut, aStart, yBot));
+  pushQuad(pt(rOut, aEnd, yBot), pt(rOut, aEnd, yTop), pt(rIn, aEnd, yTop), pt(rIn, aEnd, yBot));
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /** Convert an XZ polygon into a Three.js `Shape` in XY (`x = p.x, y = -p.z`) so `rotateX(-PI/2)` restores exact XZ. */
@@ -257,8 +413,15 @@ function shapeFromXZ(pts: Array<{ x: number; z: number }>): THREE.Shape {
   return s;
 }
 
-/** Build a single continuous mitered K-55 cushion prism from a `RailSection` (`F9`, `T1`). */
-function buildMiteredCushionGeometry(rail: RailSection, fp: TableFootprint): THREE.BufferGeometry {
+/**
+ * Build a single continuous mitered K-55 cushion prism AND exact-triangle jaw-facing pads
+ * from a `RailSection` (`F9`, `T1`, `G3`). Reusing the exact lower/upper quad triangles ensures
+ * zero nonplanar diagonal mismatch and zero dark corner slit!
+ */
+function buildMiteredCushionGeometry(
+  rail: RailSection,
+  fp: TableFootprint,
+): { cushionGeo: THREE.BufferGeometry; jawFacingGeo: THREE.BufferGeometry } {
   // rail.cushionPoly = [noseStart, noseEnd, jawEndB, backB, backA, jawEndA]
   const [nA, nB, jB, bB, bA, jA] = rail.cushionPoly;
   const invInX = -rail.inwardX;
@@ -295,7 +458,7 @@ function buildMiteredCushionGeometry(rail: RailSection, fp: TableFootprint): THR
     { x: jA.x, y: topH, z: jA.z },
   ];
 
-  // Ensure consistent CCW winding around +Y by checking signed area of the 2D XZ polygon.
+  // Track which original edge indices are the two angled pocket jaws (`1: nB->jB`, `5: jA->nA`).
   let area2 = 0;
   for (let i = 0; i < 6; i++) {
     const p = ring1[i];
@@ -307,98 +470,82 @@ function buildMiteredCushionGeometry(rail: RailSection, fp: TableFootprint): THR
   const r0 = order(ring0);
   const r1 = order(ring1);
   const r2 = order(ring2);
+  const jawEdges = reverse ? new Set([4, 0]) : new Set([1, 5]);
 
+  type V3 = { x: number; y: number; z: number };
   const positions: number[] = [];
-  const pushTri = (
-    a: { x: number; y: number; z: number },
-    b: { x: number; y: number; z: number },
-    c: { x: number; y: number; z: number },
-  ) => {
-    positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  const jawPos: number[] = [];
+  const pushTriTo = (dst: number[], a: V3, b: V3, c: V3, offset = 0) => {
+    if (offset > 0) {
+      const e1x = b.x - a.x;
+      const e1y = b.y - a.y;
+      const e1z = b.z - a.z;
+      const e2x = c.x - a.x;
+      const e2y = c.y - a.y;
+      const e2z = c.z - a.z;
+      let nx = e1y * e2z - e1z * e2y;
+      let ny = e1z * e2x - e1x * e2z;
+      let nz = e1x * e2y - e1y * e2x;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nx = (nx / nl) * offset;
+      ny = (ny / nl) * offset;
+      nz = (nz / nl) * offset;
+      dst.push(
+        a.x + nx, Math.min(topH - 0.0002, a.y + ny), a.z + nz,
+        b.x + nx, Math.min(topH - 0.0002, b.y + ny), b.z + nz,
+        c.x + nx, Math.min(topH - 0.0002, c.y + ny), c.z + nz,
+      );
+    } else {
+      dst.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    }
   };
-  const pushQuad = (
-    a: { x: number; y: number; z: number },
-    b: { x: number; y: number; z: number },
-    c: { x: number; y: number; z: number },
-    d: { x: number; y: number; z: number },
-  ) => {
-    pushTri(a, b, c);
-    pushTri(a, c, d);
+  const pushQuad = (a: V3, b: V3, c: V3, d: V3, isJaw: boolean) => {
+    pushTriTo(positions, a, b, c);
+    pushTriTo(positions, a, c, d);
+    if (isJaw) {
+      // Exact matching diagonal offset 0.6 mm along true triangle normal (`G3`)!
+      pushTriTo(jawPos, a, b, c, 0.0006);
+      pushTriTo(jawPos, a, c, d, 0.0006);
+    }
   };
 
-  // Side bands (lower undercut wall + upper sloped chamfer wall).
   for (let i = 0; i < 6; i++) {
     const j = (i + 1) % 6;
-    pushQuad(r0[i], r0[j], r1[j], r1[i]);
-    pushQuad(r1[i], r1[j], r2[j], r2[i]);
+    const isJaw = jawEdges.has(i);
+    pushQuad(r0[i], r0[j], r1[j], r1[i], isJaw);
+    pushQuad(r1[i], r1[j], r2[j], r2[i], isJaw);
   }
-  // Top cap (convex hexagon fan from vertex 0 -> 1,2,3,4,5).
   for (let i = 1; i < 5; i++) {
-    pushTri(r2[0], r2[i], r2[i + 1]);
+    pushTriTo(positions, r2[0], r2[i], r2[i + 1]);
   }
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.computeVertexNormals();
-  return geo;
+  const cushionGeo = new THREE.BufferGeometry();
+  cushionGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  cushionGeo.computeVertexNormals();
+
+  const jawFacingGeo = new THREE.BufferGeometry();
+  jawFacingGeo.setAttribute('position', new THREE.Float32BufferAttribute(jawPos, 3));
+  jawFacingGeo.computeVertexNormals();
+  return { cushionGeo, jawFacingGeo };
 }
 
-/** Build a flush thin leather jaw-facing quad strip matching the exact K-55 cross-section (zero overhang!). */
-function buildJawFacingGeometry(
-  nosePt: { x: number; z: number },
-  jawEndPt: { x: number; z: number },
-  rail: RailSection,
-  fp: TableFootprint,
-): THREE.BufferGeometry {
-  const invInX = -rail.inwardX;
-  const invInZ = -rail.inwardZ;
-  const noseH = fp.noseH;
-  const topH = fp.railH - 0.0004;
-  const undercut = 0.013;
-  const topBevel = 0.009;
-
-  // Compute horizontal unit normal pointing away from the cushion body into the pocket mouth.
-  const dx = jawEndPt.x - nosePt.x;
-  const dz = jawEndPt.z - nosePt.z;
-  const len = Math.max(1e-6, Math.hypot(dx, dz));
-  let nx = -dz / len;
-  let nz = dx / len;
-  // Orient outward away from the straight cushion midpoint.
-  const midCushionX = (rail.noseStart.x + rail.noseEnd.x) * 0.5 + invInX * 0.03;
-  const midCushionZ = (rail.noseStart.z + rail.noseEnd.z) * 0.5 + invInZ * 0.03;
-  const midJawX = (nosePt.x + jawEndPt.x) * 0.5;
-  const midJawZ = (nosePt.z + jawEndPt.z) * 0.5;
-  if ((midJawX - midCushionX) * nx + (midJawZ - midCushionZ) * nz < 0) {
-    nx = -nx;
-    nz = -nz;
-  }
-  const off = 0.0005;
-
-  const p0 = { x: nosePt.x + invInX * undercut + nx * off, y: 0.0005, z: nosePt.z + invInZ * undercut + nz * off };
-  const p1 = { x: jawEndPt.x + nx * off, y: 0.0005, z: jawEndPt.z + nz * off };
-  const p2 = { x: nosePt.x + nx * off, y: noseH, z: nosePt.z + nz * off };
-  const p3 = { x: jawEndPt.x + nx * off, y: noseH, z: jawEndPt.z + nz * off };
-  const p4 = { x: nosePt.x + invInX * topBevel + nx * off, y: topH - 0.0004, z: nosePt.z + invInZ * topBevel + nz * off };
-  const p5 = { x: jawEndPt.x + nx * off, y: topH - 0.0004, z: jawEndPt.z + nz * off };
-
-  const pos: number[] = [];
-  const pushTri = (a: typeof p0, b: typeof p0, c: typeof p0) => {
-    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-  };
-  pushTri(p0, p1, p3);
-  pushTri(p0, p3, p2);
-  pushTri(p2, p3, p5);
-  pushTri(p2, p5, p4);
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.computeVertexNormals();
-  return geo;
+/** Map a rail wall string from a `RailSection` name (`P3` raycast picking). */
+function railNameToWallId(name: string): 'head' | 'foot' | 'top' | 'bottom' {
+  if (name === 'head') return 'head';
+  if (name === 'foot') return 'foot';
+  if (name.startsWith('far-')) return 'top';
+  return 'bottom';
 }
 
 /** Build the complete 9 ft regulation table strictly from `buildTableFootprint()` (`F17`). */
-function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
+function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): {
+  group: THREE.Group;
+  pocketHitMeshes: THREE.Mesh[];
+  railHitMeshes: THREE.Mesh[];
+} {
   const group = new THREE.Group();
+  const pocketHitMeshes: THREE.Mesh[] = [];
+  const railHitMeshes: THREE.Mesh[] = [];
   const fp = buildTableFootprint(geom);
   const { hx, hy, railW, railH, outerW, outerH } = fp;
 
@@ -409,78 +556,91 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
     map: clothTex,
     roughness: 0.92,
     metalness: 0.0,
-    sheen: 0.22,
-    sheenRoughness: 0.80,
+    sheen: 0.20,
+    sheenRoughness: 0.84,
     sheenColor: new THREE.Color(0x6fb1cc),
   });
   const railClothMat = new THREE.MeshPhysicalMaterial({
     color: 0x16465e,
     roughness: 0.88,
     metalness: 0.0,
-    sheen: 0.18,
-    sheenRoughness: 0.84,
+    sheen: 0.16,
+    sheenRoughness: 0.86,
     sheenColor: new THREE.Color(0x4b8ca8),
+    // Tag cushion pixels in stencil buffer (`1`) so only occluded cue rail-crossings ghost (`C2`, A6)!
+    stencilWrite: true,
+    stencilRef: 1,
+    stencilFunc: THREE.AlwaysStencilFunc,
+    stencilZPass: THREE.ReplaceStencilOp,
   });
-  // Satin walnut: balanced roughness & muted clearcoat prevents washed-out glare band in overhead shots!
+  // Satin matte walnut: restrained clearcoat prevents grazing white streaks in `08/10/12`!
   const walnutMat = new THREE.MeshPhysicalMaterial({
     map: walnutTex,
-    roughness: 0.50,
+    roughness: 0.62,
+    metalness: 0.01,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.68,
+    stencilWrite: true,
+    stencilRef: 1,
+    stencilFunc: THREE.AlwaysStencilFunc,
+    stencilZPass: THREE.ReplaceStencilOp,
+  });
+  // Matching textured walnut for hollow cabinet apron & pedestal legs (`P6` — no stencil mask needed).
+  const cabinetMat = new THREE.MeshStandardMaterial({
+    map: walnutTex,
+    color: 0xb8967d,
+    roughness: 0.68,
     metalness: 0.02,
-    clearcoat: 0.20,
-    clearcoatRoughness: 0.48,
   });
   const brassMat = new THREE.MeshStandardMaterial({
     color: 0xc29e58,
-    roughness: 0.34,
-    metalness: 0.82,
+    roughness: 0.36,
+    metalness: 0.80,
   });
   const pocketMat = new THREE.MeshStandardMaterial({
-    color: 0x080a0c,
-    roughness: 0.96,
+    color: 0x07090b,
+    roughness: 0.97,
     metalness: 0.0,
   });
   const pocketLeatherMat = new THREE.MeshStandardMaterial({
-    color: 0x1b1715,
-    roughness: 0.78,
-    metalness: 0.06,
+    color: 0x141110,
+    roughness: 0.82,
+    metalness: 0.04,
     side: THREE.DoubleSide,
   });
   const jawFacingMat = new THREE.MeshStandardMaterial({
-    color: 0x1a2026,
-    roughness: 0.84,
+    color: 0x161c22,
+    roughness: 0.86,
     metalness: 0.0,
-    side: THREE.DoubleSide,
   });
   const diamondMat = new THREE.MeshStandardMaterial({
     color: 0xe6decb,
     roughness: 0.36,
     metalness: 0.06,
-  });
-  const skirtMat = new THREE.MeshStandardMaterial({
-    color: 0x4b3527,
-    roughness: 0.58,
-    metalness: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
 
-  // 1) Genuine pocket-cutout playing bed cloth (`y = 0`) extending seamlessly under all cushions (`F1`, `T2`).
+  // 1) Genuine pocket-cutout playing bed cloth (`y = 0`) extending seamlessly under all cushions (`F1`, `G2`).
   const bedShape = shapeFromXZ(fp.bedOutline);
   const bedGeo = new THREE.ShapeGeometry(bedShape, 1);
   bedGeo.rotateX(-Math.PI / 2);
-  // Compute exact planar UVs across regulation `L × W` playing bed (`u=0.25` head string, `u=0.75` foot spot).
   const posAttr = bedGeo.getAttribute('position');
   const uvs = new Float32Array(posAttr.count * 2);
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i);
     const z = posAttr.getZ(i);
-    uvs[i * 2] = Math.max(0, Math.min(1, (x + hx) / geom.length));
-    uvs[i * 2 + 1] = Math.max(0, Math.min(1, (hy - z) / geom.width));
+    // Unclamped affine planar UVs (ClampToEdgeWrapping handles overhangs cleanly without warping spots!).
+    uvs[i * 2] = (x + hx) / geom.length;
+    uvs[i * 2 + 1] = (hy - z) / geom.width;
   }
   bedGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   const bedMesh = new THREE.Mesh(bedGeo, bedClothMat);
   bedMesh.receiveShadow = true;
   group.add(bedMesh);
 
-  // 2) Matching pocket-cutout structural slate sub-bed (`y = -0.040 .. -0.001`) — dark slate/rubber edge inside pockets!
+  // 2) Matching pocket-cutout structural slate sub-bed (`y = -0.040 .. -0.001`) — dark slate/rubber edge!
   const subBedGeo = new THREE.ExtrudeGeometry(bedShape, { depth: 0.039, bevelEnabled: false });
   subBedGeo.rotateX(-Math.PI / 2);
   subBedGeo.translate(0, -0.040, 0);
@@ -488,7 +648,8 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
   subBedMesh.receiveShadow = true;
   group.add(subBedMesh);
 
-  // 3) Continuous walnut outer rail surround (`y = -0.040 .. +railH`) WITH 6 clean circular pocket cutouts (`T3`)!
+  // 3) Continuous walnut outer rail surround (`y = -0.040 .. +railH`) WITH 6 clean circular pocket cutouts (`T3`)
+  //    AND 45° mitered directional wood-grain UVs so short rails run grain lengthwise!
   const railOuter = new THREE.Shape();
   railOuter.moveTo(-outerW, -outerH);
   railOuter.lineTo(outerW, -outerH);
@@ -499,7 +660,6 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
   const innerCut = shapeFromXZ(fp.railInnerCut);
   railOuter.holes.push(innerCut);
 
-  // Subtle 2 mm bevel ending EXACTLY at `railH = 0.044` so diamonds, cushions, & brass rims sit flush!
   const bevelT = 0.002;
   const railGeo = new THREE.ExtrudeGeometry(railOuter, {
     depth: railH + 0.040 - bevelT * 2,
@@ -510,37 +670,73 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
   });
   railGeo.rotateX(-Math.PI / 2);
   railGeo.translate(0, -0.040 + bevelT, 0);
-  // Compute clean planar wood-grain UVs across the surround so grain aligns naturally along rails.
   const rPos = railGeo.getAttribute('position');
   const rUv = new Float32Array(rPos.count * 2);
   for (let i = 0; i < rPos.count; i++) {
-    rUv[i * 2] = (rPos.getX(i) + outerW) * 0.9;
-    rUv[i * 2 + 1] = (rPos.getZ(i) + outerH) * 0.9;
+    const x = rPos.getX(i);
+    const z = rPos.getZ(i);
+    // 45° miter grain orientation: short end rails run grain along Z, long rails along X!
+    if (Math.abs(x) / outerW >= Math.abs(z) / outerH) {
+      rUv[i * 2] = (z + outerH) * 0.9;
+      rUv[i * 2 + 1] = (x + outerW) * 1.4;
+    } else {
+      rUv[i * 2] = (x + outerW) * 0.9;
+      rUv[i * 2 + 1] = (z + outerH) * 1.4;
+    }
   }
   railGeo.setAttribute('uv', new THREE.BufferAttribute(rUv, 2));
   const railMesh = new THREE.Mesh(railGeo, walnutMat);
   railMesh.castShadow = true;
   railMesh.receiveShadow = true;
+  railMesh.renderOrder = 0;
   group.add(railMesh);
 
-  // 4) Cabinet apron skirt strictly below `y = -0.040` + pedestal legs grounded EXACTLY at floor `y = -0.813`!
+  // 4) Hollow textured walnut cabinet apron (`22 mm` boards — ZERO obstruction of ALL 6 pocket wells down to -0.11, `G1`!)
   const apronH = 0.19;
-  const skirt = new THREE.Mesh(
-    new THREE.BoxGeometry(outerW * 2 - 0.06, apronH, outerH * 2 - 0.06),
-    skirtMat,
-  );
-  skirt.position.set(0, -0.040 - apronH * 0.5, 0);
+  const apronOuterW = outerW - 0.020;
+  const apronOuterH = outerH - 0.020;
+  const apronWallT = 0.022;
+  const apronShape = new THREE.Shape();
+  apronShape.moveTo(-apronOuterW, -apronOuterH);
+  apronShape.lineTo(apronOuterW, -apronOuterH);
+  apronShape.lineTo(apronOuterW, apronOuterH);
+  apronShape.lineTo(-apronOuterW, apronOuterH);
+  apronShape.closePath();
+  const apronHole = new THREE.Path();
+  apronHole.moveTo(-(apronOuterW - apronWallT), -(apronOuterH - apronWallT));
+  apronHole.lineTo(-(apronOuterW - apronWallT), apronOuterH - apronWallT);
+  apronHole.lineTo(apronOuterW - apronWallT, apronOuterH - apronWallT);
+  apronHole.lineTo(apronOuterW - apronWallT, -(apronOuterH - apronWallT));
+  apronHole.closePath();
+  apronShape.holes.push(apronHole);
+
+  const skirtGeo = new THREE.ExtrudeGeometry(apronShape, { depth: apronH, bevelEnabled: false });
+  skirtGeo.rotateX(-Math.PI / 2);
+  skirtGeo.translate(0, -0.040 - apronH, 0);
+  // Horizontal grain UVs along all 4 apron sides.
+  const skPos = skirtGeo.getAttribute('position');
+  const skUv = new Float32Array(skPos.count * 2);
+  for (let i = 0; i < skPos.count; i++) {
+    const x = skPos.getX(i);
+    const y = skPos.getY(i);
+    const z = skPos.getZ(i);
+    skUv[i * 2] = (Math.abs(x) > apronOuterW - apronWallT * 1.5 ? z : x) * 0.85;
+    skUv[i * 2 + 1] = y * 1.6;
+  }
+  skirtGeo.setAttribute('uv', new THREE.BufferAttribute(skUv, 2));
+  const skirt = new THREE.Mesh(skirtGeo, cabinetMat);
   skirt.castShadow = true;
   skirt.receiveShadow = true;
   group.add(skirt);
 
+  // Pedestal legs grounded EXACTLY at floor `y = -0.813` with textured walnut & subtle bevel feel.
   const floorY = -0.813;
   const apronBottomY = -0.040 - apronH;
   const legH = apronBottomY - floorY;
   const legGeo = new THREE.BoxGeometry(0.18, legH, 0.34);
   for (const sx of [-0.72, 0.72]) {
     for (const sz of [-0.42, 0.42]) {
-      const leg = new THREE.Mesh(legGeo, skirtMat);
+      const leg = new THREE.Mesh(legGeo, cabinetMat);
       leg.position.set(sx, floorY + legH * 0.5, sz);
       leg.castShadow = true;
       leg.receiveShadow = true;
@@ -548,24 +744,23 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
     }
   }
 
-  // 5) All 6 continuous mitered K-55 cloth cushions including all 12 angled pocket jaws (`T1`, `F9`)!
+  // 5) All 6 continuous mitered K-55 cloth cushions + exact-triangle jaw-facing pads (`T1`, `F9`, `G3`)!
   for (const rail of fp.rails) {
-    const cGeo = buildMiteredCushionGeometry(rail, fp);
-    const cMesh = new THREE.Mesh(cGeo, railClothMat);
+    const { cushionGeo, jawFacingGeo } = buildMiteredCushionGeometry(rail, fp);
+    const cMesh = new THREE.Mesh(cushionGeo, railClothMat);
     cMesh.castShadow = true;
     cMesh.receiveShadow = true;
+    cMesh.renderOrder = 0;
+    cMesh.userData = { wallName: railNameToWallId(rail.name) };
     group.add(cMesh);
+    railHitMeshes.push(cMesh);
 
-    // Exact K-55 profile dark leather jaw-facing pads glued flush along both angled jaw segments.
-    for (const [p0, p1] of rail.facings) {
-      const padGeo = buildJawFacingGeometry(p0, p1, rail, fp);
-      const pad = new THREE.Mesh(padGeo, jawFacingMat);
-      pad.receiveShadow = true;
-      group.add(pad);
-    }
+    const pad = new THREE.Mesh(jawFacingGeo, jawFacingMat);
+    pad.receiveShadow = true;
+    group.add(pad);
   }
 
-  // 6) Flush inlaid ivory lozenge diamond sights centered on the walnut rail top.
+  // 6) Flush inlaid ivory lozenge diamond sights using polygonOffset (zero floating stickers in `11/12`!).
   const woodOffset = fp.cushionThick + (railW - fp.cushionThick) * 0.5;
   const diamondGeo = new THREE.CircleGeometry(0.0085, 4);
   diamondGeo.rotateX(-Math.PI / 2);
@@ -573,7 +768,7 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
     const d = new THREE.Mesh(diamondGeo, diamondMat);
     d.scale.set(0.85, 1, 1.35);
     d.rotation.y = rotY;
-    d.position.set(x, railH + 0.0008, z);
+    d.position.set(x, railH + 0.0002, z);
     group.add(d);
   };
   for (let i = 1; i <= 7; i++) {
@@ -588,25 +783,27 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
     placeDiamond(hx + woodOffset, z, Math.PI / 2);
   }
 
-  // 7) Real open-ended recessed pocket wells, flush outer leather liners matching `pocketArcs`,
-  //    and flush curved brushed-brass trim caps (ZERO protruding horns, ZERO giant square cubes!).
+  // 7) Deep unobstructed open pocket wells (`y = -0.11 .. -0.001`), matched leather liners (`G4`),
+  //    AND flush capped brushed-brass castings (`y <= railH + 0.0008`, `G5`, A2, §5.1)!
   for (let pi = 0; pi < fp.pockets.length; pi++) {
     const pk = fp.pockets[pi];
     const arc = fp.pocketArcs[pi];
+    const segs = pk.isSide ? 18 : 20; // exact match to `railInnerCut` tessellation (`G4`)!
+    const rLiner = pk.dropRadius - 0.0015; // exact match to `railOuter` `bevelSize = 0.0015` (`G4`)!
 
     // Lower 360° open-ended drop well strictly below slate plane (`y = -0.11 .. -0.001`).
     const wellWall = new THREE.Mesh(
-      new THREE.CylinderGeometry(pk.dropRadius * 0.99, pk.dropRadius * 0.90, 0.109, 32, 1, true),
+      new THREE.CylinderGeometry(rLiner, pk.dropRadius * 0.90, 0.109, 32, 1, true),
       pocketLeatherMat,
     );
     wellWall.position.set(pk.cx, -0.0555, pk.cz);
+    wellWall.userData = { pocketId: pi };
     group.add(wellWall);
+    pocketHitMeshes.push(wellWall);
 
-    // Upper outer leather pocket liner lining the exact interior wall of the walnut cutout (`y = -0.001 .. railH`).
+    // Upper outer leather pocket liner matching the beveled walnut cutout (`y = -0.002 .. railH`).
     const span = arc.aEnd - arc.aStart;
-    const segs = 22;
     const linerPos: number[] = [];
-    const rLiner = pk.dropRadius - 0.001;
     for (let s = 0; s < segs; s++) {
       const a0 = arc.aStart + (span * s) / segs;
       const a1 = arc.aStart + (span * (s + 1)) / segs;
@@ -617,67 +814,49 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
       linerPos.push(
         x0, -0.002, z0,
         x1, -0.002, z1,
-        x1, railH + 0.0005, z1,
+        x1, railH - 0.0002, z1,
         x0, -0.002, z0,
-        x1, railH + 0.0005, z1,
-        x0, railH + 0.0005, z0,
+        x1, railH - 0.0002, z1,
+        x0, railH - 0.0002, z0,
       );
     }
     const linerGeo = new THREE.BufferGeometry();
     linerGeo.setAttribute('position', new THREE.Float32BufferAttribute(linerPos, 3));
     linerGeo.computeVertexNormals();
     const linerMesh = new THREE.Mesh(linerGeo, pocketLeatherMat);
+    linerMesh.userData = { pocketId: pi };
     group.add(linerMesh);
+    pocketHitMeshes.push(linerMesh);
 
-    // Matte-black recessed pocket floor disk far below the slate plane (`y = -0.11`).
+    // Deep pitch-black recessed pocket floor disk unobstructed at `y = -0.11`!
     const wellFloor = new THREE.Mesh(new THREE.CircleGeometry(pk.dropRadius * 0.91, 28), pocketMat);
     wellFloor.rotation.x = -Math.PI / 2;
     wellFloor.position.set(pk.cx, -0.11, pk.cz);
+    wellFloor.userData = { pocketId: pi };
     group.add(wellFloor);
+    pocketHitMeshes.push(wellFloor);
 
-    // Flush dark flange band on the walnut top directly framing the pocket cutout.
-    const flangePts: number[] = [];
-    const rIn = pk.dropRadius - 0.001;
-    const rOut = pk.dropRadius + 0.013;
-    const fy = railH + 0.0008;
-    for (let s = 0; s < segs; s++) {
-      const a0 = arc.aStart + (span * s) / segs;
-      const a1 = arc.aStart + (span * (s + 1)) / segs;
-      const ix0 = pk.cx + Math.cos(a0) * rIn;
-      const iz0 = pk.cz + Math.sin(a0) * rIn;
-      const ix1 = pk.cx + Math.cos(a1) * rIn;
-      const iz1 = pk.cz + Math.sin(a1) * rIn;
-      const ox0 = pk.cx + Math.cos(a0) * rOut;
-      const oz0 = pk.cz + Math.sin(a0) * rOut;
-      const ox1 = pk.cx + Math.cos(a1) * rOut;
-      const oz1 = pk.cz + Math.sin(a1) * rOut;
-      flangePts.push(
-        ix0, fy, iz0, ox0, fy, oz0, ox1, fy, oz1,
-        ix0, fy, iz0, ox1, fy, oz1, ix1, fy, iz1,
-      );
-    }
-    const flangeGeo = new THREE.BufferGeometry();
-    flangeGeo.setAttribute('position', new THREE.Float32BufferAttribute(flangePts, 3));
-    flangeGeo.computeVertexNormals();
-    group.add(new THREE.Mesh(flangeGeo, pocketLeatherMat));
-
-    // Flush curved brushed-brass casting band seated neatly on the walnut lip (`castR = dropRadius + 0.010`).
-    const castR = pk.dropRadius + 0.010;
-    const castPts: THREE.Vector3[] = [];
-    for (let s = 0; s <= segs; s++) {
-      const a = arc.aStart + (span * s) / segs;
-      castPts.push(new THREE.Vector3(pk.cx + Math.cos(a) * castR, railH + 0.0022, pk.cz + Math.sin(a) * castR));
-    }
-    const castCurve = new THREE.CatmullRomCurve3(castPts);
-    const castMesh = new THREE.Mesh(
-      new THREE.TubeGeometry(castCurve, 24, 0.0055, 10, false),
-      brassMat,
+    // Flush capped brushed-brass pocket casting band (`y = railH - 0.0018 .. railH + 0.0008`, `maxY = 44.8 mm`!).
+    const castGeo = buildFlushBrassCastingGeometry(
+      pk.cx,
+      pk.cz,
+      rLiner,
+      pk.dropRadius + 0.0115,
+      arc.aStart,
+      arc.aEnd,
+      railH - 0.0018,
+      railH + 0.0008,
+      segs,
     );
+    const castMesh = new THREE.Mesh(castGeo, brassMat);
     castMesh.castShadow = true;
+    castMesh.receiveShadow = true;
+    castMesh.userData = { pocketId: pi };
     group.add(castMesh);
+    pocketHitMeshes.push(castMesh);
   }
 
-  return group;
+  return { group, pocketHitMeshes, railHitMeshes };
 }
 
 /**
@@ -779,48 +958,101 @@ function buildCueMesh(tipColor = 0x3b76a8): THREE.Group {
   return cue;
 }
 
-/** Build a ghost pass-through clone used strictly when a flat cue physically crosses a wood rail (`F15`). */
+/** Build a stencil-masked ghost clone showing ONLY the portion of a flat cue buried inside wood rails (`C2`, A6). */
 function buildCueGhostOverlay(source: THREE.Group): THREE.Group {
   const ghost = source.clone(true);
   const mat = new THREE.MeshBasicMaterial({
     color: 0xe6d5b8,
     transparent: true,
-    opacity: 0.36,
-    depthTest: false,
+    opacity: 0.34,
+    depthTest: true,
+    depthFunc: THREE.GreaterDepth,
     depthWrite: false,
+    stencilWrite: true,
+    stencilRef: 1,
+    stencilFunc: THREE.EqualStencilFunc,
+    stencilZPass: THREE.KeepStencilOp,
   });
   ghost.traverse((obj) => {
     const m = obj as THREE.Mesh;
     if (m.isMesh) {
       m.material = mat;
       m.castShadow = false;
-      m.renderOrder = 14;
+      m.renderOrder = 2;
     }
   });
   ghost.visible = false;
   return ghost;
 }
 
-/** Check if a cue segment from `tip` rearward along `-dCue` drops below `railH` over any rail wood perimeter. */
+/** Tapered outer cue radius at distance `zLocal` behind ferrule origin (`0 .. 1.487 m`). */
+function cueRadiusAt(zLocal: number): number {
+  if (zLocal <= 0.025) return 0.00665;
+  if (zLocal <= 0.745) return 0.00665 + ((zLocal - 0.025) / 0.72) * (0.0105 - 0.00665);
+  if (zLocal <= 0.767) return 0.0108;
+  if (zLocal <= 1.047) return 0.0108 + ((zLocal - 0.767) / 0.28) * (0.0128 - 0.0108);
+  if (zLocal <= 1.347) return 0.0128 + ((zLocal - 1.047) / 0.30) * (0.0144 - 0.0128);
+  return 0.0144 + (Math.min(0.14, zLocal - 1.347) / 0.14) * (0.0155 - 0.0144);
+}
+
+/**
+ * Exact cue-to-ball contact basis matching `crates/physics-core/src/cue_impact.rs:26-46` (`C3`):
+ * elevation clamp `1.48 rad` (`84.8°`), radial offset clamp `rho^2 < 0.995`.
+ */
+function computeCueContactBasis(cue: CueShotConfig, R: number) {
+  const phi = (cue.aimDeg * Math.PI) / 180;
+  const maxElevRad = 1.48;
+  const theta = Math.max(0, Math.min(maxElevRad, (cue.elevationDeg * Math.PI) / 180));
+  const sinP = Math.sin(phi);
+  const cosP = Math.cos(phi);
+  const sinT = Math.sin(theta);
+  const cosT = Math.cos(theta);
+
+  const dCue = new THREE.Vector3(cosT * cosP, cosT * sinP, -sinT);
+  const rCue = new THREE.Vector3(sinP, -cosP, 0);
+  const uCue = new THREE.Vector3().crossVectors(rCue, dCue).normalize();
+
+  let a = cue.offsetA;
+  let b = cue.offsetB;
+  const rho2 = a * a + b * b;
+  if (rho2 >= 0.995) {
+    const s = Math.sqrt(0.995 / rho2);
+    a *= s;
+    b *= s;
+  }
+  const c = Math.sqrt(Math.max(1e-6, 1 - (a * a + b * b)));
+  const contactOffset = new THREE.Vector3()
+    .addScaledVector(rCue, a * R)
+    .addScaledVector(uCue, b * R)
+    .addScaledVector(dCue, -c * R);
+  const contactNormal = contactOffset.clone().divideScalar(R);
+  return { phi, theta, dCue, rCue, uCue, contactOffset, contactNormal };
+}
+
+/** Check if the true tapered cue intersects any solid rail/cushion surface (excluding pocket cutouts, `C2`). */
 function cueIntersectsRail(
   tipPhys: THREE.Vector3,
   dCuePhys: THREE.Vector3,
-  geom: TableGeometry,
-  railH: number,
+  fp: TableFootprint,
 ): boolean {
-  const hx = geom.length * 0.5;
-  const hy = geom.width * 0.5;
-  const outerX = hx + 0.145;
-  const outerY = hy + 0.145;
-  for (let s = 0.05; s <= 1.48; s += 0.04) {
+  for (let s = 0.04; s <= 1.487; s += 0.025) {
     const px = tipPhys.x - dCuePhys.x * s;
     const py = tipPhys.y - dCuePhys.y * s;
     const pz = tipPhys.z - dCuePhys.z * s;
-    const insideOuter = Math.abs(px) <= outerX && Math.abs(py) <= outerY;
-    const outsideBed = Math.abs(px) > hx - 0.01 || Math.abs(py) > hy - 0.01;
-    if (insideOuter && outsideBed && pz - 0.008 < railH) {
-      return true;
+    const rCue = cueRadiusAt(s);
+    if (pz - rCue >= fp.railH) continue;
+    const insideOuter = Math.abs(px) <= fp.outerW && Math.abs(py) <= fp.outerH;
+    const outsideBed = Math.abs(px) > fp.hx || Math.abs(py) > fp.hy;
+    if (!insideOuter || !outsideBed) continue;
+    // Skip pocket cutouts where no solid wood blocks the shaft.
+    let overPocketHole = false;
+    for (const pk of fp.pockets) {
+      if (Math.hypot(px - pk.cx, -py - pk.cz) < pk.dropRadius - 0.002) {
+        overPocketHole = true;
+        break;
+      }
     }
+    if (!overPocketHole) return true;
   }
   return false;
 }
@@ -875,9 +1107,17 @@ export function BilliardsViewport({
     crashTestTex: THREE.CanvasTexture;
     // Deterministic precomputed quaternion checkpoints per ball (`T11`).
     quatCheckpoints: Map<number, THREE.Quaternion[]>;
-    pocketDropTimes: Map<number, number>;
+    pocketDropTimes: Map<number, { time: number; pocketId: number }>;
+    logicallyPocketed: Set<number>;
     lastSimRef: SimResult | null;
+    tableGeom: TableGeometry;
+    tableGroup: THREE.Group;
+    pocketHitMeshes: THREE.Mesh[];
+    railHitMeshes: THREE.Mesh[];
     footprint: TableFootprint;
+    followSuspended: boolean;
+    lastDisplayCbPos: THREE.Vector3 | null;
+    applyCameraPreset: (() => void) | null;
   } | null>(null);
 
   useEffect(() => {
@@ -887,6 +1127,7 @@ export function BilliardsViewport({
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
+      stencil: true, // required for rail-only cue x-ray stencil mask (`C2`, A6)!
       powerPreference: 'high-performance',
     });
     renderer.setClearColor(0x000000, 0);
@@ -905,7 +1146,7 @@ export function BilliardsViewport({
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envRT = buildPoolHallEnvironment(pmrem);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.72;
+    scene.environmentIntensity = 0.68;
 
     const camera = new THREE.PerspectiveCamera(42, (el.clientWidth || 800) / (el.clientHeight || 500), 0.01, 20);
     camera.position.set(0, 2.35, 1.55);
@@ -920,17 +1161,17 @@ export function BilliardsViewport({
     const onWheel = () => onUserOrbitRef.current();
     renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
 
-    // Balanced overhead + gentle side fill lighting so cabinet apron & legs stay readable (`T13`).
-    scene.add(new THREE.AmbientLight(0xd8e6f4, 0.42));
-    scene.add(new THREE.HemisphereLight(0xeef4fa, 0x3b495c, 0.35));
+    // Balanced overhead + gentle side fill lighting so cabinet apron & legs stay readable (`T13`, `P6`).
+    scene.add(new THREE.AmbientLight(0xdce8f5, 0.46));
+    scene.add(new THREE.HemisphereLight(0xf2f6fb, 0x45566a, 0.40));
 
-    const key = new THREE.DirectionalLight(0xfff1dc, 1.95);
+    const key = new THREE.DirectionalLight(0xfff1dc, 1.88);
     key.position.set(0.10, 2.35, 0.25);
     key.target.position.set(0, 0, 0);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.bias = -0.0004;
-    key.shadow.radius = 2.5;
+    key.shadow.radius = 4.2; // softer table floor shadow edge (§5.7)
     scene.add(key, key.target);
 
     // Exact light-space shadow camera fit around full table + legs + elevated cues (`T9`!).
@@ -941,35 +1182,38 @@ export function BilliardsViewport({
     );
     fitDirectionalShadowCamera(key, shadowBounds, 0.32);
 
-    const rim = new THREE.DirectionalLight(0xa4c8eb, 0.55);
+    // Reduced grazing rim intensity avoids white hotspot streaks on far-left walnut rail (`08/10/12`).
+    const rim = new THREE.DirectionalLight(0xa4c8eb, 0.30);
     rim.position.set(-1.6, 1.0, -1.4);
     scene.add(rim);
 
-    // Soft side fill grazing front walnut apron and legs so they show rich walnut grain instead of pure black.
-    const apronFill = new THREE.DirectionalLight(0xd4e2f0, 0.65);
-    apronFill.position.set(0.6, 0.2, 2.4);
+    // Soft side fill grazing front walnut apron and legs so wood grain stays legible (`P6`).
+    const apronFill = new THREE.DirectionalLight(0xdae6f2, 0.78);
+    apronFill.position.set(0.6, 0.15, 2.5);
     scene.add(apronFill);
 
-    const footApronFill = new THREE.DirectionalLight(0xc2d4e8, 0.32);
+    const footApronFill = new THREE.DirectionalLight(0xcad9e8, 0.42);
     footApronFill.position.set(2.4, 0.1, -0.6);
     scene.add(footApronFill);
 
-    // Transparent shadow catcher flush at pedestal leg bottom (`y = -0.813`, 0.0 mm gap!).
+    // Transparent shadow catcher flush at pedestal leg bottom (`y = -0.813`, softer opacity §5.7).
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(8, 8),
-      new THREE.ShadowMaterial({ color: 0x031120, opacity: 0.42 }),
+      new THREE.ShadowMaterial({ color: 0x031120, opacity: 0.28 }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.813;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    scene.add(buildTableGroup());
+    const builtTable = buildTableGroup(DEFAULT_TABLE_GEOMETRY);
+    scene.add(builtTable.group);
 
     const ballsGroup = new THREE.Group();
     scene.add(ballsGroup);
 
     const cueMesh = buildCueMesh();
+    cueMesh.renderOrder = 1;
     const cueGhost = buildCueGhostOverlay(cueMesh);
     scene.add(cueMesh, cueGhost);
 
@@ -1036,10 +1280,12 @@ export function BilliardsViewport({
     targetBallRing.visible = false;
     scene.add(targetBallRing);
 
-    const velArrow = buildSolidArrow(0x00f5d4, 0.0038, 0.0115, 0.036);
-    const spinArrow = buildSolidArrow(0xff7b12, 0.0034, 0.010, 0.030);
-    const obVelArrow = buildSolidArrow(0x00f5d4, 0.0032, 0.010, 0.032);
-    const obSpinArrow = buildSolidArrow(0xff7b12, 0.0028, 0.0085, 0.026);
+    // Luminous emerald-aqua velocity arrows contrast clearly against teal rolling path (`O6`)!
+    // Spin arrows carry a subtle translucent x-ray copy so downward/massé axles stay readable (`O6`).
+    const velArrow = buildSolidArrow(0x00ffaa, 0.0040, 0.0130, 0.038);
+    const spinArrow = buildSolidArrow(0xff7b12, 0.0034, 0.010, 0.030, true);
+    const obVelArrow = buildSolidArrow(0x00ffaa, 0.0034, 0.0110, 0.034);
+    const obSpinArrow = buildSolidArrow(0xff7b12, 0.0028, 0.0085, 0.026, true);
     const obSpinGroup = spinGroup.clone();
     velArrow.visible = false;
     spinArrow.visible = false;
@@ -1073,8 +1319,16 @@ export function BilliardsViewport({
       crashTestTex,
       quatCheckpoints: new Map(),
       pocketDropTimes: new Map(),
+      logicallyPocketed: new Set(),
       lastSimRef: null,
+      tableGeom: DEFAULT_TABLE_GEOMETRY,
+      tableGroup: builtTable.group,
+      pocketHitMeshes: builtTable.pocketHitMeshes,
+      railHitMeshes: builtTable.railHitMeshes,
       footprint,
+      followSuspended: false,
+      lastDisplayCbPos: null,
+      applyCameraPreset: null,
     };
 
     const ro = new ResizeObserver(() => {
@@ -1084,6 +1338,7 @@ export function BilliardsViewport({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      sceneRef.current?.applyCameraPreset?.(); // refit active automatic preset on resize (`P4`)!
     });
     ro.observe(el);
 
@@ -1095,7 +1350,7 @@ export function BilliardsViewport({
     };
     renderLoop();
 
-    // Click-to-pick raycasting (distinguishes clean click from orbit drag; ignores hidden pocketed balls!).
+    // Click-to-pick raycasting using real table pocket/rail meshes (`P3`) + local `followSuspended` (`A5`)!
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     const bedPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -1106,6 +1361,7 @@ export function BilliardsViewport({
       downX = e.clientX;
       downY = e.clientY;
       dragged = false;
+      if (sceneRef.current) sceneRef.current.followSuspended = true;
     };
     const onMove = (e: PointerEvent) => {
       if (e.buttons === 0 || dragged) return;
@@ -1115,22 +1371,25 @@ export function BilliardsViewport({
       }
     };
     const onUp = (e: PointerEvent) => {
+      if (sceneRef.current && !dragged) sceneRef.current.followSuspended = false;
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
       const cbs = pickCallbacksRef.current;
       if (!cbs.onPickBall && !cbs.onPickWall && !cbs.onPickPocket && !cbs.onPickSpot) return;
+      const cur = sceneRef.current;
+      if (!cur) return;
       const rect = renderer.domElement.getBoundingClientRect();
       pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
 
-      const geom = DEFAULT_TABLE_GEOMETRY;
+      const geom = cur.tableGeom;
       const hx = geom.length / 2;
       const hy = geom.width / 2;
 
-      // 1) Check ONLY visible ball meshes (`T14`).
-      if (cbs.onPickBall && sceneRef.current) {
-        const meshes = Array.from(sceneRef.current.ballMeshes.entries())
-          .filter(([, m]) => m.visible)
+      // 1) Check ONLY active, visible, non-logically-pocketed balls (`P1`, `T14`).
+      if (cbs.onPickBall) {
+        const meshes = Array.from(cur.ballMeshes.entries())
+          .filter(([id, m]) => m.visible && !cur.logicallyPocketed.has(id))
           .map(([id, m]) => ({ id, m }));
         const hits = raycaster.intersectObjects(meshes.map((x) => x.m), false);
         if (hits.length > 0) {
@@ -1143,45 +1402,42 @@ export function BilliardsViewport({
         }
       }
 
-      // 2) Intersect horizontal playing plane (`y = 0`) for pockets, walls, or spots.
+      // 2) Raycast actual pocket well/liner/brass meshes (`P3`)!
+      if (cbs.onPickPocket && cur.pocketHitMeshes.length > 0) {
+        const pHits = raycaster.intersectObjects(cur.pocketHitMeshes, false);
+        if (pHits.length > 0) {
+          const pid = pHits[0].object.userData.pocketId as number | undefined;
+          if (pid !== undefined) {
+            cbs.onPickPocket(pid);
+            return;
+          }
+        }
+      }
+
+      // 3) Raycast actual cushion meshes for wall selection (`P3` — never stolen by oversized pocket radius!).
+      if (cbs.onPickWall && cur.railHitMeshes.length > 0) {
+        const rHits = raycaster.intersectObjects(cur.railHitMeshes, false);
+        if (rHits.length > 0) {
+          const wall = rHits[0].object.userData.wallName as 'head' | 'foot' | 'top' | 'bottom' | undefined;
+          if (wall) {
+            cbs.onPickWall(wall);
+            return;
+          }
+        }
+      }
+
+      // 4) Intersect horizontal playing plane (`y = 0`) for target spots (with tight pocket-opening fallback).
       const pt = new THREE.Vector3();
       if (!raycaster.ray.intersectPlane(bedPlane, pt)) return;
       const px = pt.x;
       const py = -pt.z;
 
       if (cbs.onPickPocket) {
-        const pockets: Array<[number, number, number]> = [
-          [0, -hx - 0.015, -hy - 0.015],
-          [1, 0, -hy - 0.022],
-          [2, hx + 0.015, -hy - 0.015],
-          [3, -hx - 0.015, hy + 0.015],
-          [4, 0, hy + 0.022],
-          [5, hx + 0.015, hy + 0.015],
-        ];
-        for (const [id, x, y] of pockets) {
-          if (Math.hypot(px - x, py - y) <= 0.14) {
-            cbs.onPickPocket(id);
+        for (const pk of cur.footprint.pockets) {
+          if (Math.hypot(px - pk.cx, py - (-pk.cz)) <= pk.dropRadius * 1.15) {
+            cbs.onPickPocket(pk.id);
             return;
           }
-        }
-      }
-
-      if (cbs.onPickWall) {
-        if (Math.abs(px) <= hx + 0.18 && Math.abs(py - hy) < 0.14) {
-          cbs.onPickWall('top');
-          return;
-        }
-        if (Math.abs(px) <= hx + 0.18 && Math.abs(py + hy) < 0.14) {
-          cbs.onPickWall('bottom');
-          return;
-        }
-        if (Math.abs(py) <= hy + 0.18 && Math.abs(px - hx) < 0.14) {
-          cbs.onPickWall('foot');
-          return;
-        }
-        if (Math.abs(py) <= hy + 0.18 && Math.abs(px + hx) < 0.14) {
-          cbs.onPickWall('head');
-          return;
         }
       }
 
@@ -1215,14 +1471,32 @@ export function BilliardsViewport({
     };
   }, []);
 
-  // Sync balls, deterministic quaternion checkpoints, cue stick, contact marker, shadows, and vectors.
+  // Sync table geometry (`G6a`), balls, deterministic quaternions, pocket drop (`P1`+§3), cue (`C1`+`C3`), shadows (`P2`), and vectors (`O6`).
   useEffect(() => {
     const ctx = sceneRef.current;
     if (!ctx) return;
-    const R = DEFAULT_TABLE_GEOMETRY.ballRadius;
-    const geom = DEFAULT_TABLE_GEOMETRY;
-    const hx = geom.length * 0.5;
-    const hy = geom.width * 0.5;
+
+    // G6a: rebuild table group cleanly only when simulated table geometry (e.g. cushionNoseHeight) changes.
+    const activeGeom = simResult?.table ?? DEFAULT_TABLE_GEOMETRY;
+    if (
+      Math.abs(activeGeom.cushionNoseHeight - ctx.tableGeom.cushionNoseHeight) > 1e-5 ||
+      Math.abs(activeGeom.length - ctx.tableGeom.length) > 1e-5 ||
+      Math.abs(activeGeom.width - ctx.tableGeom.width) > 1e-5
+    ) {
+      ctx.scene.remove(ctx.tableGroup);
+      disposeObjectTree(ctx.tableGroup);
+      const rebuilt = buildTableGroup(activeGeom);
+      ctx.scene.add(rebuilt.group);
+      ctx.tableGroup = rebuilt.group;
+      ctx.pocketHitMeshes = rebuilt.pocketHitMeshes;
+      ctx.railHitMeshes = rebuilt.railHitMeshes;
+      ctx.tableGeom = activeGeom;
+      ctx.footprint = buildTableFootprint(activeGeom);
+    }
+
+    const geom = ctx.tableGeom;
+    const fp = ctx.footprint;
+    const R = geom.ballRadius;
 
     // 1) Sync ball meshes & contact shadows with complete disposal on removal (`T6`!).
     const activeIds = new Set(initialBalls.map((b) => b.id));
@@ -1258,12 +1532,13 @@ export function BilliardsViewport({
         ctx.ballsGroup.add(mesh);
         ctx.ballMeshes.set(b.id, mesh);
 
+        // Lighter contact shadow avoids double-darkening on top of the PCF shadow map (§5.4).
         const sh = new THREE.Mesh(
-          new THREE.CircleGeometry(R * 0.94, 24),
+          new THREE.CircleGeometry(R * 0.90, 24),
           new THREE.MeshBasicMaterial({
             color: 0x04080c,
             transparent: true,
-            opacity: 0.36,
+            opacity: 0.22,
             depthWrite: false,
           }),
         );
@@ -1275,7 +1550,7 @@ export function BilliardsViewport({
       }
     }
 
-    // 2) Precompute deterministic quaternion checkpoints & pocket-drop timestamps per `simResult` (`T11`).
+    // 2) Precompute deterministic quaternion checkpoints & pocket-drop metadata per `simResult` (`T11`, `P1`).
     if (ctx.lastSimRef !== simResult) {
       ctx.quatCheckpoints.clear();
       ctx.pocketDropTimes.clear();
@@ -1283,7 +1558,12 @@ export function BilliardsViewport({
       if (simResult && simResult.frames.length > 0) {
         for (const ev of simResult.events) {
           if (ev.kind === 'pocket_drop' && !ctx.pocketDropTimes.has(ev.ballA)) {
-            ctx.pocketDropTimes.set(ev.ballA, ev.time);
+            const idx = simResult.ballIds.indexOf(ev.ballA);
+            const dropFrame = simResult.frames.find((r) => r[idx]?.pocketId !== null)?.[idx];
+            ctx.pocketDropTimes.set(ev.ballA, {
+              time: ev.time,
+              pocketId: dropFrame?.pocketId ?? 0,
+            });
           }
         }
         const dtFrame = simResult.sampleHz > 0 ? 1 / simResult.sampleHz : 1 / 120;
@@ -1297,7 +1577,6 @@ export function BilliardsViewport({
             const prev = simResult.frames[fi - 1][bi];
             const next = simResult.frames[fi][bi];
             if (prev && next && prev.pocketId === null && prev.regime !== 'off_table') {
-              // Midpoint angular velocity keeps quaternion integration symmetric & accurate.
               const wx = 0.5 * (prev.omega[0] + next.omega[0]);
               const wy = 0.5 * (prev.omega[2] + next.omega[2]);
               const wz = -0.5 * (prev.omega[1] + next.omega[1]);
@@ -1363,47 +1642,80 @@ export function BilliardsViewport({
       ? getFrameInfo(playTime)
       : { frames: null, i0: 0, i1: 0, alpha: 0 };
 
+    const updateContactShadow = (sh: THREE.Mesh, px: number, py: number, pz: number) => {
+      const shMat = sh.material as THREE.MeshBasicMaterial;
+      const lift = Math.max(0, pz - R);
+      const onBed = isOverSupportedBed(px, py, fp, R * 0.15);
+      const opacity = onBed ? Math.max(0, 0.22 * (1 - lift * 3.0)) : 0;
+      sh.visible = opacity > 0.015;
+      sh.position.set(px, 0.0008, -py);
+      sh.scale.setScalar(Math.max(0.45, 1.0 - lift * 2.2));
+      shMat.opacity = opacity;
+    };
+
+    ctx.logicallyPocketed.clear();
+    const atTerminalFrame = Boolean(simResult) && playTime >= simResult!.totalTime - 1e-4;
     const qInterp = new THREE.Quaternion();
     for (const b of initialBalls) {
       const mesh = ctx.ballMeshes.get(b.id);
       const sh = ctx.contactShadows.get(b.id);
       if (!mesh || !sh) continue;
-      const shMat = sh.material as THREE.MeshBasicMaterial;
 
       if (frameMap && frameMap.has(b.id)) {
         const bf = frameMap.get(b.id)!;
         if (bf.regime === 'off_table') {
+          ctx.logicallyPocketed.add(b.id);
           mesh.visible = false;
           sh.visible = false;
           continue;
         }
         if (bf.pocketId !== null) {
-          // Smooth presentation drop into the real open pocket well over 0.16 s (`T11`)!
-          const dropT = ctx.pocketDropTimes.get(b.id) ?? playTime;
+          ctx.logicallyPocketed.add(b.id);
+          const dropMeta = ctx.pocketDropTimes.get(b.id);
+          const dropT = dropMeta?.time ?? playTime;
           const elapsed = Math.max(0, playTime - dropT);
-          if (elapsed > 0.18) {
+
+          // Deterministic orientation strictly from impact checkpoint (`P1`).
+          const ck = ctx.quatCheckpoints.get(b.id);
+          if (ck && simResult) {
+            const dropIdx = Math.min(ck.length - 1, Math.max(0, Math.round(dropT * simResult.sampleHz)));
+            mesh.quaternion.copy(ck[dropIdx]);
+          }
+
+          if (elapsed > 0.18 || atTerminalFrame) {
             mesh.visible = false;
             sh.visible = false;
           } else {
+            // Re-center `(x, z)` cleanly inside the open pocket well wall (`<= 0.90*dropR - R`) during drop (§3)!
             const p = elapsed / 0.18;
+            const pk = fp.pockets.find((q) => q.id === bf.pocketId);
+            let dx = bf.pos[0];
+            let dy = bf.pos[1];
+            if (pk) {
+              const targetX = pk.cx;
+              const targetY = -pk.cz;
+              const offX = dx - targetX;
+              const offY = dy - targetY;
+              const offDist = Math.hypot(offX, offY);
+              const maxAllowed = Math.max(0.002, pk.dropRadius * 0.90 - R);
+              if (offDist > maxAllowed) {
+                const goalX = targetX + (offX / offDist) * maxAllowed;
+                const goalY = targetY + (offY / offDist) * maxAllowed;
+                const pull = Math.min(1, p * 1.4);
+                dx += (goalX - dx) * pull;
+                dy += (goalY - dy) * pull;
+              }
+            }
             mesh.visible = true;
             sh.visible = false;
-            physToThree(bf.pos[0], bf.pos[1], bf.pos[2] - p * p * 0.11, mesh.position);
+            physToThree(dx, dy, bf.pos[2] - p * p * 0.115, mesh.position);
           }
           continue;
         }
 
         mesh.visible = true;
         physToThree(bf.pos[0], bf.pos[1], bf.pos[2], mesh.position);
-
-        // Fade contact shadow smoothly with lift and hide if outside playing bed!
-        const lift = Math.max(0, bf.pos[2] - R);
-        const onBed = Math.abs(bf.pos[0]) <= hx - R * 0.15 && Math.abs(bf.pos[1]) <= hy - R * 0.15;
-        const opacity = onBed ? Math.max(0, 0.36 * (1 - lift * 3.0)) : 0;
-        sh.visible = opacity > 0.02;
-        sh.position.set(mesh.position.x, 0.0008, mesh.position.z);
-        sh.scale.setScalar(Math.max(0.45, 1.0 - lift * 2.2));
-        shMat.opacity = opacity;
+        updateContactShadow(sh, bf.pos[0], bf.pos[1], bf.pos[2]);
 
         const ck = ctx.quatCheckpoints.get(b.id);
         if (ck && ck[i0] && ck[i1]) {
@@ -1411,19 +1723,28 @@ export function BilliardsViewport({
           mesh.quaternion.copy(qInterp);
         }
       } else {
+        const bz = b.z ?? R;
         mesh.visible = true;
-        physToThree(b.x, b.y, b.z ?? R, mesh.position);
-        sh.visible = true;
-        sh.position.set(mesh.position.x, 0.0008, mesh.position.z);
-        sh.scale.setScalar(1);
-        shMat.opacity = 0.36;
+        physToThree(b.x, b.y, bz, mesh.position);
+        updateContactShadow(sh, b.x, b.y, bz);
         mesh.quaternion.identity();
       }
     }
 
-    // 3) Cue stick placement: exact physics contact offset (`F2`), brief follow-through (`F3`),
-    //    and honest rail-intersection ghost pass-through (`F15`) — NEVER faking simulated elevation!
+    // Track displayed CB position so Follow-cam pause/switch reads the live displayed frame (`P4`).
+    const cbFrameNow = frameMap?.get(cueBallId);
     const cbInit = initialBalls.find((b) => b.id === cueBallId);
+    if (cbFrameNow && cbFrameNow.pocketId === null && cbFrameNow.regime !== 'off_table') {
+      ctx.lastDisplayCbPos = new THREE.Vector3(cbFrameNow.pos[0], cbFrameNow.pos[1], cbFrameNow.pos[2]);
+    } else if (cbInit) {
+      ctx.lastDisplayCbPos = new THREE.Vector3(cbInit.x, cbInit.y, cbInit.z ?? R);
+    } else {
+      ctx.lastDisplayCbPos = null;
+    }
+
+    // 3) Cue stick placement: exact crown-sphere center compensation (`C1`, A1),
+    //    live contact basis pre-shot (`C3`, avoids stale authOffset!), clamped follow-through,
+    //    and stencil-masked rail-only ghost (`C2`, A6)!
     const inFollowThrough = showSim && playTime <= 0.11;
     const showCue = Boolean(cbInit) && (!showSim || inFollowThrough);
     ctx.cueMesh.visible = showCue;
@@ -1431,57 +1752,72 @@ export function BilliardsViewport({
     ctx.contactMarker.visible = Boolean(cbInit) && !showSim;
 
     if (showCue && cbInit) {
-      const phi = (cue.aimDeg * Math.PI) / 180;
-      // Decorative Title Hub uses natural 3.2° break clearance; active table uses exact physics elevation!
-      const elevDeg = hubHero ? Math.max(3.2, cue.elevationDeg) : Math.max(0, Math.min(82, cue.elevationDeg));
-      const theta = (elevDeg * Math.PI) / 180;
-      const sinP = Math.sin(phi);
-      const cosP = Math.cos(phi);
-      const sinT = Math.sin(theta);
-      const cosT = Math.cos(theta);
+      const effCue = hubHero ? { ...cue, elevationDeg: Math.max(3.2, cue.elevationDeg) } : cue;
+      const basis = computeCueContactBasis(effCue, R);
+      const { dCue } = basis;
 
-      const dCue = new THREE.Vector3(cosT * cosP, cosT * sinP, -sinT);
-      const rCue = new THREE.Vector3(sinP, -cosP, 0);
-      const uCue = new THREE.Vector3().crossVectors(rCue, dCue).normalize();
+      // Use authoritative solver offsets strictly during active playback; pre-shot uses live cue basis!
+      const useAuth = showSim && !hubHero && Boolean(simResult);
+      const contactPhys = useAuth
+        ? new THREE.Vector3(...simResult!.impact.contactOffset)
+        : basis.contactOffset;
+      const contactNormal = useAuth
+        ? new THREE.Vector3(...simResult!.impact.contactNormal).normalize()
+        : basis.contactNormal;
 
-      // Prefer authoritative solver contactOffset when available (matches physics 0.0 mm!).
-      const authOffset = !hubHero && simResult ? simResult.impact.contactOffset : null;
-      const contactPhys = authOffset
-        ? new THREE.Vector3(authOffset[0], authOffset[1], authOffset[2])
-        : (() => {
-            let a = cue.offsetA;
-            let b = cue.offsetB;
-            const rho2 = a * a + b * b;
-            if (rho2 > 0.96) {
-              const s = Math.sqrt(0.96 / rho2);
-              a *= s;
-              b *= s;
-            }
-            const c = Math.sqrt(Math.max(1e-4, 1 - a * a - b * b));
-            return new THREE.Vector3()
-              .addScaledVector(rCue, a * R)
-              .addScaledVector(uCue, b * R)
-              .addScaledVector(dCue, -c * R);
-          })();
+      // True crown-sphere center alignment (`C1`, A1): r_tip=6.5 mm, r_crown=10.5 mm, sideH=3 mm.
+      const tipR = 0.0065;
+      const crownR = 0.0105;
+      const sideH = 0.003;
+      const maxTheta = Math.asin(tipR / crownR); // ~38.2°
+      const cosMax = Math.cos(maxTheta);
+      const zSphereFromOrigin = cosMax * crownR - sideH; // +5.246 mm rearward from ferrule origin
+      const cosAlpha = Math.max(1e-4, Math.min(1, -dCue.dot(contactNormal)));
+      const alphaRad = Math.acos(cosAlpha);
 
       const cbCenter = new THREE.Vector3(cbInit.x, cbInit.y, cbInit.z ?? R);
-      // Tip peak sits at local `z = -0.0052`; tight 12 mm address gap, plunging forward during follow-through.
-      const followShift = inFollowThrough ? -(playTime / 0.11) * 0.055 : 0.012 + strokePullback;
-      const tipOriginPhys = cbCenter.clone().add(contactPhys).addScaledVector(dCue, -followShift);
+      const contactWorld = cbCenter.clone().add(contactPhys);
+
+      // Compute ferrule origin with 0.000 mm overlap at 0 pullback (clamped to tip rim if α > 38.2°!).
+      let cueAnchorOrigin: THREE.Vector3;
+      if (alphaRad <= maxTheta) {
+        const crownCenter = contactWorld.clone().addScaledVector(contactNormal, crownR);
+        cueAnchorOrigin = crownCenter.addScaledVector(dCue, zSphereFromOrigin);
+      } else {
+        // Off-center past 38.2°: touch the leather rim at the contact point without burying the shaft.
+        const tang = contactNormal.clone().addScaledVector(dCue, cosAlpha);
+        if (tang.lengthSq() > 1e-8) tang.normalize();
+        cueAnchorOrigin = contactWorld.clone().addScaledVector(tang, tipR).addScaledVector(dCue, -sideH);
+      }
+
+      // Clamp follow-through against moving cue-ball advance so slow shots never bury the ferrule inside the ball!
+      let shiftAlongBack = 0.012 + strokePullback;
+      if (inFollowThrough) {
+        const rawAdvance = (playTime / 0.11) * 0.055;
+        const cbNow = cbFrameNow
+          ? new THREE.Vector3(cbFrameNow.pos[0], cbFrameNow.pos[1], cbFrameNow.pos[2])
+          : cbCenter;
+        const ballAdvance = Math.max(0, cbNow.clone().sub(cbCenter).dot(dCue));
+        shiftAlongBack = -Math.min(rawAdvance, ballAdvance);
+      }
+      const tipOriginPhys = cueAnchorOrigin.addScaledVector(dCue, -shiftAlongBack);
       ctx.cueMesh.position.copy(physToThree(tipOriginPhys.x, tipOriginPhys.y, tipOriginPhys.z));
       const backPoint = tipOriginPhys.clone().addScaledVector(dCue, -1.0);
       ctx.cueMesh.lookAt(physToThree(backPoint.x, backPoint.y, backPoint.z));
 
-      // Reflect chalk state gently on cue tip color (`T14`).
+      // Tip chalk recovery strictly for off-center hits (`C3`); neutral chalk blue otherwise.
       const tipObj = ctx.cueMesh.getObjectByName('cueTip') as THREE.Mesh | undefined;
       if (tipObj && tipObj.material instanceof THREE.MeshStandardMaterial) {
-        const miscued = simResult?.impact.miscued ?? false;
-        tipObj.material.color.setHex(miscued ? 0x6b4f3a : 0x3b76a8);
+        let inferredLowChalk = false;
+        if (simResult && simResult.impact.miscueRatio > 0.05 && simResult.impact.strikeNormalAngleDeg > 2) {
+          const tanA = Math.tan((simResult.impact.strikeNormalAngleDeg * Math.PI) / 180);
+          inferredLowChalk = tanA / simResult.impact.miscueRatio < 0.35;
+        }
+        tipObj.material.color.setHex(inferredLowChalk ? 0x6b4f3a : 0x3b76a8);
       }
 
-      // If an active flat shot physically crosses a solid walnut rail, render a translucent ghost overlay
-      // so the cue never looks "sliced in half" while preserving exact simulated elevation (`F15`).
-      if (!hubHero && cueIntersectsRail(tipOriginPhys, dCue, geom, ctx.footprint.railH)) {
+      // Stencil-masked ghost clone activates strictly when tapered cue intersects a solid rail (`C2`, A6).
+      if (!hubHero && cueIntersectsRail(tipOriginPhys, dCue, fp)) {
         ctx.cueGhost.visible = true;
         ctx.cueGhost.position.copy(ctx.cueMesh.position);
         ctx.cueGhost.quaternion.copy(ctx.cueMesh.quaternion);
@@ -1489,11 +1825,10 @@ export function BilliardsViewport({
 
       if (!showSim) {
         const surfacePhys = cbCenter.clone().add(contactPhys.clone().multiplyScalar(1.018));
-        const normalPhys = contactPhys.clone().normalize();
         ctx.contactMarker.position.copy(physToThree(surfacePhys.x, surfacePhys.y, surfacePhys.z));
         ctx.contactMarker.quaternion.setFromUnitVectors(
           new THREE.Vector3(0, 0, 1),
-          physToThree(normalPhys.x, normalPhys.y, normalPhys.z).normalize(),
+          physToThree(contactNormal.x, contactNormal.y, contactNormal.z).normalize(),
         );
         const ringObj = ctx.contactMarker.getObjectByName('cmRing') as THREE.Mesh | undefined;
         if (ringObj && ringObj.material instanceof THREE.MeshBasicMaterial) {
@@ -1519,7 +1854,7 @@ export function BilliardsViewport({
       ctx.targetBallRing.visible = false;
     }
 
-    // 5) Crisp 3D velocity & spin vectors anchored cleanly off ball surface (`T12`).
+    // 5) Crisp 3D velocity & spin vectors anchored cleanly off ball surface (`O6`).
     const placeBallVectors = (
       bf: BallFrame | undefined,
       vArr: THREE.Group,
@@ -1544,7 +1879,6 @@ export function BilliardsViewport({
         const wMag = wThree.length();
         if (wMag > 1.0) {
           const wDir = wThree.clone().normalize();
-          // Lift downward-pointing spin shafts slightly? Keep exact axis direction starting from ball center!
           const arrowLen = Math.min(maxWLen, 0.105 + wMag * 0.0024);
           sArr.visible = true;
           updateSolidArrow(sArr, origin, wDir, arrowLen);
@@ -1567,8 +1901,8 @@ export function BilliardsViewport({
       highlightBallId !== null && highlightBallId !== undefined ? frameMap?.get(highlightBallId) : undefined;
     placeBallVectors(targetFrame, ctx.obVelArrow, ctx.obSpinArrow, ctx.obSpinGroup, 0.50, 0.19);
 
-    // 6) Smooth Follow-cam tracking during active playback (`F4`) until user orbits to 'free'.
-    if (cameraPreset === 'behind-cue-follow' && showSim) {
+    // 6) Smooth Follow-cam tracking during active playback (`P4`, respects local `followSuspended`!).
+    if (cameraPreset === 'behind-cue-follow' && showSim && !ctx.followSuspended) {
       const cbf = frameMap?.get(cueBallId);
       if (cbf && cbf.pocketId === null && cbf.regime !== 'off_table') {
         const phi = (cue.aimDeg * Math.PI) / 180;
@@ -1582,31 +1916,53 @@ export function BilliardsViewport({
     }
   }, [initialBalls, cueBallId, cue, simResult, playTime, isPlaying, overlays.showVectors, strokePullback, highlightBallId, hubHero, cameraPreset]);
 
-  // Rebuild sharp layered 3D overlays (exact event splitting, continuous jump arcs, unified footprint!).
+  // Rebuild sharp layered 3D overlays (exact event splitting, smooth capped tubes, unified footprint!).
   useEffect(() => {
     const ctx = sceneRef.current;
     if (!ctx) return;
     const fp = ctx.footprint;
-    const geom = DEFAULT_TABLE_GEOMETRY;
+    const geom = ctx.tableGeom;
     const R = geom.ballRadius;
+    const skipTex = new Set<THREE.Texture>([ctx.crashTestTex]);
 
-    // Proper scene-graph detachment (`T14`) + full disposal!
+    // Proper scene-graph detachment (`T14`) + full disposal WITHOUT dropping viewport-owned `crashTestTex` (`P5`)!
     while (ctx.overlayGroup.children.length > 0) {
       const child = ctx.overlayGroup.children[ctx.overlayGroup.children.length - 1];
       ctx.overlayGroup.remove(child);
-      disposeObjectTree(child);
+      disposeObjectTree(child, skipTex);
     }
 
-    // Layer 1: Event-split, continuous-height trajectory tubes (`T5`, `T7`, `F16`!).
+    // Layer 1: Exact-event-split, rotation-minimizing smooth capped trajectory tubes (`O1–O3`!).
     if (overlays.showPath && simResult && simResult.frames.length > 1) {
-      const eventSplitTimes = new Map<number, Set<number>>();
+      // Group collision events by exact frame bucket AND store exact event world point `ev.pos`!
+      const eventSplits = new Map<number, Map<number, THREE.Vector3>>();
       for (const ev of simResult.events) {
         if (ev.kind === 'ball_cushion' || ev.kind === 'ball_ball' || ev.kind === 'ball_slate') {
-          const fi = Math.round(ev.time * simResult.sampleHz);
+          const fi = Math.max(1, Math.min(simResult.frames.length - 1, Math.round(ev.time * simResult.sampleHz)));
+          const evPt = physToThree(ev.pos[0], ev.pos[1], ev.pos[2]);
           for (const bid of [ev.ballA, ev.ballB]) {
             if (bid === null) continue;
-            if (!eventSplitTimes.has(bid)) eventSplitTimes.set(bid, new Set());
-            eventSplitTimes.get(bid)!.add(fi);
+            if (!eventSplits.has(bid)) eventSplits.set(bid, new Map());
+            // For ball_ball, use ball frame interpolated near event rather than midpoint between centers!
+            if (ev.kind === 'ball_ball') {
+              const bi = simResult.ballIds.indexOf(bid);
+              const fIdx = Math.min(simResult.frames.length - 1, Math.max(0, ev.time * simResult.sampleHz));
+              const k0 = Math.floor(fIdx);
+              const f0 = simResult.frames[k0]?.[bi];
+              if (f0) {
+                const dt = Math.max(0, ev.time - k0 / simResult.sampleHz);
+                eventSplits.get(bid)!.set(
+                  fi,
+                  physToThree(
+                    f0.pos[0] + f0.vel[0] * dt,
+                    f0.pos[1] + f0.vel[1] * dt,
+                    Math.max(R, f0.pos[2] + f0.vel[2] * dt),
+                  ),
+                );
+                continue;
+              }
+            }
+            eventSplits.get(bid)!.set(fi, evPt);
           }
         }
       }
@@ -1614,49 +1970,46 @@ export function BilliardsViewport({
       for (let bi = 0; bi < simResult.ballIds.length; bi++) {
         const bid = simResult.ballIds[bi];
         const isCB = bid === cueBallId;
-        const splits = eventSplitTimes.get(bid);
-        const baseTubeR = isCB ? 0.0034 : 0.0028;
-        const baseY = isCB ? 0.0046 : 0.0034;
+        const splits = eventSplits.get(bid);
+        const tubeR = isCB ? 0.0029 : 0.0023;
+        const baseY = isCB ? 0.0044 : 0.0032;
 
         let runPoints: THREE.Vector3[] = [];
         let runRegime: MotionRegime = simResult.frames[0][bi]?.regime ?? 'stationary';
         let segmentIdx = 0;
 
         const flush = (segIdx: number) => {
-          // Low 0.4 mm dedup preserving exact first and last points (`T5`)!
+          // Filter near-duplicate points (`0.4 mm`), preserving exact start/end (`O1`).
           const dedup: THREE.Vector3[] = [];
           for (let i = 0; i < runPoints.length; i++) {
             const p = runPoints[i];
             const isEnd = i === runPoints.length - 1;
-            if (dedup.length === 0 || isEnd || p.distanceToSquared(dedup[dedup.length - 1]) > 1.6e-7) {
+            if (dedup.length === 0 || (isEnd && p.distanceToSquared(dedup[dedup.length - 1]) > 1e-8) || p.distanceToSquared(dedup[dedup.length - 1]) > 1.6e-7) {
               dedup.push(p);
             }
           }
-          if (dedup.length >= 2) {
-            // Smooth continuous height (`F16` / `T5`): ZERO 24.8 mm vertical cliff on airborne jumps!
-            const layerLift = baseY + Math.min(segIdx, 6) * 0.0008;
-            const pts = dedup.map((p) => {
-              const airborneLift = Math.max(0, p.y - R);
-              return new THREE.Vector3(p.x, layerLift + airborneLift, p.z);
-            });
-            // Tension 0 (`centripetal`/linear polyline via CurvePath) keeps crisp exact corners at impacts!
-            const curvePath = new THREE.CurvePath<THREE.Vector3>();
-            for (let k = 0; k < pts.length - 1; k++) {
-              curvePath.add(new THREE.LineCurve3(pts[k], pts[k + 1]));
-            }
-            const segCount = Math.min(260, Math.max(4, pts.length * 2));
-            const r = segIdx === 0 ? baseTubeR : Math.max(0.0020, baseTubeR - Math.min(segIdx, 4) * 0.0003);
-            const geo = new THREE.TubeGeometry(curvePath, segCount, r, 8, false);
-            const mat = new THREE.MeshBasicMaterial({
-              color: isCB ? REGIME_COLORS[runRegime] : 0xe8b923,
-              transparent: segIdx > 0,
-              opacity: isCB ? (segIdx === 0 ? 1.0 : 0.86) : 0.92,
-              depthWrite: segIdx === 0,
-            });
-            const m = new THREE.Mesh(geo, mat);
-            m.renderOrder = 4 + Math.min(segIdx, 4);
-            ctx.overlayGroup.add(m);
-          }
+          // Skip degenerate zero-length stationary runs (`O3`)!
+          let totalLen = 0;
+          for (let k = 1; k < dedup.length; k++) totalLen += dedup[k].distanceTo(dedup[k - 1]);
+          if (dedup.length < 2 || totalLen < 1e-3) return;
+
+          // Continuous height (`F16` / `T5`) with gentle constant stack offset across passes (`O2`).
+          const layerLift = baseY + Math.min(segIdx, 4) * 0.0005;
+          const pts = dedup.map((p) => {
+            const airborneLift = Math.max(0, p.y - R);
+            return new THREE.Vector3(p.x, layerLift + airborneLift, p.z);
+          });
+          // Uniform radius & rotation-minimizing parallel-transported frame with closed caps (`O1`)!
+          const geo = buildParallelTransportTube(pts, tubeR, 10);
+          const mat = new THREE.MeshBasicMaterial({
+            color: isCB ? REGIME_COLORS[runRegime] : 0xe8b923,
+            transparent: segIdx > 0,
+            opacity: isCB ? (segIdx === 0 ? 1.0 : 0.88) : 0.94,
+            depthWrite: false,
+          });
+          const m = new THREE.Mesh(geo, mat);
+          m.renderOrder = 4 + Math.min(segIdx, 4);
+          ctx.overlayGroup.add(m);
         };
 
         for (let fi = 0; fi < simResult.frames.length; fi++) {
@@ -1664,12 +2017,16 @@ export function BilliardsViewport({
           if (!bf || bf.pocketId !== null || bf.regime === 'off_table') break;
           const pt = physToThree(bf.pos[0], bf.pos[1], bf.pos[2]);
           const regimeBreak = bf.regime !== runRegime && runPoints.length > 0;
-          const eventBreak = Boolean(splits?.has(fi)) && runPoints.length > 1;
-          if (regimeBreak || eventBreak) {
-            runPoints.push(pt);
+          const eventPt = splits?.get(fi);
+          if (regimeBreak || (eventPt && runPoints.length > 0)) {
+            const splitVertex = eventPt ?? pt;
+            runPoints.push(splitVertex);
             flush(segmentIdx);
             segmentIdx += 1;
-            runPoints = [pt.clone()];
+            runPoints = [splitVertex.clone()];
+            if (eventPt && pt.distanceToSquared(splitVertex) > 1e-7) {
+              runPoints.push(pt);
+            }
             runRegime = bf.regime;
           } else {
             runPoints.push(pt);
@@ -1677,7 +2034,7 @@ export function BilliardsViewport({
         }
         flush(segmentIdx);
 
-        // Crash-test target disc cleanly above path tubes at cue ball's first slide -> roll transition (`T7`).
+        // Crash-test target disc cleanly above all flat path tubes at cue ball's first slide -> roll transition (`T7`).
         if (isCB) {
           for (let fi = 1; fi < simResult.frames.length; fi++) {
             const prev = simResult.frames[fi - 1][bi];
@@ -1685,7 +2042,7 @@ export function BilliardsViewport({
             if (!prev || !curr || curr.pocketId !== null) break;
             if (prev.regime === 'sliding' && curr.regime === 'rolling') {
               const disc = new THREE.Mesh(
-                new THREE.CircleGeometry(R * 0.66, 28),
+                new THREE.CircleGeometry(R * 0.62, 28),
                 new THREE.MeshBasicMaterial({
                   map: ctx.crashTestTex,
                   transparent: true,
@@ -1693,8 +2050,8 @@ export function BilliardsViewport({
                 }),
               );
               disc.rotation.x = -Math.PI / 2;
-              disc.position.copy(physToThree(curr.pos[0], curr.pos[1], 0.010));
-              disc.renderOrder = 9;
+              disc.position.copy(physToThree(curr.pos[0], curr.pos[1], 0.0110));
+              disc.renderOrder = 10;
               ctx.overlayGroup.add(disc);
               break;
             }
@@ -1703,7 +2060,7 @@ export function BilliardsViewport({
       }
     }
 
-    // Pocket highlight ring strictly above wood rail/casting (`T8`, `F17` — NEVER clipped!).
+    // Pocket highlight ring strictly above flush brass lip (`maxY = railH + 0.0008`, ring at `+0.0045` — `G5`!).
     if (highlightPocketId !== null && highlightPocketId !== undefined) {
       const pk = fp.pockets.find((p) => p.id === highlightPocketId);
       if (pk) {
@@ -1718,7 +2075,7 @@ export function BilliardsViewport({
           }),
         );
         pRing.rotation.x = -Math.PI / 2;
-        pRing.position.set(pk.cx, fp.railH + 0.006, pk.cz);
+        pRing.position.set(pk.cx, fp.railH + 0.0045, pk.cz);
         pRing.renderOrder = 10;
         ctx.overlayGroup.add(pRing);
       }
@@ -1771,16 +2128,15 @@ export function BilliardsViewport({
       ctx.overlayGroup.add(tRing);
     }
 
-    // Layer 2: Ghost-ball baseline ray clipped tightly to the playable bed (`T10`!).
+    // Shared first-contact search for ghost-ball AND tangent fallback (`O4`).
     const cbInit = initialBalls.find((b) => b.id === cueBallId);
-    if (overlays.showGeometry && cbInit) {
-      const phi = (cue.aimDeg * Math.PI) / 180;
-      const dirX = Math.cos(phi);
-      const dirY = Math.sin(phi);
-
-      let bestT = clipRayToPlayBed(cbInit.x, cbInit.y, dirX, dirY, geom, 2.8);
-      let hitBall: TablePresetBall | null = null;
-      const minD = 2 * R;
+    const phi = (cue.aimDeg * Math.PI) / 180;
+    const dirX = Math.cos(phi);
+    const dirY = Math.sin(phi);
+    let ghostBestT = cbInit ? clipRayToPlayBed(cbInit.x, cbInit.y, dirX, dirY, geom, 2.8) : 0;
+    let ghostHitBall: TablePresetBall | null = null;
+    const minD = 2 * R;
+    if (cbInit) {
       for (const b of initialBalls) {
         if (b.id === cueBallId) continue;
         const ocX = b.x - cbInit.x;
@@ -1790,18 +2146,21 @@ export function BilliardsViewport({
         const perpSq = ocX * ocX + ocY * ocY - proj * proj;
         if (perpSq <= minD * minD) {
           const tHit = Math.max(0, proj - Math.sqrt(Math.max(0, minD * minD - perpSq)));
-          if (tHit >= 0 && tHit < bestT) {
-            bestT = tHit;
-            hitBall = b;
+          if (tHit >= 0 && tHit < ghostBestT) {
+            ghostBestT = tHit;
+            ghostHitBall = b;
           }
         }
       }
+    }
 
-      const endX = cbInit.x + dirX * bestT;
-      const endY = cbInit.y + dirY * bestT;
+    // Layer 2: Dashed ghost-ball baseline rays drawn ABOVE solid path tubes (`A4`: kills stippling in `04-06`!).
+    if (overlays.showGeometry && cbInit) {
+      const endX = cbInit.x + dirX * ghostBestT;
+      const endY = cbInit.y + dirY * ghostBestT;
       const aimGeo = new THREE.BufferGeometry().setFromPoints([
-        physToThree(cbInit.x, cbInit.y, 0.0032),
-        physToThree(endX, endY, 0.0032),
+        physToThree(cbInit.x, cbInit.y, 0.0085),
+        physToThree(endX, endY, 0.0085),
       ]);
       const aimLine = new THREE.Line(
         aimGeo,
@@ -1810,15 +2169,15 @@ export function BilliardsViewport({
           dashSize: 0.032,
           gapSize: 0.022,
           transparent: true,
-          opacity: 0.80,
+          opacity: 0.72,
           depthWrite: false,
         }),
       );
       aimLine.computeLineDistances();
-      aimLine.renderOrder = 2;
+      aimLine.renderOrder = 8;
       ctx.overlayGroup.add(aimLine);
 
-      if (hitBall) {
+      if (ghostHitBall) {
         const ghostRing = new THREE.Mesh(
           new THREE.RingGeometry(R * 0.88, R * 1.0, 32),
           new THREE.MeshBasicMaterial({
@@ -1834,9 +2193,9 @@ export function BilliardsViewport({
         ghostRing.renderOrder = 3;
         ctx.overlayGroup.add(ghostRing);
 
-        // Crash-test target disc centered cleanly on Ghost Ball (`T7`).
+        // Compact target disc avoids swallowing the 90° bracket on shallow cuts (`§5.3`).
         const ghostDisc = new THREE.Mesh(
-          new THREE.CircleGeometry(R * 0.56, 28),
+          new THREE.CircleGeometry(R * 0.44, 28),
           new THREE.MeshBasicMaterial({
             map: ctx.crashTestTex,
             transparent: true,
@@ -1844,7 +2203,7 @@ export function BilliardsViewport({
           }),
         );
         ghostDisc.rotation.x = -Math.PI / 2;
-        ghostDisc.position.copy(physToThree(endX, endY, 0.0095));
+        ghostDisc.position.copy(physToThree(endX, endY, 0.0102));
         ghostDisc.renderOrder = 9;
         ctx.overlayGroup.add(ghostDisc);
 
@@ -1861,33 +2220,34 @@ export function BilliardsViewport({
         ghostSphere.renderOrder = 3;
         ctx.overlayGroup.add(ghostSphere);
 
-        // Ideal center-to-center OB exit ray clipped strictly to the playing bed (`T10`!).
-        const nx = (hitBall.x - endX) / minD;
-        const ny = (hitBall.y - endY) / minD;
-        const obT = clipRayToPlayBed(hitBall.x, hitBall.y, nx, ny, geom, 2.5);
+        // Ideal center-to-center OB exit ray clipped strictly to the supported bed and lifted above solid OB tube (`A4`).
+        const nx = (ghostHitBall.x - endX) / minD;
+        const ny = (ghostHitBall.y - endY) / minD;
+        const obT = clipRayToPlayBed(ghostHitBall.x, ghostHitBall.y, nx, ny, geom, 2.5);
         const obGeo = new THREE.BufferGeometry().setFromPoints([
-          physToThree(hitBall.x, hitBall.y, 0.0032),
-          physToThree(hitBall.x + nx * obT, hitBall.y + ny * obT, 0.0032),
+          physToThree(ghostHitBall.x, ghostHitBall.y, 0.0085),
+          physToThree(ghostHitBall.x + nx * obT, ghostHitBall.y + ny * obT, 0.0085),
         ]);
         const obLine = new THREE.Line(
           obGeo,
           new THREE.LineDashedMaterial({
             color: 0xbfdbfe,
-            dashSize: 0.028,
-            gapSize: 0.02,
+            dashSize: 0.030,
+            gapSize: 0.022,
             transparent: true,
-            opacity: 0.90,
+            opacity: 0.78,
             depthWrite: false,
           }),
         );
         obLine.computeLineDistances();
-        obLine.renderOrder = 2;
+        obLine.renderOrder = 8;
         ctx.overlayGroup.add(obLine);
       }
     }
 
-    // Independent 90° Tangent Line: linearly interpolated exact collision frame, bed-clipped,
-    // resting cleanly above cloth + sharp polyline right-angle bracket (`T10`!).
+    // Independent 90° Tangent Line anchored on the cue-ball center at impact (`O5`, A3!):
+    // Estimate `cbEst = cb0.pos + cb0.vel * dt` from the pre-impact frame so it never straddles
+    // the collision velocity discontinuity, then reconstruct `n̂ = normalize(evMid - cbEst)`.
     if (overlays.showTangent && cbInit) {
       let impactCb: { x: number; y: number } | null = null;
       let impactOb: { x: number; y: number } | null = null;
@@ -1896,52 +2256,30 @@ export function BilliardsViewport({
         (e) => e.kind === 'ball_ball' && (e.ballA === cueBallId || e.ballB === cueBallId),
       );
       if (bbEvent && simResult && simResult.frames.length > 0) {
-        const maxIdx = simResult.frames.length - 1;
-        const fIdx = Math.min(maxIdx, Math.max(0, bbEvent.time * simResult.sampleHz));
-        const i0 = Math.floor(fIdx);
-        const i1 = Math.min(maxIdx, i0 + 1);
-        const a = fIdx - i0;
+        const i0 = Math.min(simResult.frames.length - 1, Math.max(0, Math.floor(bbEvent.time * simResult.sampleHz)));
         const cbIdx = simResult.ballIds.indexOf(cueBallId);
-        const obId = bbEvent.ballA === cueBallId ? bbEvent.ballB : bbEvent.ballA;
-        const obIdx = obId !== null ? simResult.ballIds.indexOf(obId) : -1;
         const cb0 = simResult.frames[i0]?.[cbIdx];
-        const cb1 = simResult.frames[i1]?.[cbIdx];
-        const ob0 = obIdx >= 0 ? simResult.frames[i0]?.[obIdx] : undefined;
-        const ob1 = obIdx >= 0 ? simResult.frames[i1]?.[obIdx] : undefined;
-        if (cb0 && cb1 && ob0 && ob1) {
-          impactCb = {
-            x: cb0.pos[0] + (cb1.pos[0] - cb0.pos[0]) * a,
-            y: cb0.pos[1] + (cb1.pos[1] - cb0.pos[1]) * a,
-          };
-          impactOb = {
-            x: ob0.pos[0] + (ob1.pos[0] - ob0.pos[0]) * a,
-            y: ob0.pos[1] + (ob1.pos[1] - ob0.pos[1]) * a,
-          };
+        if (cb0) {
+          const dt = Math.max(0, bbEvent.time - i0 / simResult.sampleHz);
+          const cbEstX = cb0.pos[0] + cb0.vel[0] * dt;
+          const cbEstY = cb0.pos[1] + cb0.vel[1] * dt;
+          const midX = bbEvent.pos[0];
+          const midY = bbEvent.pos[1];
+          const ndx = midX - cbEstX;
+          const ndy = midY - cbEstY;
+          const nlen = Math.hypot(ndx, ndy);
+          if (nlen > 1e-6) {
+            const nx = ndx / nlen;
+            const ny = ndy / nlen;
+            impactCb = { x: midX - nx * R, y: midY - ny * R };
+            impactOb = { x: midX + nx * R, y: midY + ny * R };
+          }
         }
       }
 
-      if (!impactCb || !impactOb) {
-        const phi = (cue.aimDeg * Math.PI) / 180;
-        const dirX = Math.cos(phi);
-        const dirY = Math.sin(phi);
-        const minD = 2 * R;
-        let bestT = 2.8;
-        for (const b of initialBalls) {
-          if (b.id === cueBallId) continue;
-          const ocX = b.x - cbInit.x;
-          const ocY = b.y - cbInit.y;
-          const proj = ocX * dirX + ocY * dirY;
-          if (proj < -1e-6) continue;
-          const perpSq = ocX * ocX + ocY * ocY - proj * proj;
-          if (perpSq <= minD * minD) {
-            const tHit = Math.max(0, proj - Math.sqrt(Math.max(0, minD * minD - perpSq)));
-            if (tHit >= 0 && tHit < bestT) {
-              bestT = tHit;
-              impactCb = { x: cbInit.x + dirX * tHit, y: cbInit.y + dirY * tHit };
-              impactOb = { x: b.x, y: b.y };
-            }
-          }
-        }
+      if ((!impactCb || !impactOb) && ghostHitBall && cbInit) {
+        impactCb = { x: cbInit.x + dirX * ghostBestT, y: cbInit.y + dirY * ghostBestT };
+        impactOb = { x: ghostHitBall.x, y: ghostHitBall.y };
       }
 
       if (impactCb && impactOb) {
@@ -1959,30 +2297,34 @@ export function BilliardsViewport({
             impactCb.x + tx * 0.65,
             impactCb.y + ty * 0.65,
             geom,
+            fp,
           );
           if (clipped) {
             const yBar = 0.0046;
             const p1 = physToThree(clipped[0].x, clipped[0].y, yBar);
             const p2 = physToThree(clipped[1].x, clipped[1].y, yBar);
-            const tanGeo = new THREE.TubeGeometry(new THREE.LineCurve3(p1, p2), 2, 0.0026, 8, false);
+            const tanGeo = buildParallelTransportTube([p1, p2], 0.0024, 8);
             const tanMesh = new THREE.Mesh(
               tanGeo,
               new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.96, depthWrite: false }),
             );
-            tanMesh.renderOrder = 2;
+            tanMesh.renderOrder = 3;
             ctx.overlayGroup.add(tanMesh);
           }
 
-          // Sharp joined 90° right-angle bracket polyline (no rounded spline!).
-          const sz = 0.036;
-          const sqGeo = new THREE.BufferGeometry().setFromPoints([
-            physToThree(impactCb.x + nx * sz, impactCb.y + ny * sz, 0.0052),
-            physToThree(impactCb.x + nx * sz + tx * sz, impactCb.y + ny * sz + ty * sz, 0.0052),
-            physToThree(impactCb.x + tx * sz, impactCb.y + ty * sz, 0.0052),
-          ]);
-          const sqLine = new THREE.Line(sqGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
-          sqLine.renderOrder = 3;
-          ctx.overlayGroup.add(sqLine);
+          // Sharp joined 90° right-angle bracket polyline clipped cleanly inside supported bed (`O4`).
+          const sz = 0.040;
+          const corner = { x: impactCb.x + nx * sz + tx * sz, y: impactCb.y + ny * sz + ty * sz };
+          if (isOverSupportedBed(corner.x, corner.y, fp, 0)) {
+            const sqGeo = new THREE.BufferGeometry().setFromPoints([
+              physToThree(impactCb.x + nx * sz, impactCb.y + ny * sz, 0.0088),
+              physToThree(corner.x, corner.y, 0.0088),
+              physToThree(impactCb.x + tx * sz, impactCb.y + ty * sz, 0.0088),
+            ]);
+            const sqLine = new THREE.Line(sqGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
+            sqLine.renderOrder = 10;
+            ctx.overlayGroup.add(sqLine);
+          }
         }
       }
     }
@@ -1997,61 +2339,73 @@ export function BilliardsViewport({
     targetSpot,
   ]);
 
-  // Camera presets with aspect-ratio-aware fit (`F4`, `T12`!).
+  // Camera presets with aspect-ratio-aware fit, live Follow frame (`P4`), and resize refitting!
   useEffect(() => {
     const ctx = sceneRef.current;
-    if (!ctx || cameraPreset === 'free') return;
+    if (!ctx) return;
 
-    const aspect = Math.max(0.8, ctx.camera.aspect || 1.6);
-    const vFov = (ctx.camera.fov * Math.PI) / 180;
-    const tanV = Math.tan(vFov / 2);
-    const tanH = tanV * aspect;
+    const applyPreset = () => {
+      if (cameraPreset === 'free') return;
+      const aspect = Math.max(0.8, ctx.camera.aspect || 1.6);
+      const vFov = (ctx.camera.fov * Math.PI) / 180;
+      const tanV = Math.tan(vFov / 2);
+      const tanH = tanV * aspect;
 
-    if (hubHero) {
-      const scale = Math.max(1.0, 1.32 / aspect);
-      ctx.camera.position.set(-1.32 * scale, 1.86 * scale, 2.95 * scale);
-      ctx.controls.target.set(0.0, -0.02, 0.0);
+      if (hubHero) {
+        const scale = Math.max(1.0, 1.32 / aspect);
+        ctx.camera.position.set(-1.32 * scale, 1.86 * scale, 2.95 * scale);
+        ctx.controls.target.set(0.0, -0.02, 0.0);
+        ctx.controls.update();
+        return;
+      }
+
+      const initCb = initialBalls.find((b) => b.id === cueBallId) ?? { id: 0, x: -0.5, y: 0 };
+      const R = ctx.tableGeom.ballRadius;
+      const phi = (cue.aimDeg * Math.PI) / 180;
+      const fx = Math.cos(phi);
+      const fy = Math.sin(phi);
+
+      if (cameraPreset === 'behind-cue-contact') {
+        const rx = Math.sin(phi);
+        const ry = -Math.cos(phi);
+        const distBack = 0.38;
+        const sideOffset = 0.12;
+        const elevOffset = Math.sin((cue.elevationDeg * Math.PI) / 180) * 0.20;
+        ctx.camera.position.copy(
+          physToThree(
+            initCb.x - fx * distBack + rx * sideOffset,
+            initCb.y - fy * distBack + ry * sideOffset,
+            R + 0.115 + elevOffset,
+          ),
+        );
+        ctx.controls.target.copy(physToThree(initCb.x + fx * 0.03, initCb.y + fy * 0.03, R + 0.035));
+      } else if (cameraPreset === 'behind-cue-follow') {
+        // Use currently displayed CB frame when pausing/switching into Follow (`P4`)!
+        const liveCb = ctx.lastDisplayCbPos ?? new THREE.Vector3(initCb.x, initCb.y, initCb.z ?? R);
+        ctx.camera.position.copy(physToThree(liveCb.x - fx * 0.85, liveCb.y - fy * 0.85, 0.42));
+        ctx.controls.target.copy(physToThree(liveCb.x + fx * 0.65, liveCb.y + fy * 0.65, 0.02));
+      } else if (cameraPreset === 'overhead') {
+        const neededY = Math.max(
+          2.75,
+          (ctx.footprint.outerW * 1.12) / tanH,
+          (ctx.footprint.outerH * 1.18) / tanV,
+        );
+        ctx.camera.position.set(0, neededY, 0.02);
+        ctx.controls.target.set(0, 0, 0);
+      } else if (cameraPreset === 'rail-low') {
+        const neededZ = Math.max(1.85, (ctx.footprint.outerW * 0.80) / tanH);
+        const shiftX = Math.max(-0.35, Math.min(0.35, initCb.x * 0.25));
+        ctx.camera.position.set(shiftX, 0.42, neededZ);
+        ctx.controls.target.set(shiftX * 0.65, 0.02, 0.0);
+      }
       ctx.controls.update();
-      return;
-    }
+    };
 
-    const cb = initialBalls.find((b) => b.id === cueBallId) ?? { id: 0, x: -0.5, y: 0 };
-    const R = DEFAULT_TABLE_GEOMETRY.ballRadius;
-    const phi = (cue.aimDeg * Math.PI) / 180;
-    const fx = Math.cos(phi);
-    const fy = Math.sin(phi);
-
-    if (cameraPreset === 'behind-cue-contact') {
-      const rx = Math.sin(phi);
-      const ry = -Math.cos(phi);
-      const distBack = 0.38; // framed so full elevated spin axle + cuff + arrowhead stay inside viewport!
-      const sideOffset = 0.12;
-      const elevOffset = Math.sin((cue.elevationDeg * Math.PI) / 180) * 0.20;
-      ctx.camera.position.copy(
-        physToThree(
-          cb.x - fx * distBack + rx * sideOffset,
-          cb.y - fy * distBack + ry * sideOffset,
-          R + 0.115 + elevOffset,
-        ),
-      );
-      ctx.controls.target.copy(physToThree(cb.x + fx * 0.03, cb.y + fy * 0.03, R + 0.035));
-    } else if (cameraPreset === 'behind-cue-follow') {
-      ctx.camera.position.copy(physToThree(cb.x - fx * 0.85, cb.y - fy * 0.85, 0.42));
-      ctx.controls.target.copy(physToThree(cb.x + fx * 0.65, cb.y + fy * 0.65, 0.02));
-    } else if (cameraPreset === 'overhead') {
-      const neededY = Math.max(
-        2.75,
-        (ctx.footprint.outerW * 1.12) / tanH,
-        (ctx.footprint.outerH * 1.18) / tanV,
-      );
-      ctx.camera.position.set(0, neededY, 0.02);
-      ctx.controls.target.set(0, 0, 0);
-    } else if (cameraPreset === 'rail-low') {
-      const neededZ = Math.max(1.75, (ctx.footprint.outerW * 0.72) / tanH);
-      ctx.camera.position.set(0.0, 0.28, neededZ);
-      ctx.controls.target.set(0.0, 0.04, 0);
-    }
-    ctx.controls.update();
+    ctx.applyCameraPreset = applyPreset;
+    applyPreset();
+    return () => {
+      if (ctx.applyCameraPreset === applyPreset) ctx.applyCameraPreset = null;
+    };
   }, [cameraPreset, hubHero, initialBalls, cueBallId, cue.aimDeg, cue.elevationDeg]);
 
   return (
