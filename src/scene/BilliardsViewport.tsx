@@ -335,7 +335,8 @@ function buildParallelTransportTube(
     const r1 = (i + 1) * radialSegs;
     for (let j = 0; j < radialSegs; j++) {
       const jn = (j + 1) % radialSegs;
-      indices.push(r0 + j, r1 + j, r1 + jn, r0 + j, r1 + jn, r0 + jn);
+      // Outward winding (`LOW 3`: `e1=(r1+jn)-(r0+j)`, `e2=(r1+j)-(r0+j)` points along `+normal/+binormal`).
+      indices.push(r0 + j, r1 + jn, r1 + j, r0 + j, r0 + jn, r1 + jn);
     }
   }
   // Flat closed end caps sealing start and end rings cleanly.
@@ -542,10 +543,12 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): {
   group: THREE.Group;
   pocketHitMeshes: THREE.Mesh[];
   railHitMeshes: THREE.Mesh[];
+  blockerHitMeshes: THREE.Mesh[];
 } {
   const group = new THREE.Group();
   const pocketHitMeshes: THREE.Mesh[] = [];
   const railHitMeshes: THREE.Mesh[] = [];
+  const blockerHitMeshes: THREE.Mesh[] = [];
   const fp = buildTableFootprint(geom);
   const { hx, hy, railW, railH, outerW, outerH } = fp;
 
@@ -638,7 +641,9 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): {
   bedGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   const bedMesh = new THREE.Mesh(bedGeo, bedClothMat);
   bedMesh.receiveShadow = true;
+  bedMesh.userData = { pickKind: 'bed' };
   group.add(bedMesh);
+  blockerHitMeshes.push(bedMesh);
 
   // 2) Matching pocket-cutout structural slate sub-bed (`y = -0.040 .. -0.001`) — dark slate/rubber edge!
   const subBedGeo = new THREE.ExtrudeGeometry(bedShape, { depth: 0.039, bevelEnabled: false });
@@ -646,7 +651,9 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): {
   subBedGeo.translate(0, -0.040, 0);
   const subBedMesh = new THREE.Mesh(subBedGeo, pocketMat);
   subBedMesh.receiveShadow = true;
+  subBedMesh.userData = { pickKind: 'blocker' };
   group.add(subBedMesh);
+  blockerHitMeshes.push(subBedMesh);
 
   // 3) Continuous walnut outer rail surround (`y = -0.040 .. +railH`) WITH 6 clean circular pocket cutouts (`T3`)
   //    AND 45° mitered directional wood-grain UVs so short rails run grain lengthwise!
@@ -689,7 +696,9 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): {
   railMesh.castShadow = true;
   railMesh.receiveShadow = true;
   railMesh.renderOrder = 0;
+  railMesh.userData = { pickKind: 'blocker' };
   group.add(railMesh);
+  blockerHitMeshes.push(railMesh);
 
   // 4) Hollow textured walnut cabinet apron (`22 mm` boards — ZERO obstruction of ALL 6 pocket wells down to -0.11, `G1`!)
   const apronH = 0.19;
@@ -801,23 +810,24 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): {
     group.add(wellWall);
     pocketHitMeshes.push(wellWall);
 
-    // Upper outer leather pocket liner matching the beveled walnut cutout (`y = -0.002 .. railH`).
+    // Upper outer leather pocket liner inset 0.5 mm inside walnut bevel & ending below brass lip (`LOW 1`, zero z-fighting!).
     const span = arc.aEnd - arc.aStart;
+    const linerR = rLiner - 0.0005;
     const linerPos: number[] = [];
     for (let s = 0; s < segs; s++) {
       const a0 = arc.aStart + (span * s) / segs;
       const a1 = arc.aStart + (span * (s + 1)) / segs;
-      const x0 = pk.cx + Math.cos(a0) * rLiner;
-      const z0 = pk.cz + Math.sin(a0) * rLiner;
-      const x1 = pk.cx + Math.cos(a1) * rLiner;
-      const z1 = pk.cz + Math.sin(a1) * rLiner;
+      const x0 = pk.cx + Math.cos(a0) * linerR;
+      const z0 = pk.cz + Math.sin(a0) * linerR;
+      const x1 = pk.cx + Math.cos(a1) * linerR;
+      const z1 = pk.cz + Math.sin(a1) * linerR;
       linerPos.push(
         x0, -0.002, z0,
         x1, -0.002, z1,
-        x1, railH - 0.0002, z1,
+        x1, railH - 0.0021, z1,
         x0, -0.002, z0,
-        x1, railH - 0.0002, z1,
-        x0, railH - 0.0002, z0,
+        x1, railH - 0.0021, z1,
+        x0, railH - 0.0021, z0,
       );
     }
     const linerGeo = new THREE.BufferGeometry();
@@ -856,7 +866,7 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): {
     pocketHitMeshes.push(castMesh);
   }
 
-  return { group, pocketHitMeshes, railHitMeshes };
+  return { group, pocketHitMeshes, railHitMeshes, blockerHitMeshes };
 }
 
 /**
@@ -1114,6 +1124,7 @@ export function BilliardsViewport({
     tableGroup: THREE.Group;
     pocketHitMeshes: THREE.Mesh[];
     railHitMeshes: THREE.Mesh[];
+    blockerHitMeshes: THREE.Mesh[];
     footprint: TableFootprint;
     followSuspended: boolean;
     lastDisplayCbPos: THREE.Vector3 | null;
@@ -1325,6 +1336,7 @@ export function BilliardsViewport({
       tableGroup: builtTable.group,
       pocketHitMeshes: builtTable.pocketHitMeshes,
       railHitMeshes: builtTable.railHitMeshes,
+      blockerHitMeshes: builtTable.blockerHitMeshes,
       footprint,
       followSuspended: false,
       lastDisplayCbPos: null,
@@ -1371,7 +1383,8 @@ export function BilliardsViewport({
       }
     };
     const onUp = (e: PointerEvent) => {
-      if (sceneRef.current && !dragged) sceneRef.current.followSuspended = false;
+      // M3: always release local follow suspension on pointerup (including after orbit drags!).
+      if (sceneRef.current) sceneRef.current.followSuspended = false;
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
       const cbs = pickCallbacksRef.current;
       if (!cbs.onPickBall && !cbs.onPickWall && !cbs.onPickPocket && !cbs.onPickSpot) return;
@@ -1386,61 +1399,53 @@ export function BilliardsViewport({
       const hx = geom.length / 2;
       const hy = geom.width / 2;
 
-      // 1) Check ONLY active, visible, non-logically-pocketed balls (`P1`, `T14`).
-      if (cbs.onPickBall) {
-        const meshes = Array.from(cur.ballMeshes.entries())
-          .filter(([id, m]) => m.visible && !cur.logicallyPocketed.has(id))
-          .map(([id, m]) => ({ id, m }));
-        const hits = raycaster.intersectObjects(meshes.map((x) => x.m), false);
-        if (hits.length > 0) {
-          const hitObj = hits[0].object;
-          const found = meshes.find((x) => x.m === hitObj);
-          if (found) {
-            cbs.onPickBall(found.id);
-            return;
-          }
+      // M2: raycast ONE combined list (active balls, pocket meshes, cushions, and bed/slate/walnut blockers)
+      // and act strictly on the nearest visible surface hit — never picking pockets through cloth/cushions!
+      const ballByMesh = new Map<THREE.Object3D, number>();
+      const targets: THREE.Object3D[] = [];
+      for (const [id, m] of cur.ballMeshes.entries()) {
+        if (m.visible && !cur.logicallyPocketed.has(id)) {
+          ballByMesh.set(m, id);
+          targets.push(m);
         }
       }
-
-      // 2) Raycast actual pocket well/liner/brass meshes (`P3`)!
-      if (cbs.onPickPocket && cur.pocketHitMeshes.length > 0) {
-        const pHits = raycaster.intersectObjects(cur.pocketHitMeshes, false);
-        if (pHits.length > 0) {
-          const pid = pHits[0].object.userData.pocketId as number | undefined;
-          if (pid !== undefined) {
-            cbs.onPickPocket(pid);
-            return;
-          }
+      targets.push(...cur.pocketHitMeshes, ...cur.railHitMeshes, ...cur.blockerHitMeshes);
+      const hits = raycaster.intersectObjects(targets, false);
+      if (hits.length > 0) {
+        const hit = hits[0];
+        const obj = hit.object;
+        const bid = ballByMesh.get(obj);
+        if (bid !== undefined) {
+          if (cbs.onPickBall) cbs.onPickBall(bid);
+          return;
         }
+        const pid = obj.userData.pocketId as number | undefined;
+        if (pid !== undefined) {
+          if (cbs.onPickPocket) cbs.onPickPocket(pid);
+          return;
+        }
+        const wall = obj.userData.wallName as 'head' | 'foot' | 'top' | 'bottom' | undefined;
+        if (wall !== undefined) {
+          if (cbs.onPickWall) cbs.onPickWall(wall);
+          return;
+        }
+        if (obj.userData.pickKind === 'bed' && cbs.onPickSpot) {
+          const px = hit.point.x;
+          const py = -hit.point.z;
+          if (Math.abs(px) <= hx - geom.ballRadius && Math.abs(py) <= hy - geom.ballRadius) {
+            cbs.onPickSpot(px, py);
+          }
+          return;
+        }
+        // Hit wood/slate blocker — don't pierce through to a buried pocket well below.
+        return;
       }
 
-      // 3) Raycast actual cushion meshes for wall selection (`P3` — never stolen by oversized pocket radius!).
-      if (cbs.onPickWall && cur.railHitMeshes.length > 0) {
-        const rHits = raycaster.intersectObjects(cur.railHitMeshes, false);
-        if (rHits.length > 0) {
-          const wall = rHits[0].object.userData.wallName as 'head' | 'foot' | 'top' | 'bottom' | undefined;
-          if (wall) {
-            cbs.onPickWall(wall);
-            return;
-          }
-        }
-      }
-
-      // 4) Intersect horizontal playing plane (`y = 0`) for target spots (with tight pocket-opening fallback).
+      // Fallback plane intersection if click landed slightly outside geometry meshes.
       const pt = new THREE.Vector3();
       if (!raycaster.ray.intersectPlane(bedPlane, pt)) return;
       const px = pt.x;
       const py = -pt.z;
-
-      if (cbs.onPickPocket) {
-        for (const pk of cur.footprint.pockets) {
-          if (Math.hypot(px - pk.cx, py - (-pk.cz)) <= pk.dropRadius * 1.15) {
-            cbs.onPickPocket(pk.id);
-            return;
-          }
-        }
-      }
-
       if (cbs.onPickSpot && Math.abs(px) <= hx - geom.ballRadius && Math.abs(py) <= hy - geom.ballRadius) {
         cbs.onPickSpot(px, py);
       }
@@ -1490,6 +1495,7 @@ export function BilliardsViewport({
       ctx.tableGroup = rebuilt.group;
       ctx.pocketHitMeshes = rebuilt.pocketHitMeshes;
       ctx.railHitMeshes = rebuilt.railHitMeshes;
+      ctx.blockerHitMeshes = rebuilt.blockerHitMeshes;
       ctx.tableGeom = activeGeom;
       ctx.footprint = buildTableFootprint(activeGeom);
     }
@@ -1701,7 +1707,7 @@ export function BilliardsViewport({
               if (offDist > maxAllowed) {
                 const goalX = targetX + (offX / offDist) * maxAllowed;
                 const goalY = targetY + (offY / offDist) * maxAllowed;
-                const pull = Math.min(1, p * 1.4);
+                const pull = Math.min(1, p * 3.0); // complete inward pull before ball drops below slate (`LOW 4`)!
                 dx += (goalX - dx) * pull;
                 dy += (goalY - dy) * pull;
               }
@@ -1771,7 +1777,7 @@ export function BilliardsViewport({
       const sideH = 0.003;
       const maxTheta = Math.asin(tipR / crownR); // ~38.2°
       const cosMax = Math.cos(maxTheta);
-      const zSphereFromOrigin = cosMax * crownR - sideH; // +5.246 mm rearward from ferrule origin
+      const zSphereFromOrigin = cosMax * crownR - sideH; // +5.252 mm rearward from ferrule origin
       const cosAlpha = Math.max(1e-4, Math.min(1, -dCue.dot(contactNormal)));
       const alphaRad = Math.acos(cosAlpha);
 
@@ -1938,7 +1944,8 @@ export function BilliardsViewport({
       const eventSplits = new Map<number, Map<number, THREE.Vector3>>();
       for (const ev of simResult.events) {
         if (ev.kind === 'ball_cushion' || ev.kind === 'ball_ball' || ev.kind === 'ball_slate') {
-          const fi = Math.max(1, Math.min(simResult.frames.length - 1, Math.round(ev.time * simResult.sampleHz)));
+          // M1: split at FIRST sample strictly after the event (`Math.ceil`), preventing backward hairpin triangles!
+          const fi = Math.max(1, Math.min(simResult.frames.length - 1, Math.ceil(ev.time * simResult.sampleHz - 1e-9)));
           const evPt = physToThree(ev.pos[0], ev.pos[1], ev.pos[2]);
           for (const bid of [ev.ballA, ev.ballB]) {
             if (bid === null) continue;
@@ -2380,6 +2387,8 @@ export function BilliardsViewport({
         );
         ctx.controls.target.copy(physToThree(initCb.x + fx * 0.03, initCb.y + fy * 0.03, R + 0.035));
       } else if (cameraPreset === 'behind-cue-follow') {
+        // M3: selecting Follow always re-enables tracking cleanly even after a prior orbit drag.
+        ctx.followSuspended = false;
         // Use currently displayed CB frame when pausing/switching into Follow (`P4`)!
         const liveCb = ctx.lastDisplayCbPos ?? new THREE.Vector3(initCb.x, initCb.y, initCb.z ?? R);
         ctx.camera.position.copy(physToThree(liveCb.x - fx * 0.85, liveCb.y - fy * 0.85, 0.42));
