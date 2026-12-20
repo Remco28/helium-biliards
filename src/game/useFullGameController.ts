@@ -3,6 +3,7 @@ import { dispatchShotAudio, playLabSfx } from '../audio/sfx';
 import type { CueShotConfig, TablePresetBall } from '../content/schema';
 import { openTable, type OnlineTable } from '../net/online';
 import {
+  computeStateChecksum,
   formatTableCode,
   isTableCode,
   makeTableCode,
@@ -21,6 +22,7 @@ import {
   createSyncSession,
   getMySeat,
   handlePeerJoined,
+  rebindOpponentSeat,
   resolvePendingSync,
   validateIncomingShot,
   type MatchSyncState,
@@ -31,7 +33,9 @@ import {
   buildInitialRack,
   createMatch,
   defaultRulesFor,
+  parseGameState,
   resolveShotOutcome,
+  serializeGameState,
   type CalledShot,
   type GameRulesConfig,
   type GameState,
@@ -70,6 +74,65 @@ interface PendingShotMeta {
   called: CalledShot;
   cue: CueShotConfig;
   matchSnapshot: GameState;
+}
+
+interface PersistedSession {
+  code: string;
+  isHost: boolean;
+  seats: [string, string];
+  stamp: { seq: number; from: string };
+  matchJson: string;
+}
+
+const sessionKey = (code: string) => `helium-biliards:session:${code}`;
+
+function saveSettledSession(sync: MatchSyncState): void {
+  if (typeof window === 'undefined' || !sync.seats || !sync.match) return;
+  try {
+    const payload: PersistedSession = {
+      code: sync.code,
+      isHost: sync.isHost,
+      seats: [sync.seats[0], sync.seats[1]],
+      stamp: { seq: sync.stamp.seq, from: sync.stamp.from },
+      matchJson: serializeGameState(sync.match),
+    };
+    window.sessionStorage.setItem(sessionKey(sync.code), JSON.stringify(payload));
+  } catch {
+    // Ignore private-mode storage restrictions.
+  }
+}
+
+function loadSettledSession(code: string): PersistedSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(sessionKey(code));
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Partial<PersistedSession>;
+    if (
+      p.code !== code ||
+      !Array.isArray(p.seats) ||
+      p.seats.length !== 2 ||
+      typeof p.matchJson !== 'string' ||
+      !p.stamp ||
+      typeof p.stamp.seq !== 'number' ||
+      typeof p.stamp.from !== 'string'
+    ) {
+      return null;
+    }
+    if (!parseGameState(p.matchJson)) return null;
+    return p as PersistedSession;
+  } catch {
+    return null;
+  }
+}
+
+function clearSettledSession(code: string | null): void {
+  if (typeof window === 'undefined' || !code) return;
+  try {
+    window.sessionStorage.removeItem(sessionKey(code));
+  } catch {
+    // Ignore storage errors.
+  }
 }
 
 function normalizeCodeInput(raw: string): string | null {
@@ -139,8 +202,11 @@ export function useFullGameController({
   const [onlineCode, setOnlineCode] = useState<string | null>(null);
   const [onlineStatus, setOnlineStatus] = useState<OnlineStatus>('idle');
   const [onlineError, setOnlineError] = useState<string | null>(null);
-  const [memberCount, setMemberCount] = useState<number>(0);
+  const [lastRejected, setLastRejected] = useState<string | null>(null);
+  const [memberIds, setMemberIds] = useState<string[]>([]);
+  const [seatsLocked, setSeatsLocked] = useState<boolean>(false);
   const [seatRole, setSeatRole] = useState<SeatRole>('unseated');
+  const [pendingRebindPeerId, setPendingRebindPeerId] = useState<string | null>(null);
   const [driftNotice, setDriftNotice] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
@@ -153,12 +219,15 @@ export function useFullGameController({
   );
   const openedAtRef = useRef<number>(Date.now());
   const syncStateRef = useRef<MatchSyncState | null>(null);
+  const membersRef = useRef<string[]>([]);
+  const onlineCodeRef = useRef<string | null>(null);
   const matchRef = useRef<GameState | null>(null);
   const modeRef = useRef<PlayMode>(mode);
   const activeSimRef = useRef<SimResult | null>(null);
   const isReplayingRef = useRef(false);
   const pendingShotRef = useRef<PendingShotMeta | null>(null);
   const shotRunIdRef = useRef(0);
+  const connectRunIdRef = useRef(0);
   const shootTimerRef = useRef<number | null>(null);
   const rafRef = useRef(0);
   const lastFrameTsRef = useRef(0);
@@ -175,12 +244,16 @@ export function useFullGameController({
   modeRef.current = mode;
   activeSimRef.current = activeSim;
   isReplayingRef.current = isReplayingLast;
+  onlineCodeRef.current = onlineCode;
 
-  const commitSyncState = useCallback((next: MatchSyncState | null) => {
+  const commitSyncState = useCallback((next: MatchSyncState | null, persist = false) => {
     syncStateRef.current = next;
     setSeatRole(next ? getMySeat(next) : 'unseated');
+    setSeatsLocked(Boolean(next?.seats));
     setDriftNotice(next?.lastDriftNotice ?? null);
+    setLastRejected(next?.lastRejected ?? null);
     if (next?.match) setMatch(next.match);
+    if (persist && next) saveSettledSession(next);
   }, []);
 
   const clearTimers = useCallback(() => {
@@ -198,6 +271,7 @@ export function useFullGameController({
   }, []);
 
   const closeNetwork = useCallback(async () => {
+    connectRunIdRef.current += 1;
     if (bcRef.current) {
       bcRef.current.close();
       bcRef.current = null;
@@ -212,14 +286,18 @@ export function useFullGameController({
       }
     }
     syncStateRef.current = null;
+    membersRef.current = [];
+    setMemberIds([]);
+    setSeatsLocked(false);
     setSeatRole('unseated');
+    setPendingRebindPeerId(null);
     setOnlineCode(null);
-    setMemberCount(0);
   }, []);
 
   const leaveMatch = useCallback(() => {
     shotRunIdRef.current += 1;
     clearTimers();
+    clearSettledSession(onlineCodeRef.current);
     pendingShotRef.current = null;
     setActiveSim(null);
     setLastSim(null);
@@ -229,11 +307,14 @@ export function useFullGameController({
     setPlayTime(0);
     setStrokePullback(0);
     setShotBusy(false);
+    setCue(DEFAULT_GAME_CUE);
     setCalledBallId(null);
     setCalledPocketId(null);
     setPlaceError(null);
     setOnlineError(null);
+    setLastRejected(null);
     setDriftNotice(null);
+    setPendingRebindPeerId(null);
     setOnlineStatus('idle');
     setMatch(null);
     clearTableHashFromUrl();
@@ -256,6 +337,16 @@ export function useFullGameController({
     };
   }, [clearTimers, closeNetwork]);
 
+  const opponentPresent = useMemo(() => {
+    if (mode !== 'online') return true;
+    const sync = syncStateRef.current;
+    if (!sync?.seats) return false;
+    const role = getMySeat(sync);
+    if (role !== 0 && role !== 1) return false;
+    const oppId = sync.seats[role === 0 ? 1 : 0];
+    return memberIds.includes(oppId);
+  }, [mode, memberIds, seatsLocked, seatRole]);
+
   // Finalize an animated live match shot into the next authoritative GameState.
   const finalizeLiveShot = useCallback(
     (sim: SimResult) => {
@@ -272,14 +363,13 @@ export function useFullGameController({
       const outcome = resolveShotOutcome(meta.matchSnapshot, sim, meta.called);
       setLastCue(meta.cue);
 
-      // Update local state (and P2P sync/reconciliation).
       let settled = outcome.state;
       if (modeRef.current === 'online' && syncStateRef.current) {
         if (!meta.isRemote) {
           const syncNow = syncStateRef.current;
           if (syncNow.seats) {
             const { nextState, sync } = buildSyncMessage(syncNow, outcome.state);
-            commitSyncState(nextState);
+            commitSyncState(nextState, true);
             const tbl = tableRef.current;
             if (tbl) {
               void tbl.sendSync(sync).catch((err) => {
@@ -287,12 +377,12 @@ export function useFullGameController({
               });
             }
           } else {
-            commitSyncState({ ...syncNow, match: outcome.state });
+            commitSyncState({ ...syncNow, match: outcome.state }, false);
           }
         } else {
           const reconciled = resolvePendingSync(syncStateRef.current, outcome.state);
           settled = reconciled.state.match ?? outcome.state;
-          commitSyncState(reconciled.state);
+          commitSyncState(reconciled.state, true);
         }
       } else {
         setMatch(outcome.state);
@@ -418,7 +508,6 @@ export function useFullGameController({
       const syncNow = syncStateRef.current;
       if (!syncNow) return;
 
-      // Flush any previous live shot cleanly before executing the next validated turn shot.
       if (activeSimRef.current && pendingShotRef.current) {
         finalizeRef.current?.(activeSimRef.current);
       }
@@ -427,10 +516,11 @@ export function useFullGameController({
       if (!latest || !latest.match) return;
       const check = validateIncomingShot(latest, shot, from);
       if (!check.ok) {
-        commitSyncState(check.state);
+        commitSyncState(check.state, false);
         return;
       }
-      commitSyncState(check.state);
+      // Deliberately do NOT persist `stamp` mid-shot (SYNTHESIS #1 avoids coin-flip split-brain on reload).
+      commitSyncState(check.state, false);
 
       const shotCue: CueShotConfig = {
         aimDeg: (shot.aimRad * 180) / Math.PI,
@@ -451,13 +541,13 @@ export function useFullGameController({
 
   remoteShotRef.current = handleRemoteShot;
 
-  // Compute seat authorization cleanly for both Local and Online modes.
   const isMyTurn = useMemo(() => {
     if (!match || match.winner !== null) return false;
     if (mode === 'local') return true;
     if (onlineStatus === 'duplicate-tab') return false;
+    if (seatsLocked && !opponentPresent) return false;
     return seatRole === 0 || seatRole === 1 ? seatRole === match.turn : false;
-  }, [match, mode, onlineStatus, seatRole]);
+  }, [match, mode, onlineStatus, seatRole, seatsLocked, opponentPresent]);
 
   const startLocalMatch = useCallback(() => {
     shotRunIdRef.current += 1;
@@ -478,6 +568,7 @@ export function useFullGameController({
     setCalledPocketId(null);
     setPlaceError(null);
     setOnlineError(null);
+    setLastRejected(null);
     setOnlineStatus('idle');
     setPickMode('place');
     playLabSfx('ui');
@@ -495,28 +586,33 @@ export function useFullGameController({
       shotRunIdRef.current += 1;
       clearTimers();
       await closeNetwork();
+      const myConnectId = ++connectRunIdRef.current;
 
       setMode('online');
       setOnlineCode(targetCode);
       setCodeInput(formatTableCode(targetCode));
       setTableHashInUrl(targetCode);
       setOnlineError(null);
+      setLastRejected(null);
+      setPendingRebindPeerId(null);
       setOnlineStatus('connecting');
       setActiveSim(null);
       setLastSim(null);
       setIsReplayingLast(false);
+      setCue(DEFAULT_GAME_CUE);
       setCalledBallId(null);
       setCalledPocketId(null);
       setPlaceError(null);
       setGuidesEnabled(false);
 
-      // Same-browser duplicate-tab detection via BroadcastChannel (`online.ts` note).
+      // Same-browser duplicate-tab detection via BroadcastChannel.
       openedAtRef.current = Date.now();
       let isDuplicate = false;
       if (typeof BroadcastChannel !== 'undefined') {
         const bc = new BroadcastChannel(`helium-biliards/table-${targetCode}`);
         bcRef.current = bc;
         bc.onmessage = (ev: MessageEvent<{ kind?: string; tabId?: string; openedAt?: number }>) => {
+          if (connectRunIdRef.current !== myConnectId) return;
           const msg = ev.data;
           if (!msg || !msg.tabId || msg.tabId === tabIdRef.current) return;
           if (msg.kind === 'ping') {
@@ -545,16 +641,19 @@ export function useFullGameController({
           tabId: tabIdRef.current,
           openedAt: openedAtRef.current,
         });
-        // Give sibling tabs a brief beat to respond before dialing public Nostr relays.
         await new Promise((r) => window.setTimeout(r, 90));
-        if (isDuplicate) return;
+        if (connectRunIdRef.current !== myConnectId || isDuplicate) return;
       }
 
+      const saved = !isHost ? loadSettledSession(targetCode) : null;
+      const savedMatch = saved ? parseGameState(saved.matchJson) : null;
       const p1 = playerNames[0].trim() || 'Host';
-      const initialMatch = isHost ? createMatch(variant, [p1, 'Opponent'], ruleOverrides) : null;
-      if (isHost && initialMatch) {
+      const initialMatch = isHost
+        ? createMatch(variant, [p1, 'Opponent'], ruleOverrides)
+        : savedMatch;
+      if (initialMatch) {
         setMatch(initialMatch);
-        setPickMode('place');
+        setPickMode(initialMatch.ballInHand ? 'place' : 'aim');
       } else {
         setMatch(null);
       }
@@ -562,64 +661,91 @@ export function useFullGameController({
       try {
         const tbl = await openTable(targetCode, {
           onSync: (sync, from) => {
+            if (connectRunIdRef.current !== myConnectId) return;
             const cur = syncStateRef.current;
             if (!cur) return;
             const animatingNow = Boolean(activeSimRef.current && pendingShotRef.current);
-            const res = applyIncomingSync(cur, sync, from, animatingNow);
-            if (res.applied || res.deferred || res.state.lastRejected) {
-              commitSyncState(res.state);
+            const res = applyIncomingSync(cur, sync, from, animatingNow, membersRef.current);
+            if (res.applied || res.deferred || res.state.lastRejected !== cur.lastRejected) {
+              commitSyncState(res.state, res.applied);
             }
             if (res.applied) {
               setOnlineStatus('connected');
-              setCue(DEFAULT_GAME_CUE);
+              setPendingRebindPeerId(null);
               if (res.state.match?.ballInHand) setPickMode('place');
               else setPickMode('aim');
             }
           },
           onShot: (shot, from) => {
+            if (connectRunIdRef.current !== myConnectId) return;
             remoteShotRef.current?.(shot, from);
           },
           onPlace: (placement, from) => {
+            if (connectRunIdRef.current !== myConnectId) return;
             const cur = syncStateRef.current;
             if (!cur) return;
             const res = applyIncomingPlace(cur, placement, from);
-            if (res.applied || res.state.lastRejected) {
-              commitSyncState(res.state);
+            if (res.applied || res.state.lastRejected !== cur.lastRejected) {
+              commitSyncState(res.state, res.applied);
             }
           },
           onJoin: (userId, peerId) => {
+            if (connectRunIdRef.current !== myConnectId) return;
             const cur = syncStateRef.current;
             if (!cur) return;
             const { nextState, syncToSend } = handlePeerJoined(cur, userId);
-            commitSyncState(nextState);
+            const newlyLocked = cur.seats === null && nextState.seats !== null;
+            commitSyncState(nextState, newlyLocked);
             if (nextState.seats) setOnlineStatus('connected');
             if (syncToSend && tableRef.current) {
-              void tableRef.current.sendSync(syncToSend, peerId).catch(() => {});
-              // Also broadcast when seats lock initially so every peer stays in sync.
-              if (cur.seats === null && nextState.seats !== null) {
-                void tableRef.current.sendSync(syncToSend).catch(() => {});
+              void tableRef.current.sendSync(syncToSend, newlyLocked ? undefined : peerId).catch(() => {});
+            }
+            // If this seated player sees an unknown peer join while their opponent's old ID is absent
+            // (e.g., opponent reloaded and got a new ephemeral peer ID), offer human-approved seat rebind!
+            const role = getMySeat(nextState);
+            if ((role === 0 || role === 1) && nextState.seats && !nextState.seats.includes(userId)) {
+              const oppId = nextState.seats[role === 0 ? 1 : 0];
+              if (!membersRef.current.includes(oppId)) {
+                setPendingRebindPeerId(userId);
               }
             }
           },
           onMembers: (members) => {
-            setMemberCount(members.length);
+            if (connectRunIdRef.current !== myConnectId) return;
+            membersRef.current = members;
+            setMemberIds(members);
             if (members.length > 0) setOnlineStatus('connected');
           },
           onProblem: (message) => {
+            if (connectRunIdRef.current !== myConnectId) return;
             setOnlineError(message);
             setOnlineStatus('error');
           },
         });
-        if (isDuplicate) {
-          await tbl.leave();
+        if (connectRunIdRef.current !== myConnectId || isDuplicate) {
+          await tbl.leave().catch(() => {});
           return;
         }
         tableRef.current = tbl;
-        const session = createSyncSession(targetCode, tbl.self, isHost, initialMatch);
-        commitSyncState(session);
+
+        let session = createSyncSession(targetCode, tbl.self, isHost, initialMatch);
+        // Restore settled session if Trystero kept our peer identity across reload.
+        if (saved && savedMatch && saved.seats.includes(tbl.self)) {
+          session = {
+            ...session,
+            isHost: saved.isHost,
+            seats: saved.seats,
+            stamp: saved.stamp,
+            match: savedMatch,
+          };
+          commitSyncState(session, true);
+        } else {
+          commitSyncState(session, false);
+        }
         setOnlineStatus(isHost ? 'waiting' : 'connecting');
         playLabSfx('ui');
       } catch (err) {
+        if (connectRunIdRef.current !== myConnectId) return;
         setOnlineError(err instanceof Error ? err.message : 'Could not open P2P table.');
         setOnlineStatus('error');
       }
@@ -635,9 +761,37 @@ export function useFullGameController({
     ],
   );
 
+  const acceptRebindPeer = useCallback(() => {
+    const cur = syncStateRef.current;
+    const pid = pendingRebindPeerId;
+    if (!cur || !pid) return;
+    try {
+      const { nextState, sync } = rebindOpponentSeat(cur, pid);
+      commitSyncState(nextState, true);
+      setPendingRebindPeerId(null);
+      if (tableRef.current) {
+        void tableRef.current.sendSync(sync).catch(() => {});
+      }
+      playLabSfx('ui');
+    } catch (err) {
+      setOnlineError(err instanceof Error ? err.message : 'Could not reassign seat.');
+    }
+  }, [pendingRebindPeerId, commitSyncState]);
+
+  const ignoreRebindPeer = useCallback(() => {
+    setPendingRebindPeerId(null);
+  }, []);
+
   const rematch = useCallback(() => {
     const cur = matchRef.current;
     if (!cur) return;
+    // Block mid-game unilateral resets in online mode (`P14`).
+    if (modeRef.current === 'online' && cur.winner === null) return;
+    if (modeRef.current === 'online' && syncStateRef.current) {
+      const role = getMySeat(syncStateRef.current);
+      if (role !== 0 && role !== 1) return;
+    }
+
     shotRunIdRef.current += 1;
     clearTimers();
     pendingShotRef.current = null;
@@ -655,9 +809,9 @@ export function useFullGameController({
     const fresh = createMatch(cur.config.variant, cur.players, cur.config, cur.table);
     if (modeRef.current === 'online' && syncStateRef.current) {
       const syncNow = syncStateRef.current;
-      if (syncNow.seats && (getMySeat(syncNow) === 0 || getMySeat(syncNow) === 1)) {
+      if (syncNow.seats) {
         const { nextState, sync } = buildSyncMessage(syncNow, fresh);
-        commitSyncState(nextState);
+        commitSyncState(nextState, true);
         if (tableRef.current) {
           void tableRef.current.sendSync(sync).catch(() => {});
         }
@@ -679,7 +833,7 @@ export function useFullGameController({
           return;
         }
         setPlaceError(null);
-        commitSyncState(res.nextState);
+        commitSyncState(res.nextState, true);
         if (tableRef.current) {
           void tableRef.current.sendPlace(res.message).catch(() => {});
         }
@@ -732,7 +886,8 @@ export function useFullGameController({
           calledBallId,
           calledPocketId,
         });
-        commitSyncState(nextState);
+        // Do NOT persist stamp before shot settles (prevents reload mid-shot split-brain).
+        commitSyncState(nextState, false);
         if (tableRef.current) {
           void tableRef.current.sendShot(message).catch((err) => {
             setOnlineError(err instanceof Error ? err.message : 'Failed to send shot.');
@@ -795,6 +950,7 @@ export function useFullGameController({
 
   const displayedCue: CueShotConfig = isReplayingLast && lastCue ? lastCue : cue;
   const isAnimatingLive = Boolean(activeSim && !isReplayingLast);
+  const checksumHint = match ? computeStateChecksum(match) : null;
 
   return {
     mode,
@@ -843,10 +999,17 @@ export function useFullGameController({
     onlineCode,
     onlineStatus,
     onlineError,
-    memberCount,
+    lastRejected,
+    memberCount: memberIds.length,
+    seatsLocked,
+    opponentPresent,
+    pendingRebindPeerId,
+    acceptRebindPeer,
+    ignoreRebindPeer,
     seatRole,
     driftNotice,
     copiedLink,
+    checksumHint,
     startLocalMatch,
     connectOnlineTable,
     leaveMatch,

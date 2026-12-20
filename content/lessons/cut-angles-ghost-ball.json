@@ -8,7 +8,7 @@
   "title": "Cut Angles, Throw & the Tangent Line",
   "question": "Where do both balls really go when you don't hit straight on?",
   "summary": {
-    "plain": "On an angle hit, a cue ball arriving with zero forward/back spin (stun) peels off near a 90° square corner — while a rolling cue ball curves gently forward (~30° away from straight ahead on medium cuts).",
+    "plain": "On an angle hit, a cue ball arriving with zero forward/back spin (stun) peels off near a 90° square corner — while a rolling cue ball curves gently forward (about 30° away from straight ahead on medium cuts).",
     "practical": "Use the bright cyan tangent line to predict scratches. Watch the small gap between the dashed geometric line and the real yellow ball line — rubbing friction nudges it slightly off line (throw)!",
     "technical": "Ideal elastic frictionless cut gives v_cb ⊥ v_ob along tangent line t when the cue ball arrives at stun (ω_xy = 0). Real velocity-dependent friction μ_bb(v_slip) throws the object ball off n, while rolling topspin bends v_cb by up to ~33.8° off its incoming arrival direction (~26.2° forward past the 90° tangent line on a 30° half-ball cut)."
   },
@@ -51,12 +51,12 @@
     },
     {
       "id": "s2-roll-cut",
-      "title": "Rolling cut — curves forward (~30°)",
+      "title": "Rolling cut — curves forward (about 30°)",
       "presetId": "cut-roll-30",
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Exact same balls, exact same aim, exact same speed — just hitting higher for smooth forward roll. Watch it bend roughly ~34° away from straight ahead (~26° past the 90° corner line)!",
+        "plain": "Exact same balls, exact same aim, exact same speed — just hitting higher for smooth forward roll. Watch it bend about 34° away from straight ahead — roughly 26° forward past the 90° corner line!",
         "practical": "This forward bend is the famous 30° rule used on medium cuts to avoid side-pocket scratches (it shrinks smaller on very thin or very thick hits).",
         "technical": "b = +0.42R at identical v_c = 1.8 m/s establishes natural roll before impact; surviving ω_y bends post-collision trajectory ~33.8° away from the incoming arrival direction (~26.2° forward from the 90° tangent line on this 30° half-ball cut)."
       },

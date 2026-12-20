@@ -166,6 +166,7 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
   const [tipExpanded, setTipExpanded] = useState<boolean>(false);
   const [pauseOpen, setPauseOpen] = useState<boolean>(false);
+  const [pendingPauseLeave, setPendingPauseLeave] = useState<(() => void) | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState<boolean>(false);
   const [codexSearch, setCodexSearch] = useState<string>('');
   const [switcherSearch, setSwitcherSearch] = useState<string>('');
@@ -216,6 +217,7 @@ export function App() {
   const [shotSol, setShotSol] = useState<ShotCalcResult | null>(null);
   const [wallSol, setWallSol] = useState<WallCalcResult | null>(null);
   const [posOpts, setPosOpts] = useState<PositionOptionResult[] | null>(null);
+  const [selectedPosStyle, setSelectedPosStyle] = useState<string | null>(null);
   const [calcBusy, setCalcBusy] = useState(false);
 
   const clientRef = useRef<PhysicsClient | null>(null);
@@ -432,6 +434,7 @@ export function App() {
       setHasShot(false);
       setPlayTime(0);
       setStrokePullback(0);
+      setSimResult(null);
       setBalls(preset.balls.map((b) => ({ ...b })));
       setCueBallId(preset.cueBallId ?? 0);
       setCue({ ...preset.cue });
@@ -487,7 +490,15 @@ export function App() {
   const openSandbox = useCallback(() => {
     resetShot();
     calcSeqRef.current += 1;
+    setSimResult(null);
+    setSimError(null);
+    setBalls(DEFAULT_BALLS.map((b) => ({ ...b })));
+    setCueBallId(0);
+    setCue({ ...DEFAULT_CUE });
+    setOverrides({});
+    setPlaybackSpeed(0.5);
     setPauseOpen(false);
+    setPendingPauseLeave(null);
     setSwitcherOpen(false);
     setDrawerOpen(true);
     setOverlays({ ...DEFAULT_OVERLAYS });
@@ -500,11 +511,13 @@ export function App() {
     setShotSol(null);
     setWallSol(null);
     setPosOpts(null);
+    setSelectedPosStyle(null);
   }, []);
 
   const resetCalculators = useCallback(() => {
     calcSeqRef.current += 1;
     resetShot();
+    setSimResult(null);
     setCalcMode('shot');
     setCalcTargetBall(1);
     setCalcPocketId(5);
@@ -517,6 +530,7 @@ export function App() {
     setShotSol(null);
     setWallSol(null);
     setPosOpts(null);
+    setSelectedPosStyle(null);
     setSimError(null);
     setCalcBusy(false);
   }, [resetShot]);
@@ -541,7 +555,9 @@ export function App() {
 
   const openFullGame = useCallback(() => {
     resetShot();
+    setSimResult(null);
     setPauseOpen(false);
+    setPendingPauseLeave(null);
     setSwitcherOpen(false);
     setTipExpanded(false);
     setCameraPreset('overhead');
@@ -595,6 +611,7 @@ export function App() {
       const seq = ++calcSeqRef.current;
       setCalcBusy(true);
       setSimError(null);
+      setSimResult(null);
       resetShot();
       try {
         if (cm === 'shot') {
@@ -636,7 +653,8 @@ export function App() {
           });
           if (calcSeqRef.current !== seq) return;
           setPosOpts(opts);
-          if (opts[0]) {
+          if (opts[0]?.reachable) {
+            setSelectedPosStyle(opts[0].style);
             setCue((c) => ({
               ...c,
               offsetA: opts[0].offsetA,
@@ -644,6 +662,8 @@ export function App() {
               speedMps: Number(opts[0].cueSpeedMps.toFixed(2)),
               elevationDeg: 0,
             }));
+          } else {
+            setSelectedPosStyle(null);
           }
         }
       } catch (err) {
@@ -673,7 +693,10 @@ export function App() {
   // Global keyboard shortcuts: ESC Pause/close, J Quick Lesson Switch, C Camera cycle, Space Shoot.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const target = e.target as HTMLElement | null;
+      const isRangeInput =
+        target?.tagName === 'INPUT' && (target as HTMLInputElement).type === 'range';
       const inInput =
         target?.tagName === 'INPUT' ||
         target?.tagName === 'TEXTAREA' ||
@@ -689,9 +712,17 @@ export function App() {
           return;
         }
         if (view !== 'hub') {
+          setPendingPauseLeave(null);
           setPauseOpen((p) => !p);
           playLabSfx('ui');
         }
+        return;
+      }
+
+      if (e.code === 'Space' && (!inInput || isRangeInput) && (showInteractiveTable || view === 'full-game') && !pauseOpen && !switcherOpen && !openGlossary) {
+        e.preventDefault();
+        if (view === 'full-game') game.shoot();
+        else triggerShoot();
         return;
       }
 
@@ -700,6 +731,7 @@ export function App() {
       if ((e.key === 'j' || e.key === 'J') && (view === 'lesson-table' || pauseOpen)) {
         e.preventDefault();
         setPauseOpen(false);
+        setPendingPauseLeave(null);
         setSwitcherOpen((s) => !s);
         playLabSfx('ui');
         return;
@@ -711,14 +743,6 @@ export function App() {
           const idx = CAMERA_OPTIONS.findIndex((o) => o.id === prev);
           return CAMERA_OPTIONS[(idx + 1) % CAMERA_OPTIONS.length].id;
         });
-        playLabSfx('ui');
-        return;
-      }
-
-      if (e.code === 'Space' && (showInteractiveTable || view === 'full-game') && !pauseOpen && !switcherOpen && !openGlossary) {
-        e.preventDefault();
-        if (view === 'full-game') game.shoot();
-        else triggerShoot();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -940,7 +964,7 @@ export function App() {
                   <h1 className="hub-title">
                     Helium
                     <br />
-                    Biliards
+                    Billiards
                   </h1>
                   <span className="hub-tag">SCIENCE RULES · LAB EDITION</span>
                 </div>
@@ -1411,7 +1435,23 @@ export function App() {
                         type="button"
                         className={`hud-seg-btn ${calcMode === cm ? 'active' : ''}`}
                         onClick={() => {
+                          if (cm === calcMode) return;
+                          calcSeqRef.current += 1;
                           setCalcMode(cm);
+                          setSimResult(null);
+                          setSelectedPosStyle(null);
+                          setPosOpts(null);
+                          if (cm === 'position') {
+                            setWallSol(null);
+                            if (shotSol) {
+                              setCue((c) => ({
+                                ...c,
+                                aimDeg: Number(shotSol.physicsAimDeg.toFixed(2)),
+                              }));
+                            } else if (calcMode === 'wall' || wallSol) {
+                              setCue((c) => ({ ...c, aimDeg: 18 }));
+                            }
+                          }
                           resetShot();
                           playLabSfx('ui');
                         }}
@@ -1481,7 +1521,7 @@ export function App() {
                           className={`hud-seg-btn ${game.showPathGuide ? 'active green' : ''}`}
                           onClick={() => game.setShowPathGuide((v) => !v)}
                         >
-                          Path
+                          Trail
                         </button>
                         <button
                           type="button"
@@ -1578,6 +1618,7 @@ export function App() {
                               className={`btn-mini ${(overrides.chalkMuStatic ?? 0.6) > 0.3 ? 'active' : ''}`}
                               onClick={() => {
                                 resetShot();
+                                setSimResult(null);
                                 playLabSfx('chalk');
                                 setOverrides((o) => ({
                                   ...o,
@@ -1593,6 +1634,7 @@ export function App() {
                               className={`btn-mini danger ${(overrides.chalkMuStatic ?? 0.6) <= 0.3 ? 'active' : ''}`}
                               onClick={() => {
                                 resetShot();
+                                setSimResult(null);
                                 setOverrides((o) => ({
                                   ...o,
                                   chalkMuStatic: 0.15,
@@ -1772,8 +1814,8 @@ export function App() {
                         </p>
                         {shotSol && (
                           <div className="calc-metrics">
-                            <span>Geo: {shotSol.geometricAimDeg.toFixed(1)}°</span>
-                            <span>Real: {shotSol.physicsAimDeg.toFixed(1)}°</span>
+                            <span>Geo: {shotSol.geometricAimDeg.toFixed(2)}°</span>
+                            <span>Real: {shotSol.physicsAimDeg.toFixed(2)}°</span>
                             <span>
                               Adj: {shotSol.adjustmentDeg >= 0 ? '+' : ''}
                               {shotSol.adjustmentDeg.toFixed(2)}°
@@ -1796,8 +1838,8 @@ export function App() {
                         </p>
                         {wallSol && (
                           <div className="calc-metrics">
-                            <span>Mirror: {wallSol.geometricAimDeg.toFixed(1)}°</span>
-                            <span>Real: {wallSol.physicsAimDeg.toFixed(1)}°</span>
+                            <span>Mirror: {wallSol.geometricAimDeg.toFixed(2)}°</span>
+                            <span>Real: {wallSol.physicsAimDeg.toFixed(2)}°</span>
                             <span>
                               Adj: {wallSol.adjustmentDeg >= 0 ? '+' : ''}
                               {wallSol.adjustmentDeg.toFixed(2)}°
@@ -1817,15 +1859,24 @@ export function App() {
                         <p className="t-step-prose">
                           Click anywhere on the cloth where you want the cue ball to stop, then pick a route below.
                         </p>
+                        {posOpts && posOpts.length > 0 && !posOpts[0].reachable && (
+                          <div className="calc-metrics">
+                            <span className="badge-warn">
+                              Target unreachable along this aim line (closest {(posOpts[0].errorM * 100).toFixed(1)} cm)
+                            </span>
+                          </div>
+                        )}
                         {posOpts && (
                           <div className="pos-grid">
                             {posOpts.map((opt) => (
                               <button
                                 key={opt.style}
                                 type="button"
-                                className="btn-mini"
+                                className={`btn-mini ${selectedPosStyle === opt.style ? 'active' : ''}`}
                                 onClick={() => {
                                   resetShot();
+                                  setSimResult(null);
+                                  setSelectedPosStyle(opt.style);
                                   setCue((c) => ({
                                     ...c,
                                     aimDeg: opt.aimDeg,
@@ -1836,7 +1887,7 @@ export function App() {
                                 }}
                               >
                                 {opt.style} · {opt.cueSpeedMps.toFixed(1)}m/s (±
-                                {(opt.errorM * 100).toFixed(0)}cm)
+                                {(opt.errorM * 100).toFixed(1)}cm)
                               </button>
                             ))}
                           </div>
@@ -1927,7 +1978,8 @@ export function App() {
 
                 {/* Bottom-Right: Expandable Tip Contact Badge (NOT shown in Sandbox where it's embedded in drawer!) */}
                 <div className="t-br">
-                  {view === 'calculators' && hasShot && (
+                  {((view === 'calculators' && hasShot) ||
+                    (view === 'lesson-table' && activeLesson?.id === 'energy-distribution' && hasShot)) && (
                     <EnergyLedgerBar energy={simResult?.energy ?? null} />
                   )}
                   {view !== 'sandbox' && allowedControls.has('offset') && (
@@ -1996,7 +2048,13 @@ export function App() {
                 onlineCode={game.onlineCode}
                 onlineStatus={game.onlineStatus}
                 onlineError={game.onlineError}
+                lastRejected={game.lastRejected}
                 memberCount={game.memberCount}
+                seatsLocked={game.seatsLocked}
+                opponentPresent={game.opponentPresent}
+                pendingRebindPeerId={game.pendingRebindPeerId}
+                onAcceptRebind={game.acceptRebindPeer}
+                onIgnoreRebind={game.ignoreRebindPeer}
                 seatRole={game.seatRole}
                 driftNotice={game.driftNotice}
                 copiedLink={game.copiedLink}
@@ -2103,9 +2161,10 @@ export function App() {
                     <div className="quick-row">
                       <button
                         type="button"
-                        className="btn-mini"
+                        className={`btn-mini ${(overrides.chalkMuStatic ?? 0.6) > 0.3 ? 'active' : ''}`}
                         onClick={() => {
                           resetShot();
+                          setSimResult(null);
                           playLabSfx('chalk');
                           setOverrides((o) => ({
                             ...o,
@@ -2118,9 +2177,10 @@ export function App() {
                       </button>
                       <button
                         type="button"
-                        className="btn-mini danger"
+                        className={`btn-mini danger ${(overrides.chalkMuStatic ?? 0.6) <= 0.3 ? 'active' : ''}`}
                         onClick={() => {
                           resetShot();
+                          setSimResult(null);
                           setOverrides((o) => ({
                             ...o,
                             chalkMuStatic: 0.15,
@@ -2158,9 +2218,10 @@ export function App() {
                     <div className="quick-row">
                       <button
                         type="button"
-                        className="btn-mini"
+                        className={`btn-mini ${(overrides.endMassKg ?? 0.018) < 0.014 ? 'active' : ''}`}
                         onClick={() => {
                           resetShot();
+                          setSimResult(null);
                           setOverrides((o) => ({ ...o, endMassKg: 0.009 }));
                         }}
                       >
@@ -2168,9 +2229,10 @@ export function App() {
                       </button>
                       <button
                         type="button"
-                        className="btn-mini"
+                        className={`btn-mini ${(overrides.endMassKg ?? 0.018) >= 0.014 ? 'active' : ''}`}
                         onClick={() => {
                           resetShot();
+                          setSimResult(null);
                           setOverrides((o) => ({ ...o, endMassKg: 0.02 }));
                         }}
                       >
@@ -2240,8 +2302,28 @@ export function App() {
       {/* =================================================================
           [ESC] PAUSE MODAL (R3 #6: B)
           ================================================================= */}
-      {pauseOpen && (
-        <div className="modal-backdrop" onClick={() => setPauseOpen(false)}>
+      {pauseOpen && (() => {
+        const activeOnlineMatch =
+          view === 'full-game' &&
+          game.mode === 'online' &&
+          game.match !== null &&
+          game.match.winner === null &&
+          game.seatsLocked &&
+          game.seatRole !== 'spectator';
+        const requestPauseNav = (action: () => void) => {
+          if (activeOnlineMatch) {
+            setPendingPauseLeave(() => action);
+          } else {
+            setPendingPauseLeave(null);
+            action();
+          }
+        };
+        const closePause = () => {
+          setPendingPauseLeave(null);
+          setPauseOpen(false);
+        };
+        return (
+        <div className="modal-backdrop" onClick={closePause}>
           <div
             className="console-modal blueprint-bg"
             onClick={(e) => e.stopPropagation()}
@@ -2256,61 +2338,112 @@ export function App() {
               <button
                 type="button"
                 className="icon-btn"
-                onClick={() => setPauseOpen(false)}
+                onClick={closePause}
                 aria-label="Resume"
               >
                 <X size={15} />
               </button>
             </div>
             <div className="modal-body">
-              <button
-                type="button"
-                className="modal-nav-btn yellow"
-                onClick={() => setPauseOpen(false)}
-              >
-                Resume <span className="m-key">ESC</span>
-              </button>
-              <button
-                type="button"
-                className="modal-nav-btn"
-                onClick={() => {
-                  setPauseOpen(false);
-                  setSwitcherOpen(true);
-                }}
-              >
-                Switch Lesson <span className="m-key">J</span>
-              </button>
-              <button type="button" className="modal-nav-btn" onClick={() => openCodex(activeLesson)}>
-                Codex Guide <BookOpen size={16} />
-              </button>
-              <button type="button" className="modal-nav-btn" onClick={openSandbox}>
-                Sandbox Lab
-              </button>
-              <button type="button" className="modal-nav-btn" onClick={openCalculators}>
-                Auto-Aim Calculators
-              </button>
-              <button type="button" className="modal-nav-btn" onClick={openFullGame}>
-                Full Game (6 Rulesets · P2P)
-              </button>
-              <button
-                type="button"
-                className="modal-nav-btn"
-                onClick={() => {
-                  resetShot();
-                  setPauseOpen(false);
-                  setView('hub');
-                }}
-              >
-                Title Hub
-              </button>
-              <button type="button" className="m-btn compact" onClick={toggleSfxMute} style={{ marginTop: 4 }}>
-                {sfxMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
-                {sfxMuted ? 'Sound Effects: Muted' : 'Sound Effects: On'}
-              </button>
+              {pendingPauseLeave ? (
+                <>
+                  <p className="t-step-prose" style={{ color: '#f4f9ff', marginBottom: 8 }}>
+                    Leave your live online match? You can keep your seat by resuming instead.
+                  </p>
+                  <button
+                    type="button"
+                    className="modal-nav-btn yellow"
+                    onClick={() => {
+                      const act = pendingPauseLeave;
+                      setPendingPauseLeave(null);
+                      game.leaveMatch();
+                      act();
+                    }}
+                  >
+                    Confirm Leave Match
+                  </button>
+                  <button
+                    type="button"
+                    className="modal-nav-btn"
+                    onClick={() => setPendingPauseLeave(null)}
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="modal-nav-btn yellow"
+                    onClick={closePause}
+                  >
+                    Resume <span className="m-key">ESC</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="modal-nav-btn"
+                    onClick={() =>
+                      requestPauseNav(() => {
+                        setPauseOpen(false);
+                        setSwitcherOpen(true);
+                      })
+                    }
+                  >
+                    Switch Lesson <span className="m-key">J</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="modal-nav-btn"
+                    onClick={() => requestPauseNav(() => openCodex(activeLesson))}
+                  >
+                    Codex Guide <BookOpen size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="modal-nav-btn"
+                    onClick={() => requestPauseNav(openSandbox)}
+                  >
+                    Sandbox Lab
+                  </button>
+                  <button
+                    type="button"
+                    className="modal-nav-btn"
+                    onClick={() => requestPauseNav(openCalculators)}
+                  >
+                    Auto-Aim Calculators
+                  </button>
+                  <button
+                    type="button"
+                    className="modal-nav-btn"
+                    onClick={() => (view === 'full-game' ? closePause() : openFullGame())}
+                  >
+                    Full Game (6 Rulesets · P2P)
+                  </button>
+                  <button
+                    type="button"
+                    className="modal-nav-btn"
+                    onClick={() =>
+                      requestPauseNav(() => {
+                        resetShot();
+                        setSimResult(null);
+                        setPauseOpen(false);
+                        setView('hub');
+                      })
+                    }
+                  >
+                    Title Hub
+                  </button>
+                  <button type="button" className="m-btn compact" onClick={toggleSfxMute} style={{ marginTop: 4 }}>
+                    {sfxMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                    {sfxMuted ? 'Sound Effects: Muted' : 'Sound Effects: On'}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* =================================================================
           [J] QUICK LESSON SWITCHER MODAL (R2 #4: D)

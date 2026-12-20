@@ -11,6 +11,6 @@
     "technical": "Angle φ = arccos(û_approach · û_ob) between the cue ball's arrival ray and the center-to-center collision normal n. Ideally translational kinetic energy splits as E_ob/E_trans_in ≈ cos²φ and E_cb/E_trans_in ≈ sin²φ (for e_bb ≈ 1, zero throw; initial spin energy is tracked separately)."
   },
   "destinations": [
-    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Ghost Ball" }
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles, Throw & the Tangent Line" }
   ]
 }

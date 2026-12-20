@@ -71,6 +71,7 @@ struct ImpactDto {
     miscue_ratio: f64,
     miscued: bool,
     squirt_angle_deg: f64,
+    launch_deflection_deg: f64,
     jumped: bool,
     cue_energy_in_j: f64,
     raw_ball_speed_mps: f64,
@@ -88,6 +89,7 @@ struct EventDto {
     ball_b: Option<u8>,
     pos: [f64; 3],
     energy_loss_j: f64,
+    is_jaw: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -191,6 +193,7 @@ fn impact_dto(i: &ImpactReport) -> ImpactDto {
         miscue_ratio: i.miscue_ratio,
         miscued: i.miscued,
         squirt_angle_deg: i.squirt_angle_rad.to_degrees(),
+        launch_deflection_deg: i.launch_deflection_rad.to_degrees(),
         jumped: i.jumped,
         cue_energy_in_j: i.cue_energy_in_j,
         raw_ball_speed_mps: i.raw_ball_vel.norm(),
@@ -368,6 +371,7 @@ pub fn run_simulate_json(req_json: &str) -> Result<String, String> {
                 ball_b: e.ball_b,
                 pos: vec_arr(e.pos),
                 energy_loss_j: e.energy_loss_j,
+                is_jaw: e.is_jaw,
             })
             .collect(),
         energy: energy_dto(&rec.energy),

@@ -180,9 +180,15 @@ export function CueContactWidget({
       </div>
       {impact && (
         <div className="contact-metrics secondary">
-          <span>
-            Squirt {impact.squirtAngleDeg >= 0 ? `+${impact.squirtAngleDeg.toFixed(2)}` : impact.squirtAngleDeg.toFixed(2)}°
-          </span>
+          {impact.miscued && impact.launchDeflectionDeg !== undefined ? (
+            <span className="badge-err">
+              Miscue {impact.launchDeflectionDeg >= 0 ? `+${impact.launchDeflectionDeg.toFixed(1)}` : impact.launchDeflectionDeg.toFixed(1)}°
+            </span>
+          ) : (
+            <span>
+              Squirt {impact.squirtAngleDeg >= 0 ? `+${impact.squirtAngleDeg.toFixed(2)}` : impact.squirtAngleDeg.toFixed(2)}°
+            </span>
+          )}
           {impact.jumped && <span className="badge-warn">JUMP</span>}
         </div>
       )}

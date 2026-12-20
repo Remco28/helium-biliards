@@ -50,6 +50,7 @@ export interface ImpactReport {
   miscueRatio: number;
   miscued: boolean;
   squirtAngleDeg: number;
+  launchDeflectionDeg?: number;
   jumped: boolean;
   cueEnergyInJ: number;
   rawBallSpeedMps: number;
@@ -65,6 +66,7 @@ export interface SimEvent {
   ballB: number | null;
   pos: [number, number, number];
   energyLossJ: number;
+  isJaw?: boolean;
 }
 
 export interface BallFrame {

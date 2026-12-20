@@ -42,9 +42,9 @@
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "The cue is tilted up just 18° with right sidespin. Watch the white cue ball curve sideways right across the cloth!",
-        "practical": "Open this shot in Sandbox anytime you want to drag the Cue Elevation slider from 18° down to 0° and watch the curve vanish completely.",
-        "technical": "θ = 18°, a = +0.42R, V_c = 1.6 m/s: elevated strike tilts ω axis along the travel line, curving the path via sliding friction."
+        "plain": "The cue is tilted up 24° with right sidespin. Watch the white cue ball curve sharply sideways right across the cloth!",
+        "practical": "Open this shot in Sandbox anytime you want to drag the Cue Elevation slider from 24° down to 0° and watch the curve vanish completely.",
+        "technical": "θ = 24°, a = +0.48R, V_c = 1.5 m/s: elevated strike tilts ω axis along the travel line, curving the path ~37 cm via sliding friction while staying below the jump threshold."
       },
       "allowedControls": ["shoot", "playback", "offset"],
       "allowedOverlays": ["path", "vectors"]
@@ -69,7 +69,7 @@
       "id": "elev-swerve-demo",
       "label": "Elevated swerve curve",
       "balls": [{ "id": 0, "x": -0.75, "y": 0.0 }],
-      "cue": { "aimDeg": 0, "elevationDeg": 18, "offsetA": 0.42, "offsetB": 0, "speedMps": 1.6 },
+      "cue": { "aimDeg": 0, "elevationDeg": 24, "offsetA": 0.48, "offsetB": 0, "speedMps": 1.5 },
       "camera": "overhead",
       "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.5

@@ -42,7 +42,7 @@
       "camera": "behind-cue-contact",
       "autoShoot": false,
       "instruction": {
-        "plain": "Here is our default 13 mm tip with a nickel curve right near the edge of the safe ring. Press Shoot to see it grip cleanly.",
+        "plain": "Here is our default 13 mm tip with a nickel curve right near the edge of the safe ring. Toggle chalk and press Shoot to compare gripping vs slipping.",
         "practical": "Try dragging the tip dot slightly farther outward and see how quickly the safe ring approaches.",
         "technical": "r_tip = 6.5 mm, R_tip = 10.5 mm (nickel), offset a = +0.50R, μ_t = 0.60 — clean no-slip strike."
       },

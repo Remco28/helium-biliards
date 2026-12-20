@@ -42,7 +42,7 @@
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Watch closely at the hit: pure geometry predicts 30°, but rubbing friction drags the yellow ball ~3.6° closer to straight ahead (~26.4°)! That gap is throw.",
+        "plain": "Watch closely at the hit: pure geometry predicts 30°, but rubbing friction drags the yellow ball about 3.6° closer to straight ahead (about 26.4°)! That gap is throw.",
         "practical": "Try increasing the Speed slider and pressing Shoot again to watch the throw shrink slightly.",
         "technical": "No sidespin, b = -0.25R, v_c = 2.2 m/s hitting exact 30.00° cut geometry — object ball exits at ~26.41° (-3.59° cut-induced throw)."
       },

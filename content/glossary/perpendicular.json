@@ -12,6 +12,6 @@
   },
   "destinations": [
     { "type": "lesson", "id": "reading-arrows-and-angles", "label": "Lesson: Reading Arrows, Angles & Lines" },
-    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Tangent Line" }
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles, Throw & the Tangent Line" }
   ]
 }

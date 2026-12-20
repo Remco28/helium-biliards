@@ -6,7 +6,7 @@
   "symbol": "x = +L/4",
   "units": "m",
   "summary": {
-    "plain": "The small dark marker sticker on the cloth near the rack end — used to place the front ball of the rack (the 1-ball in standard WPA 9-ball and 10-ball, and the apex ball in 8-ball and straight pool).",
+    "plain": "The small dark marker sticker on the cloth near the rack end — used to place the front ball of the rack (the 1-ball in standard 9-ball and 10-ball, and the front tip ball of the triangle in 8-ball and straight pool).",
     "practical": "Use the foot spot to place the rack accurately and as a built-in landmark for distance and cut angles (note: Matchroom/WNT tour events rack the 9-ball on the foot spot instead of the 1-ball — check your event rules).",
     "technical": "Located at (x, y) = (+L/4, 0) = (+0.635 m, 0) on a 9 ft regulation table, halfway between the table center and the foot rail nose (WPA Rule 2.2: 1-ball on foot spot, 9-ball in diamond center)."
   },

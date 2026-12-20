@@ -304,7 +304,7 @@ function firstCueBallContact(events: SimEvent[]): { time: number; ballId: number
 function railContactCountAfter(events: SimEvent[], ballId: number, afterTime: number): number {
   let n = 0;
   for (const e of events) {
-    if (e.kind === 'ball_cushion' && e.time >= afterTime && e.ballA === ballId) n++;
+    if (e.kind === 'ball_cushion' && !e.isJaw && e.time >= afterTime && e.ballA === ballId) n++;
   }
   return n;
 }
@@ -417,32 +417,32 @@ export function resolveShotOutcome(
   if (scratched) {
     foul = true;
     foulReason = offTableIds.includes(CUE_BALL_ID)
-      ? 'Cue ball jumped off the table.'
-      : 'Scratch (cue ball pocketed).';
+      ? 'Cue ball jumped off the table'
+      : 'Scratch — cue ball pocketed';
   } else if (jumpedOBs.length > 0) {
     foul = true;
-    foulReason = `Object ball ${jumpedOBs.join(', ')} jumped off the table.`;
+    foulReason = `Object ball ${jumpedOBs.join(', ')} jumped off the table`;
   } else if (firstHit === null) {
     foul = true;
-    foulReason = 'No object ball contacted.';
+    foulReason = 'No object ball contacted';
   } else if ((cfg.variant === '9-ball' || cfg.variant === '10-ball') && firstHit !== preLowest) {
     foul = true;
-    foulReason = `Must contact lowest ball (${preLowest}) first.`;
+    foulReason = `Must contact lowest ball (${preLowest}) first`;
   } else if (!state.isBreakShot && cfg.variant === '8-ball') {
     const myGroup = state.groups[p];
     if (myGroup === null) {
       if (firstHit === EIGHT_BALL_ID) {
         foul = true;
-        foulReason = 'Cannot hit the 8-ball first on an open table.';
+        foulReason = 'Cannot hit the 8-ball first on an open table';
       }
     } else {
       const hasGroupLeft = state.balls.some((b) => ballGroupOf(b.id) === myGroup);
       if (hasGroupLeft && ballGroupOf(firstHit) !== myGroup) {
         foul = true;
-        foulReason = `Must hit a ${myGroup === 'solids' ? 'solid' : 'stripe'} ball first.`;
+        foulReason = `Must hit a ${myGroup === 'solids' ? 'solid' : 'stripe'} ball first`;
       } else if (!hasGroupLeft && firstHit !== EIGHT_BALL_ID) {
         foul = true;
-        foulReason = 'Must hit the 8-ball first.';
+        foulReason = 'Must hit the 8-ball first';
       }
     }
   }
@@ -456,14 +456,14 @@ export function resolveShotOutcome(
       cfg.variant === '14.1' || cfg.variant === 'one-pocket' || cfg.variant === 'bank-pool' ? 2 : 4;
     if (breakRails.size < minBreakRails) {
       foul = true;
-      foulReason = `Illegal break (fewer than ${minBreakRails} object balls reached cushions).`;
+      foulReason = `Illegal break — fewer than ${minBreakRails} object balls reached cushions`;
     }
   }
 
   // Universal post-contact rail rule (applies to ALL assigned-group 8-ball shots too!)
   if (!foul && !state.isBreakShot && pocketedOBs.length === 0 && !cushionAfter) {
     foul = true;
-    foulReason = 'No rail contacted after hitting an object ball.';
+    foulReason = 'No rail contacted after hitting an object ball';
   }
 
   const groups: [BallGroup | null, BallGroup | null] = [...state.groups] as [
@@ -553,24 +553,33 @@ export function resolveShotOutcome(
       winner = opp;
       winReason = `${state.players[p]} committed 3 consecutive fouls.`;
     } else if (pocketedMoney) {
-      const calledMoneyOk =
-        state.isBreakShot ||
-        !cfg.callShot ||
-        (called.ballId === moneyBall && called.pocketId === pocketedByBall.get(moneyBall));
-      if (foul || !calledMoneyOk) {
+      // WPA 10-ball rule: making the 10-ball on a clean break spots it and breaker continues (never an instant win).
+      if (cfg.variant === '10-ball' && state.isBreakShot) {
         remaining = spotBall(remaining, moneyBall, state.table);
-        const otherCalled =
-          !foul && cfg.callShot && pocketedOBs.some((id) => id !== moneyBall && isCallMatch(id));
-        keepsTurn = otherCalled;
+        keepsTurn = !foul;
         nextSummary = foul
-          ? `${state.players[p]} fouled and pocketed the ${moneyBall}-ball (spotted).`
-          : otherCalled
-            ? `${state.players[p]} made their called ball; uncalled ${moneyBall}-ball spotted.`
-            : `${state.players[p]} pocketed the ${moneyBall}-ball uncalled (spotted).`;
+          ? `${state.players[p]} fouled and pocketed the 10-ball on the break (spotted).`
+          : `${state.players[p]} pocketed the 10-ball on the break (spotted) and continues.`;
       } else {
-        winner = p;
-        keepsTurn = true;
-        winReason = `${state.players[p]} legally pocketed the ${moneyBall}-ball!`;
+        const calledMoneyOk =
+          state.isBreakShot ||
+          !cfg.callShot ||
+          (called.ballId === moneyBall && called.pocketId === pocketedByBall.get(moneyBall));
+        if (foul || !calledMoneyOk) {
+          remaining = spotBall(remaining, moneyBall, state.table);
+          const otherCalled =
+            !foul && cfg.callShot && pocketedOBs.some((id) => id !== moneyBall && isCallMatch(id));
+          keepsTurn = otherCalled;
+          nextSummary = foul
+            ? `${state.players[p]} fouled and pocketed the ${moneyBall}-ball (spotted).`
+            : otherCalled
+              ? `${state.players[p]} made their called ball; uncalled ${moneyBall}-ball spotted.`
+              : `${state.players[p]} pocketed the ${moneyBall}-ball uncalled (spotted).`;
+        } else {
+          winner = p;
+          keepsTurn = true;
+          winReason = `${state.players[p]} legally pocketed the ${moneyBall}-ball!`;
+        }
       }
     } else if (!foul && pocketedOBs.length > 0) {
       const legalPots = state.isBreakShot || !cfg.callShot
@@ -697,8 +706,10 @@ export function resolveShotOutcome(
 
   if (!nextSummary) {
     if (winner !== null) nextSummary = winReason ?? `${state.players[winner]} wins!`;
-    else if (foul) nextSummary = `Foul (${foulReason}) — ${state.players[nextTurn]} gets ball-in-hand.`;
-    else nextSummary = `${state.players[nextTurn]}'s turn.`;
+    else if (foul) {
+      const reason = (foulReason ?? 'Foul').replace(/\.+$/, '');
+      nextSummary = `Foul: ${reason}. ${state.players[nextTurn]} gets ball-in-hand${ballInHandKitchenOnly ? ' behind the head string (kitchen)' : ''}.`;
+    } else nextSummary = `${state.players[nextTurn]}'s turn.`;
   }
 
   return {

@@ -386,4 +386,89 @@ describe('9-ball, 10-ball, 14.1, one-pocket, bank-pool & serialization', () => {
     expect(cb.x).toBeLessThanOrEqual(-start.table.length * 0.25 + 1e-6);
     expect(cb.y).toBe(0);
   });
+
+  it('ignores pocket-jaw rattles in Bank Pool while keeping legitimate rail bounces', () => {
+    const base: GameState = {
+      ...createMatch('bank-pool'),
+      isBreakShot: false,
+      ballInHand: false,
+      ballInHandKitchenOnly: false,
+    };
+    const jawOnlySim = makeSim(
+      [
+        { id: 0, x: -0.2, y: 0 },
+        { id: 2, x: 1.28, y: 0.64, pocketId: 5 },
+      ],
+      [
+        { time: 0.1, kind: 'ball_ball', ballA: 0, ballB: 2, pos: [0.4, 0, 0.028], energyLossJ: 0.02 },
+        { time: 0.4, kind: 'ball_cushion', ballA: 2, ballB: null, pos: [1.22, 0.61, 0.028], energyLossJ: 0.04, isJaw: true },
+        { time: 0.5, kind: 'pocket_drop', ballA: 2, ballB: null, pos: [1.28, 0.64, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    expect(resolveShotOutcome(base, jawOnlySim, { ballId: 2, pocketId: 5 }).state.scores[0]).toBe(0);
+
+    const railPlusJaw = makeSim(
+      [
+        { id: 0, x: -0.2, y: 0 },
+        { id: 2, x: 1.28, y: 0.64, pocketId: 5 },
+      ],
+      [
+        { time: 0.1, kind: 'ball_ball', ballA: 0, ballB: 2, pos: [0.4, 0, 0.028], energyLossJ: 0.02 },
+        { time: 0.25, kind: 'ball_cushion', ballA: 2, ballB: null, pos: [0.4, -0.60, 0.028], energyLossJ: 0.05, isJaw: false },
+        { time: 0.45, kind: 'ball_cushion', ballA: 2, ballB: null, pos: [1.22, 0.61, 0.028], energyLossJ: 0.03, isJaw: true },
+        { time: 0.5, kind: 'pocket_drop', ballA: 2, ballB: null, pos: [1.28, 0.64, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    expect(resolveShotOutcome(base, railPlusJaw, { ballId: 2, pocketId: 5 }).state.scores[0]).toBe(1);
+  });
+
+  it('spots the 10-ball and keeps turn on a clean break pot, and formats foul text cleanly', () => {
+    const start10 = createMatch('10-ball', ['Alice', 'Bob']);
+    const cleanBreak10 = makeSim(
+      [
+        { id: 0, x: -0.4, y: 0.1 },
+        ...start10.balls.filter((b) => b.id !== 0 && b.id !== 10),
+        { id: 10, x: 1.28, y: 0.64, pocketId: 5 },
+      ],
+      [
+        { time: 0.2, kind: 'ball_ball', ballA: 0, ballB: 1, pos: [0.635, 0, 0.028], energyLossJ: 0.1 },
+        { time: 0.6, kind: 'pocket_drop', ballA: 10, ballB: null, pos: [1.28, 0.64, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    const out10 = resolveShotOutcome(start10, cleanBreak10);
+    expect(out10.foul).toBe(false);
+    expect(out10.keepsTurn).toBe(true);
+    expect(out10.state.winner).toBeNull();
+    expect(out10.state.balls.some((b) => b.id === 10)).toBe(true);
+
+    const scratch = resolveShotOutcome(
+      start10,
+      makeSim(
+        [
+          { id: 0, x: 0, y: 0.635, pocketId: 4 },
+          ...start10.balls.filter((b) => b.id !== 0),
+        ],
+        [],
+      ),
+    );
+    expect(scratch.state.lastSummary).toBe(
+      'Foul: Scratch — cue ball pocketed. Bob gets ball-in-hand.',
+    );
+    expect(scratch.state.lastSummary).not.toMatch(/\.\./);
+
+    const start8 = createMatch('8-ball', ['Alice', 'Bob']);
+    const scratch8 = resolveShotOutcome(
+      start8,
+      makeSim(
+        [
+          { id: 0, x: 0, y: 0.635, pocketId: 4 },
+          ...start8.balls.filter((b) => b.id !== 0),
+        ],
+        [],
+      ),
+    );
+    expect(scratch8.state.lastSummary).toBe(
+      'Foul: Scratch — cue ball pocketed. Bob gets ball-in-hand behind the head string (kitchen).',
+    );
+  });
 });

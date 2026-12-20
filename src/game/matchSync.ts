@@ -1,7 +1,8 @@
 /**
  * Pure, deterministic state machine for serverless P2P Full Game match sync (`D-008`, `docs/design.md` §9).
  * Enforces seat ownership, turn authorization, bounded Lamport replay rejection, spectator safety,
- * and authoritative post-shot checksum reconciliation — cleanly unit-testable without WebRTC.
+ * symmetric seated catch-up, mid-game rematch protection, human-approved seat rebind, and
+ * authoritative post-shot checksum reconciliation — cleanly unit-testable without WebRTC.
  */
 
 import {
@@ -13,6 +14,7 @@ import {
 import {
   computeStateChecksum,
   isNewer,
+  MAX_SEQ,
   ZERO_STAMP,
   type CuePlacement,
   type ShotMessage,
@@ -135,8 +137,11 @@ export function buildPlaceMessage(
 }
 
 /**
- * Host assigns the first joining peer to seat 1, or sends the current locked table state
- * to any late-joining spectator without changing seat assignments.
+ * Symmetric catch-up (`SYNTHESIS.md` #1):
+ * - Only `isHost` claims the initial two seats when `seats === null`.
+ * - Once seats exist, ANY seated peer replies with their current `Sync` without bumping `seq`,
+ *   so leaving/reloading/disconnecting either peer never permanently strands the match.
+ * - Spectators never send `Sync`.
  */
 export function handlePeerJoined(
   state: MatchSyncState,
@@ -149,8 +154,8 @@ export function handlePeerJoined(
     const built = buildSyncMessage(state, state.match, [state.myId, remoteUserId]);
     return { nextState: built.nextState, syncToSend: built.sync };
   }
-  if (state.isHost && state.seats !== null) {
-    // Late joiner or reconnecting peer gets current authoritative state without advancing seq unnecessarily.
+  const role = getMySeat(state);
+  if ((role === 0 || role === 1) && state.seats !== null) {
     const sync: Sync = {
       seq: Math.max(1, state.stamp.seq),
       seats: [state.seats[0], state.seats[1]],
@@ -162,38 +167,68 @@ export function handlePeerJoined(
   return { nextState: state, syncToSend: null };
 }
 
+/**
+ * Human-approved opponent seat rebind after a reload changes Trystero's ephemeral `userId`.
+ * Preserves the approving player's own seat and match state verbatim.
+ */
+export function rebindOpponentSeat(
+  state: MatchSyncState,
+  newOpponentId: string,
+): { nextState: MatchSyncState; sync: Sync } {
+  const role = getMySeat(state);
+  if ((role !== 0 && role !== 1) || !state.seats || !state.match) {
+    throw new Error('Only a seated player can reassign the opponent seat.');
+  }
+  if (!newOpponentId || newOpponentId === state.myId) {
+    throw new Error('Invalid opponent peer ID.');
+  }
+  const nextSeats: [string, string] =
+    role === 0 ? [state.myId, newOpponentId] : [newOpponentId, state.myId];
+  return buildSyncMessage(state, state.match, nextSeats);
+}
+
 export function applyIncomingSync(
   local: MatchSyncState,
   sync: Sync,
   from: string,
   isAnimating = false,
+  connectedMembers?: readonly string[],
 ): { state: MatchSyncState; applied: boolean; deferred: boolean; reason?: string } {
   if (from === local.myId) {
     return { state: local, applied: false, deferred: false, reason: 'Ignored self Sync.' };
   }
 
   // Strictly reject spectators from overwriting an already-seated match.
-  if (local.seats !== null && !local.seats.includes(from)) {
-    return {
-      state: { ...local, lastRejected: 'Ignored Sync from spectator.' },
-      applied: false,
-      deferred: false,
-      reason: 'Sender is not a seated player.',
-    };
-  }
-
-  // Once seats are locked, prevent a peer from reassigning seats mid-match.
-  if (local.seats !== null && (sync.seats[0] !== local.seats[0] || sync.seats[1] !== local.seats[1])) {
-    return {
-      state: { ...local, lastRejected: 'Rejected seat reassignment mid-match.' },
-      applied: false,
-      deferred: false,
-      reason: 'Seats are already locked.',
-    };
-  }
-
-  // When unseated, only accept a seat tuple that actually contains the sender (or is initial host claim).
-  if (local.seats === null && !sync.seats.includes(from)) {
+  // Allow human-approved opponent seat rebind ONLY when sender keeps their own seat AND replaces an absent seat.
+  let seatsChangedByRebind = false;
+  if (local.seats !== null) {
+    if (!local.seats.includes(from)) {
+      return {
+        state: { ...local, lastRejected: 'Ignored Sync from spectator.' },
+        applied: false,
+        deferred: false,
+        reason: 'Sender is not a seated player.',
+      };
+    }
+    const seatsDiffer = sync.seats[0] !== local.seats[0] || sync.seats[1] !== local.seats[1];
+    if (seatsDiffer) {
+      const senderIdx = local.seats[0] === from ? 0 : 1;
+      const oppIdx = senderIdx === 0 ? 1 : 0;
+      const senderKeptSeat = sync.seats[senderIdx] === from;
+      const replacedId = local.seats[oppIdx];
+      const oppAbsent = !connectedMembers || !connectedMembers.includes(replacedId);
+      const isMeRebound = sync.seats[oppIdx] === local.myId;
+      if (!senderKeptSeat || (!oppAbsent && !isMeRebound)) {
+        return {
+          state: { ...local, lastRejected: 'Rejected unauthorized seat reassignment mid-match.' },
+          applied: false,
+          deferred: false,
+          reason: 'Seats are already locked.',
+        };
+      }
+      seatsChangedByRebind = true;
+    }
+  } else if (!sync.seats.includes(from)) {
     return {
       state: { ...local, lastRejected: 'Rejected invalid initial seats.' },
       applied: false,
@@ -202,16 +237,7 @@ export function applyIncomingSync(
     };
   }
 
-  const incomingStamp: Stamp = { seq: sync.seq, from };
-  if (!isNewer(incomingStamp, local.stamp)) {
-    return {
-      state: { ...local, lastRejected: 'Rejected stale or out-of-range Sync.' },
-      applied: false,
-      deferred: false,
-      reason: 'Stale or invalid sequence number.',
-    };
-  }
-
+  // Parse and verify checksum BEFORE sequence checks so identical catch-up Syncs are silent no-ops.
   const parsed = parseGameState(sync.match);
   if (!parsed) {
     return {
@@ -221,22 +247,71 @@ export function applyIncomingSync(
       reason: 'Malformed GameState payload.',
     };
   }
-
   const computed = computeStateChecksum(parsed);
   if (computed !== sync.checksum) {
     return {
-      state: { ...local, lastRejected: 'Rejected Sync with bad checksum.' },
+      state: { ...local, lastRejected: 'Rejected Sync with mismatched checksum.' },
       applied: false,
       deferred: false,
       reason: 'Checksum mismatch inside Sync payload.',
     };
   }
 
-  const seats: [string, string] = local.seats ?? [sync.seats[0], sync.seats[1]];
+  // Silent no-op when both seated peers broadcast the exact same state on join/reconnect.
+  if (
+    local.match !== null &&
+    local.seats !== null &&
+    !seatsChangedByRebind &&
+    computed === computeStateChecksum(local.match)
+  ) {
+    return {
+      state: local.lastRejected ? { ...local, lastRejected: null } : local,
+      applied: false,
+      deferred: false,
+    };
+  }
 
-  // If the receiver is currently animating the shooter's shot, defer applying the settled Sync
-  // until the animation finishes so balls never teleport mid-shot.
-  if (isAnimating && local.match !== null) {
+  // Bootstrap exemption keyed on `local.seats === null` (reloaded guest / late spectator after >1,000 actions):
+  // still requires bounded safe integer `0 <= seq <= MAX_SEQ` and verified checksum.
+  const incomingStamp: Stamp = { seq: sync.seq, from };
+  if (local.seats === null) {
+    if (!Number.isSafeInteger(sync.seq) || sync.seq < 0 || sync.seq > MAX_SEQ) {
+      return {
+        state: { ...local, lastRejected: 'Rejected invalid Sync sequence number.' },
+        applied: false,
+        deferred: false,
+        reason: 'Invalid sequence number.',
+      };
+    }
+  } else if (!isNewer(incomingStamp, local.stamp)) {
+    return {
+      state: local,
+      applied: false,
+      deferred: false,
+      reason: 'Stale sequence number.',
+    };
+  }
+
+  // Block unilateral mid-game resets on receive (`P14`): shotNumber cannot regress while winner === null.
+  if (
+    local.match !== null &&
+    local.match.winner === null &&
+    parsed.shotNumber < local.match.shotNumber
+  ) {
+    return {
+      state: { ...local, lastRejected: 'Blocked mid-game reset from opponent.' },
+      applied: false,
+      deferred: false,
+      reason: 'Mid-game match reset rejected.',
+    };
+  }
+
+  const seats: [string, string] =
+    local.seats === null || seatsChangedByRebind
+      ? [sync.seats[0], sync.seats[1]]
+      : local.seats;
+
+  if (isAnimating && local.match !== null && !seatsChangedByRebind) {
     return {
       state: {
         ...local,
@@ -283,7 +358,7 @@ export function applyIncomingPlace(
   const incomingStamp: Stamp = { seq: placement.seq, from };
   if (!isNewer(incomingStamp, local.stamp)) {
     return {
-      state: { ...local, lastRejected: 'Blocked stale/replayed placement.' },
+      state: local,
       applied: false,
       reason: 'Stale or invalid sequence number.',
     };
@@ -329,7 +404,7 @@ export function validateIncomingShot(
   const incomingStamp: Stamp = { seq: shot.seq, from };
   if (!isNewer(incomingStamp, local.stamp)) {
     return {
-      state: { ...local, lastRejected: 'Blocked stale/replayed shot.' },
+      state: local,
       ok: false,
       reason: 'Stale or invalid sequence number.',
     };

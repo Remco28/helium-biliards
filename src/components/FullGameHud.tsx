@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Copy, Check, Pause, Play, RotateCcw, Users, Wifi, X, Zap } from 'lucide-react';
 import type { CueShotConfig } from '../content/schema';
 import type { SeatRole } from '../game/matchSync';
@@ -43,6 +44,7 @@ export function FullGameTopLeft({
   onPause,
   onLeave,
 }: FullGameTopLeftProps) {
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const activeVar = match?.config.variant ?? variant;
   const label = VARIANT_OPTIONS.find((v) => v.id === activeVar)?.short ?? activeVar.toUpperCase();
   const modeBadge =
@@ -53,6 +55,8 @@ export function FullGameTopLeft({
         : onlineCode
           ? `P2P · ${formatTableCode(onlineCode)}`
           : 'ONLINE';
+  const needsConfirm =
+    mode === 'online' && match !== null && match.winner === null && seatRole !== 'spectator';
 
   return (
     <div className="t-tl">
@@ -64,11 +68,40 @@ export function FullGameTopLeft({
         <span>{label}</span>
         <em>{modeBadge}</em>
       </div>
-      {(match || onlineCode) && (
-        <button type="button" className="m-btn compact" onClick={onLeave}>
-          <X size={12} /> {match ? 'Leave' : 'Cancel'}
-        </button>
-      )}
+      {(match || onlineCode) &&
+        (confirmLeave ? (
+          <>
+            <span className="t-pill">Leave live match?</span>
+            <button
+              type="button"
+              className="m-btn compact"
+              onClick={() => {
+                setConfirmLeave(false);
+                onLeave();
+              }}
+            >
+              Confirm
+            </button>
+            <button
+              type="button"
+              className="m-btn compact"
+              onClick={() => setConfirmLeave(false)}
+            >
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="m-btn compact"
+            onClick={() => {
+              if (needsConfirm) setConfirmLeave(true);
+              else onLeave();
+            }}
+          >
+            <X size={12} /> {match ? 'Leave' : 'Cancel'}
+          </button>
+        ))}
     </div>
   );
 }
@@ -200,7 +233,13 @@ interface FullGameBottomHudProps {
   onlineCode: string | null;
   onlineStatus: OnlineStatus;
   onlineError: string | null;
+  lastRejected: string | null;
   memberCount: number;
+  seatsLocked: boolean;
+  opponentPresent: boolean;
+  pendingRebindPeerId: string | null;
+  onAcceptRebind: () => void;
+  onIgnoreRebind: () => void;
   seatRole: SeatRole;
   driftNotice: string | null;
   copiedLink: boolean;
@@ -253,7 +292,13 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
     onlineCode,
     onlineStatus,
     onlineError,
+    lastRejected,
     memberCount,
+    seatsLocked,
+    opponentPresent,
+    pendingRebindPeerId,
+    onAcceptRebind,
+    onIgnoreRebind,
     seatRole,
     driftNotice,
     copiedLink,
@@ -268,6 +313,8 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
     onStartReplayLast,
     onStopReplayLast,
   } = props;
+
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
   // LOBBY / MATCH SETUP
   if (!match) {
@@ -487,9 +534,9 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
         <div className="t-step-head">
           <h2 className="t-step-title">{turnHeading}</h2>
           {mode === 'online' && onlineCode && (
-            <button type="button" className="btn-mini" onClick={onCopyInvite} title="Copy invite link">
+            <button type="button" className="btn-mini" onClick={onCopyInvite} title="Copy full invite link">
               {copiedLink ? <Check size={11} /> : <Copy size={11} />}
-              {formatTableCode(onlineCode)}
+              {copiedLink ? 'Link Copied' : `Copy Link · ${formatTableCode(onlineCode)}`}
             </button>
           )}
         </div>
@@ -498,10 +545,27 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
 
         {mode === 'online' && onlineStatus === 'waiting' && (
           <div className="game-status">
-            Waiting for opponent to join ({memberCount + 1}/2). You can test-aim or copy the link.
+            Waiting for opponent to join ({memberCount + 1}/2). Share the invite link above.
+          </div>
+        )}
+        {mode === 'online' && seatsLocked && !opponentPresent && onlineStatus !== 'waiting' && (
+          <div className="game-err">
+            Opponent disconnected — waiting to reconnect. Actions paused so the match stays in sync.
+          </div>
+        )}
+        {pendingRebindPeerId && (
+          <div className="game-status">
+            <span>A player just rejoined while your opponent&apos;s seat is empty. Give them the seat?</span>
+            <button type="button" className="btn-mini active" onClick={onAcceptRebind}>
+              Accept
+            </button>
+            <button type="button" className="btn-mini" onClick={onIgnoreRebind}>
+              Ignore
+            </button>
           </div>
         )}
         {driftNotice && <div className="game-status">{driftNotice}</div>}
+        {lastRejected && <div className="game-err">{lastRejected}</div>}
         {onlineError && <div className="game-err">{onlineError}</div>}
         {placeError && <div className="game-err">{placeError}</div>}
 
@@ -643,10 +707,36 @@ export function FullGameBottomHud(props: FullGameBottomHudProps) {
         )}
 
         <div className="t-step-nav">
-          <button type="button" className="m-btn compact" onClick={onLeave}>
-            Setup / Leave
-          </button>
-          {(match.winner !== null || mode === 'local' || seatRole === 0 || seatRole === 1) && (
+          {mode === 'online' && match.winner === null && seatsLocked ? (
+            confirmLeave ? (
+              <div style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+                <span className="game-hint">Leave live match?</span>
+                <button
+                  type="button"
+                  className="m-btn compact red"
+                  onClick={() => {
+                    setConfirmLeave(false);
+                    onLeave();
+                  }}
+                >
+                  Confirm
+                </button>
+                <button type="button" className="m-btn compact" onClick={() => setConfirmLeave(false)}>
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="m-btn compact" onClick={() => setConfirmLeave(true)}>
+                Setup / Leave
+              </button>
+            )
+          ) : (
+            <button type="button" className="m-btn compact" onClick={onLeave}>
+              Setup / Leave
+            </button>
+          )}
+          {((mode === 'local') ||
+            (match.winner !== null && (seatRole === 0 || seatRole === 1))) && (
             <button
               type="button"
               className={`m-btn compact ${match.winner !== null ? 'yellow' : ''}`}

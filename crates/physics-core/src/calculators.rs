@@ -21,9 +21,9 @@ pub enum Wall {
 }
 
 impl Wall {
-    /// Check whether a cushion impact event coordinate lies on this specific rail.
+    /// Check whether a straight cushion impact coordinate lies on this specific rail.
     fn matches_pos(self, pos: Vec3, table: &TableSpec) -> bool {
-        let tol = table.ball.radius * 2.2;
+        let tol = 0.004;
         let hx = table.half_length() - table.ball.radius;
         let hy = table.half_width() - table.ball.radius;
         match self {
@@ -386,12 +386,18 @@ pub fn solve_bank_to_pocket(
             cue_speed_mps,
         };
         let rec = simulate_shot(table, initial_balls, cue_ball_id, shot, cue, human);
-        // Require the FIRST cushion hit by the cue ball to match the requested `wall`!
+        // Require the FIRST straight cushion hit by the cue ball to match the requested `wall`,
+        // excluding angled pocket jaws and near-mouth grazes right at the TARGET pocket itself.
+        let target_mouth_excl = table.corner_pocket_mouth + 2.0 * table.ball.radius;
         let first_rail = rec
             .events
             .iter()
             .find(|e| e.kind == EventKind::BallCushion && e.ball_a == cue_ball_id);
-        let hit_requested = first_rail.is_some_and(|e| wall.matches_pos(e.pos, &table));
+        let hit_requested = first_rail.is_some_and(|e| {
+            !e.is_jaw
+                && wall.matches_pos(e.pos, &table)
+                && (e.pos.xy() - target_pocket.xy()).norm() > target_mouth_excl
+        });
         if !hit_requested {
             return (10.0 + wrap_angle(aim - search_center).abs(), false);
         }
@@ -551,14 +557,14 @@ pub fn solve_cue_position(
             }
         }
 
-        let reachable = best_err.is_finite();
+        let reachable = best_err.is_finite() && best_err <= 0.08;
         out.push(PositionOption {
             style: label,
             aim_rad,
             offset_a: 0.0,
             offset_b,
             cue_speed_mps: best_v,
-            error_m: if reachable { best_err } else { 9.99 },
+            error_m: if best_err.is_finite() { best_err } else { 9.99 },
             final_pos: best_pos,
             reachable,
         });

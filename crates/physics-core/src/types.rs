@@ -372,6 +372,8 @@ pub struct ImpactReport {
     pub miscued: bool,
     /// Horizontal squirt / cue-ball deflection angle (rad; positive = left/+y local).
     pub squirt_angle_rad: f64,
+    /// Actual horizontal launch deflection of `raw_ball_vel` relative to cue aim (rad; positive = left/+y local).
+    pub launch_deflection_rad: f64,
     /// True if an elevated strike rebounded off the slate into the air.
     pub jumped: bool,
     /// Pre-impact effective cue kinetic energy (J).
@@ -415,6 +417,8 @@ pub struct SimEvent {
     pub ball_b: Option<u8>,
     pub pos: Vec3,
     pub energy_loss_j: f64,
+    /// True when a `BallCushion` hit struck an angled pocket jaw rather than a straight rail.
+    pub is_jaw: bool,
 }
 
 /// Full energy accounting ledger for a shot (J).

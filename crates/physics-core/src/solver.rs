@@ -43,7 +43,7 @@ enum NextEvent {
     RegimeChange { t: f64, ball_idx: usize },
     BallSlate { t: f64, ball_idx: usize },
     BallBall { t: f64, i: usize, j: usize },
-    BallCushion { t: f64, ball_idx: usize, normal: Vec3 },
+    BallCushion { t: f64, ball_idx: usize, normal: Vec3, is_jaw: bool },
     PocketDrop { t: f64, ball_idx: usize, pocket_id: usize },
     OutOfBounds { t: f64, ball_idx: usize },
 }
@@ -270,7 +270,7 @@ fn find_cushion_event(
     b: &BallState,
     t_max: f64,
     table: &TableSpec,
-) -> Option<(f64, Vec3)> {
+) -> Option<(f64, Vec3, bool)> {
     if matches!(
         b.regime,
         MotionRegime::Pocketed
@@ -293,7 +293,7 @@ fn find_cushion_event(
         return None;
     }
 
-    let hit_wall = |p: Vec3, v: Vec3| -> Option<Vec3> {
+    let hit_wall = |p: Vec3, v: Vec3| -> Option<(Vec3, bool)> {
         if p.z > table.ball.radius * 2.2 {
             return None; // Jumped cleanly above rail nose.
         }
@@ -301,32 +301,32 @@ fn find_cushion_event(
             return None;
         }
         if let Some(jaw_n) = hit_pocket_jaw(p, v, table) {
-            return Some(jaw_n);
+            return Some((jaw_n, true));
         }
         if in_pocket_mouth_opening(p, table) {
             return None;
         }
         if p.x <= -hx && v.x < -1e-9 {
-            return Some(Vec3::new(1.0, 0.0, 0.0));
+            return Some((Vec3::new(1.0, 0.0, 0.0), false));
         }
         if p.x >= hx && v.x > 1e-9 {
-            return Some(Vec3::new(-1.0, 0.0, 0.0));
+            return Some((Vec3::new(-1.0, 0.0, 0.0), false));
         }
         if p.y <= -hy && v.y < -1e-9 {
-            return Some(Vec3::new(0.0, 1.0, 0.0));
+            return Some((Vec3::new(0.0, 1.0, 0.0), false));
         }
         if p.y >= hy && v.y > 1e-9 {
-            return Some(Vec3::new(0.0, -1.0, 0.0));
+            return Some((Vec3::new(0.0, -1.0, 0.0), false));
         }
         None
     };
 
-    if let Some(n) = hit_wall(b.pos, b.vel) {
-        return Some((0.0, n));
+    if let Some((n, is_jaw)) = hit_wall(b.pos, b.vel) {
+        return Some((0.0, n, is_jaw));
     }
 
     let acc = ball_accel(b, table);
-    let mut best: Option<(f64, Vec3)> = None;
+    let mut best: Option<(f64, Vec3, bool)> = None;
 
     // 1) Exact quadratic crossings of the 4 straight cushion planes.
     let mut rail_roots = Vec::with_capacity(8);
@@ -337,36 +337,38 @@ fn find_cushion_event(
     rail_roots.sort_by(|x, y| x.partial_cmp(y).unwrap_or(core::cmp::Ordering::Equal));
     for tc in rail_roots {
         let s = advance_ball(*b, tc, &table.ball, &table.cloth);
-        if let Some(n) = hit_wall(s.pos, s.vel) {
-            best = Some((tc, n));
+        if let Some((n, is_jaw)) = hit_wall(s.pos, s.vel) {
+            best = Some((tc, n, is_jaw));
             break;
         }
     }
 
     // 2) Angled pocket jaws (including exact final partial interval up to `t_max`).
-    let t_cap = best.map_or(t_max, |(t, _)| t);
+    let t_cap = best.map_or(t_max, |(t, _, _)| t);
     let step = adaptive_step(v_bound, t_cap);
     let mut t_prev = 0.0;
     let mut t_cur = step;
     loop {
         let t_eval = t_cur.min(t_cap);
         let s = advance_ball(*b, t_eval, &table.ball, &table.cloth);
-        if let Some(n) = hit_wall(s.pos, s.vel) {
+        if let Some((n, is_jaw)) = hit_wall(s.pos, s.vel) {
             let mut lo = t_prev;
             let mut hi = t_eval;
             let mut found_n = n;
+            let mut found_jaw = is_jaw;
             for _ in 0..36 {
                 let mid = 0.5 * (lo + hi);
                 let sm = advance_ball(*b, mid, &table.ball, &table.cloth);
-                if let Some(nm) = hit_wall(sm.pos, sm.vel) {
+                if let Some((nm, jm)) = hit_wall(sm.pos, sm.vel) {
                     found_n = nm;
+                    found_jaw = jm;
                     hi = mid;
                 } else {
                     lo = mid;
                 }
             }
-            if best.map_or(true, |(bt, _)| hi < bt) {
-                best = Some((hi, found_n));
+            if best.map_or(true, |(bt, _, _)| hi < bt) {
+                best = Some((hi, found_n, found_jaw));
             }
             break;
         }
@@ -507,6 +509,7 @@ pub fn simulate_shot(
         ball_b: None,
         pos: balls[cb_idx].pos,
         energy_loss_j: impact.tip_energy_loss_j + impact.slate_energy_loss_j,
+        is_jaw: false,
     }];
 
     let mut segments: Vec<MotionSegment> = Vec::new();
@@ -564,13 +567,14 @@ pub fn simulate_shot(
                     });
                 }
             }
-            if let Some((dt_c, normal)) = find_cushion_event(&balls[i], t_horizon, &table) {
+            if let Some((dt_c, normal, is_jaw)) = find_cushion_event(&balls[i], t_horizon, &table) {
                 if dt_c < earliest.as_ref().map_or(f64::INFINITY, |e| e.time()) {
                     t_horizon = dt_c;
                     earliest = Some(NextEvent::BallCushion {
                         t: dt_c,
                         ball_idx: i,
                         normal,
+                        is_jaw,
                     });
                 }
             }
@@ -632,6 +636,7 @@ pub fn simulate_shot(
                         ball_b: None,
                         pos: b.pos,
                         energy_loss_j: 0.0,
+                        is_jaw: false,
                     });
                 }
             }
@@ -659,6 +664,7 @@ pub fn simulate_shot(
                         ball_b: None,
                         pos: balls[ball_idx].pos,
                         energy_loss_j: loss,
+                        is_jaw: false,
                     });
                 }
                 NextEvent::BallBall { i, j, .. } => {
@@ -674,9 +680,10 @@ pub fn simulate_shot(
                         ball_b: Some(b.id),
                         pos: a.pos.lerp(b.pos, 0.5),
                         energy_loss_j: loss,
+                        is_jaw: false,
                     });
                 }
-                NextEvent::BallCushion { ball_idx, normal, .. } => {
+                NextEvent::BallCushion { ball_idx, normal, is_jaw, .. } => {
                     let loss = resolve_ball_cushion(
                         &mut balls[ball_idx],
                         normal,
@@ -694,6 +701,7 @@ pub fn simulate_shot(
                         ball_b: None,
                         pos: balls[ball_idx].pos,
                         energy_loss_j: loss,
+                        is_jaw,
                     });
                 }
                 NextEvent::PocketDrop { ball_idx, pocket_id, .. } => {
@@ -714,6 +722,7 @@ pub fn simulate_shot(
                             ball_b: None,
                             pos: balls[ball_idx].pos,
                             energy_loss_j: loss,
+                            is_jaw: false,
                         });
                     }
                 }
@@ -735,6 +744,7 @@ pub fn simulate_shot(
                             ball_b: None,
                             pos: balls[ball_idx].pos,
                             energy_loss_j: loss,
+                            is_jaw: false,
                         });
                     }
                 }
@@ -779,6 +789,7 @@ pub fn simulate_shot(
                         ball_b: None,
                         pos: b.pos,
                         energy_loss_j: loss,
+                        is_jaw: false,
                     });
                 } else {
                     b.pocket_id = None;
@@ -790,6 +801,7 @@ pub fn simulate_shot(
                         ball_b: None,
                         pos: b.pos,
                         energy_loss_j: loss,
+                        is_jaw: false,
                     });
                 }
             }

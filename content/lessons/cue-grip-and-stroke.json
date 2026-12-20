@@ -56,7 +56,7 @@
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Same cue, same swing speed — in the simulator's model, a tighter grip transfers slightly more weight behind the tip and stops ~32 cm farther down the cloth.",
+        "plain": "Same cue, same swing speed — in the simulator's model, a tighter grip transfers slightly more weight behind the tip and stops about 32 cm farther down the cloth.",
         "practical": "In real games, suddenly squeezing mid-stroke mostly hurts accuracy and consistency, with a modest player-dependent speed shift.",
         "technical": "gripFirmness = 0.95 (effective mass factor 1.13×), center hit, V_c = 0.65 m/s → stops freely at x ≈ +1.03 m (+32 cm vs Step 1, 0 rails)."
       },

@@ -10,6 +10,7 @@ import {
   createSyncSession,
   getMySeat,
   handlePeerJoined,
+  rebindOpponentSeat,
   resolvePendingSync,
   validateIncomingShot,
 } from './matchSync';
@@ -179,5 +180,69 @@ describe('matchSync P2P controller state machine', () => {
     const res = applyIncomingSync(host1, badSeats, 'p2');
     expect(res.applied).toBe(false);
     expect(res.reason).toMatch(/locked/i);
+  });
+
+  it('supports symmetric non-host catch-up reply, bootstrap seq > 1000, duplicate silent no-op, and rebind/regression guards', () => {
+    const initial = createMatch('8-ball', ['P1', 'P2']);
+    const host0 = createSyncSession('ABCD2345', 'p1', true, initial);
+    const { nextState: host1, syncToSend } = handlePeerJoined(host0, 'p2');
+    const guest1 = applyIncomingSync(
+      createSyncSession('ABCD2345', 'p2', false, null),
+      syncToSend!,
+      'p1',
+    ).state;
+
+    // Non-host seated peer replies with current Sync on join without bumping seq
+    const seqBefore = guest1.stamp.seq;
+    const reply = handlePeerJoined(guest1, 'p1-reloaded');
+    expect(reply.syncToSend).not.toBeNull();
+    expect(reply.nextState.stamp.seq).toBe(seqBefore);
+    expect(reply.syncToSend!.seats).toEqual(['p1', 'p2']);
+
+    // Unseated peer bootstraps even when match seq > MAX_SEQ_JUMP (1000)
+    const highSeqSync = { ...reply.syncToSend!, seq: 1500 };
+    const bootstrapped = applyIncomingSync(
+      createSyncSession('ABCD2345', 'p1', false, null),
+      highSeqSync,
+      'p2',
+    );
+    expect(bootstrapped.applied).toBe(true);
+    expect(getMySeat(bootstrapped.state)).toBe(0);
+
+    // Duplicate Sync with identical seats + checksum is a silent no-op (no lastRejected)
+    const dup = applyIncomingSync(host1, syncToSend!, 'p2');
+    expect(dup.applied).toBe(false);
+    expect(dup.state.lastRejected).toBeNull();
+
+    // Human-approved opponent seat rebind succeeds when old opponent is absent, fails if still present
+    const rebound = rebindOpponentSeat(guest1, 'p1-new');
+    expect(rebound.sync.seats).toEqual(['p1-new', 'p2']);
+    const hostWithOppPresent = applyIncomingSync(
+      host1,
+      rebound.sync,
+      'p2',
+      false,
+      ['p1', 'p2', 'p1-new'],
+    );
+    expect(hostWithOppPresent.applied).toBe(false);
+    expect(hostWithOppPresent.reason).toMatch(/locked/i);
+
+    const newHost = applyIncomingSync(
+      createSyncSession('ABCD2345', 'p1-new', false, null),
+      rebound.sync,
+      'p2',
+      false,
+      ['p2', 'p1-new'],
+    );
+    expect(newHost.applied).toBe(true);
+    expect(getMySeat(newHost.state)).toBe(0);
+
+    // Mid-game unilateral shotNumber regression is rejected while winner === null
+    const shot5 = { ...initial, shotNumber: 5, isBreakShot: false };
+    const hostAt5 = buildSyncMessage(host1, shot5).nextState;
+    const regressedSync = buildSyncMessage(guest1, { ...initial, shotNumber: 0 }).sync;
+    const blocked = applyIncomingSync(hostAt5, { ...regressedSync, seq: hostAt5.stamp.seq + 1 }, 'p2');
+    expect(blocked.applied).toBe(false);
+    expect(blocked.reason).toMatch(/reset|regression/i);
   });
 });

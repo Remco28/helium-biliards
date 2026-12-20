@@ -132,10 +132,12 @@ pub fn apply_cue_impact(
 
     // Elevated strikes drive a downward component into the slate -> immediate oblique slate impact.
     let mut slate_energy_loss_j = 0.0;
+    const H_MIN_JUMP_M: f64 = 0.008;
+    const G: f64 = 9.80665;
     let mut jumped = false;
     if cue_ball.vel.z < -1e-6 {
         slate_energy_loss_j = resolve_ball_slate(cue_ball, ball_spec);
-        if cue_ball.vel.z > 0.08 {
+        if cue_ball.vel.z > (2.0 * G * H_MIN_JUMP_M).sqrt() {
             jumped = true;
         }
     } else if cue_ball.vel.z > 0.0 {
@@ -149,6 +151,15 @@ pub fn apply_cue_impact(
 
     cue_ball.regime = classify_regime(cue_ball, ball_spec);
 
+    let launch_deflection_rad = {
+        let vxy = raw_ball_vel.xy();
+        if vxy.norm() > 1e-9 {
+            (f_xy.x * vxy.y - f_xy.y * vxy.x).atan2(f_xy.x * vxy.x + f_xy.y * vxy.y)
+        } else {
+            0.0
+        }
+    };
+
     ImpactReport {
         contact_offset,
         contact_normal,
@@ -156,6 +167,7 @@ pub fn apply_cue_impact(
         miscue_ratio,
         miscued,
         squirt_angle_rad: -squirt_angle_rad,
+        launch_deflection_rad,
         jumped,
         cue_energy_in_j: cue_ke_in,
         raw_ball_vel,
