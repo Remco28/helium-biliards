@@ -9,7 +9,7 @@
   "question": "If the leather tip already looks rough, why does a pinch of blue chalk change everything?",
   "summary": {
     "plain": "Smooth pool balls are super slippery. Chalk acts like microscopic sandpaper dust so the tip bites the ball instead of skidding off sideways.",
-    "practical": "Watch the safe-hit ring on the tip contact circle shrink from half the ball to a tiny dot when chalk disappears.",
+    "practical": "Watch the safe ring on the tip contact circle shrink from about half a radius to a tiny dot when chalk disappears.",
     "technical": "No-slip strike requires tan(α) ≤ μ_t,eff. Fresh chalk raises μ_t from ~0.15 (glazed leather) to ~0.60–0.75, multiplying safe offset radius sin(α_max) from ~0.15R to ~0.52R–0.60R."
   },
   "blocks": [

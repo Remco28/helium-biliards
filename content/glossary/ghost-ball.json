@@ -9,7 +9,7 @@
     "technical": "Geometric target position r_g = r_ob - 2R · û_p, where û_p = (r_pocket - r_ob)/‖r_pocket - r_ob‖. Forms the zero-friction baseline before accounting for throw, squirt, and swerve."
   },
   "destinations": [
-    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Ghost Ball" },
-    { "type": "table", "lessonId": "reading-arrows-and-angles", "stepIndex": 2, "label": "Table: Spot the ghost ball & 90° corner" }
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles, Throw & the Tangent Line" },
+    { "type": "table", "lessonId": "cut-angles-ghost-ball", "stepIndex": 0, "label": "Table: Watch the ghost ball & 90° stun cut" }
   ]
 }

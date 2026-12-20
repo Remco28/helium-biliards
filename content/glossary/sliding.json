@@ -7,7 +7,7 @@
   "units": "m/s",
   "summary": {
     "plain": "When a ball moves across the cloth without its spin matching its speed — like a car tire skidding on pavement until friction catches up.",
-    "practical": "Almost every shot starts by sliding right off the tip. A sliding cue ball leaves an object ball right along the 90° stun line instead of curving forward or backward.",
+    "practical": "Almost every shot starts by sliding right off the tip. Only if the sliding cue ball arrives with zero forward or backward spin (stun) does it leave an object ball along the 90° tangent line.",
     "technical": "A ball slides whenever its bottom-patch contact velocity against the slate is nonzero: u = (v_x - R·ω_y, v_y + R·ω_x) ≠ 0. Cloth sliding friction decelerates linear motion at a = -μ_s·g·û and drives angular acceleration α_xy = (5 μ_s g / 2R)(-û_y, û_x) until u = 0."
   },
   "destinations": [

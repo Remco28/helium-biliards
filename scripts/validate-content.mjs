@@ -156,10 +156,17 @@ for (const { file, data } of lessonItems) {
       }
       const ballIds = new Set();
       for (const b of p.balls) {
+        if (!Number.isInteger(b.id) || b.id < 0 || b.id > 255) {
+          errors.push(`${tag} preset "${p.id}": ball id ${b.id} must be integer in 0..255`);
+        }
         if (ballIds.has(b.id)) {
           errors.push(`${tag} preset "${p.id}": duplicate ball id ${b.id}`);
         }
         ballIds.add(b.id);
+        if (typeof b.x !== 'number' || !Number.isFinite(b.x) || typeof b.y !== 'number' || !Number.isFinite(b.y)) {
+          errors.push(`${tag} preset "${p.id}": ball ${b.id} coordinates must be finite numbers`);
+          continue;
+        }
         if (Math.abs(b.x) > HALF_L - R + 0.002 || Math.abs(b.y) > HALF_W - R + 0.002) {
           errors.push(`${tag} preset "${p.id}": ball ${b.id} (${b.x}, ${b.y}) outside 9 ft playing bed`);
         }

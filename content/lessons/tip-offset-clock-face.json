@@ -9,7 +9,7 @@
   "question": "Where on the cue ball do you strike to create follow, draw, stun, or sidespin?",
   "summary": {
     "plain": "Picture a clock face painted on the back of the cue ball: 12 o'clock rolls forward (follow), 6 o'clock pulls back (draw), and 9 or 3 o'clock adds sideways spin.",
-    "practical": "Stay inside the safe chalk ring (roughly half a radius from center) until you are confident with your stroke — drifting outside it triggers a miscue.",
+    "practical": "With fresh chalk, stay inside the safe ring (roughly half a radius from center) until you are confident with your stroke — drifting outside it triggers a miscue.",
     "technical": "Tip offset (a, b) in the cue's cross-sectional frame produces lever arm r_c and torque τ = r_c × J_cue: vertical b controls ω_y (follow/draw) while horizontal a controls ω_z (English) and horizontal squirt."
   },
   "blocks": [
@@ -19,7 +19,7 @@
       "text": {
         "plain": "When you push a ball dead center, it glides straight ahead with no spin. Push off-center, and you twist the ball at the same time — just like brushing the edge of a globe to make it spin.",
         "practical": "Use the simple clock face shown below when reading shot instructions or clicking the tip widget in Sandbox and Calculators.",
-        "technical": "Wait — remember that offset (a, b) is normalized to ball radius R. Because contact angle satisfies sin(α) = √(a² + b²), hitting farther than ~0.52R with chalked static friction μ_t ≈ 0.60 approaches the miscue limit."
+        "technical": "Offset (a, b) is normalized to ball radius R. Because contact angle satisfies sin(α) = √(a² + b²), hitting farther than ~0.52R with chalked static friction μ_t ≈ 0.60 approaches the miscue limit."
       }
     },
     {
@@ -42,9 +42,9 @@
       "camera": "behind-cue-contact",
       "autoShoot": false,
       "instruction": {
-        "plain": "Look down the shaft at the cue ball! The dot sits low at 6 o'clock. Press Shoot to watch the cue ball bite the cloth and pull back toward you!",
+        "plain": "Look down the shaft at the cue ball! The dot sits low at 6 o'clock. Press Shoot to watch the white ball hit the yellow object ball, bite the cloth, and pull back toward you!",
         "practical": "Watch how the contact view shows exactly where the tip meets the cue ball before the shot moves.",
-        "technical": "a = 0, b = -0.50R (below center, well inside chalk cone): imparts strong negative ω_y so the cue ball draws back after colliding."
+        "technical": "a = 0, b = -0.50R (below center, near the outer edge of the chalk cone at miscue ratio ≈ 0.93): imparts strong negative ω_y so the cue ball draws back after colliding."
       },
       "allowedControls": ["shoot", "playback", "offset"],
       "allowedOverlays": ["path", "vectors"]

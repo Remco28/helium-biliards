@@ -8,16 +8,16 @@
   "title": "Where Does Every Joule of Energy Go?",
   "question": "If you put energy in with your cue, where does all of it disappear by the time every ball stops?",
   "summary": {
-    "plain": "Not a single speck of energy vanishes by magic — every bit turns into tip heat/sound, slate bounce, ball click losses, rail rubber flexing, cloth rubbing, or dropping into a pocket.",
-    "practical": "Open the Sandbox Energy Ledger bar on any shot to watch exact losses across tip, slate, balls, cushions, cloth, and pockets.",
-    "technical": "Total energy ledger enforces strict conservation/passivity: E_in = E_tip + E_slate + E_bb + E_cushion + E_cloth + E_pocket + E_final (every discrete collision checks ΔE ≤ 0)."
+    "plain": "Not a single speck of energy disappears by magic — what doesn't stay in the moving cue stick turns into tip heat/sound, slate bounce, ball click losses, rail rubber flexing, cloth rubbing, or dropping into a pocket.",
+    "practical": "Open the Sandbox Energy Ledger bar on any shot to watch exact losses across tip/untransferred cue energy, slate, balls, cushions, cloth, and pockets.",
+    "technical": "EnergyLedger enforces E_in = E_tip_untransferred + E_slate + E_bb + E_cushion + E_cloth + E_pocket + E_final (note: tip_loss aggregates both tip dissipation and kinetic energy retained by the cue stick after separation)."
   },
   "blocks": [
     {
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "When you strike the cue ball, your moving cue brings a fixed budget of energy to the table. By the time everything sits still again, 100% of that budget has been spent across the clicks, bounces, rubber cushions, and warm rubbing on the cloth.",
+        "plain": "A joule is simply a tiny unit used to count energy (like a penny in a budget). When you swing the cue, part of that energy stays moving forward in the cue stick itself, and every single drop handed to the cue ball gets spent across clicks, slate bounces, rubber cushions, and warm rubbing on the cloth.",
         "practical": "Notice how much energy rubber cushions absorb compared to phenolic resin ball-to-ball clicks: rails steal far more speed than ball collisions!",
         "technical": "Typical restitution values show why: e_bb ≈ 0.94 (~11.6% KE loss per head-on relative mode, ~5.8% total on equal-mass strike), e_c ≈ 0.78–0.86 (~26–39% KE loss on normal bounce), e_bs ≈ 0.50 (75% vertical KE loss on jump impact)."
       }
@@ -28,9 +28,9 @@
       "tone": "note",
       "title": "Every pocket drop counts too",
       "text": {
-        "plain": "When a ball drops into a pocket while still moving, the rest of its leftover speed gets logged as pocket loss — so the whole bar always adds up cleanly to zero mystery!",
+        "plain": "When a ball drops into a pocket while still moving, the rest of its leftover speed gets logged as pocket loss — so the whole energy budget bar in Sandbox always adds up cleanly with zero mystery!",
         "practical": "Try comparing a gentle roll-in against a rail-slam bank in Sandbox mode to see the cloth vs. cushion shares flip.",
-        "technical": "EnergyLedger tracks tip_loss, slate_loss, ball_ball_loss, cushion_loss, cloth_loss, pocket_loss, and final_energy separately in Joules."
+        "technical": "EnergyLedger tracks tip_loss (untransferred cue KE + tip dissipation), slate_loss, ball_ball_loss, cushion_loss, cloth_loss, pocket_loss, and final_energy separately in Joules."
       }
     }
   ],
@@ -56,11 +56,11 @@
       "camera": "rail-low",
       "autoShoot": true,
       "instruction": {
-        "plain": "Raise the butt to 40° and watch how much energy vanishes instantly into the slate bounce sound and thud!",
+        "plain": "With the cue tilted up 40°, watch how much of the ball's energy immediately converts into slate bounce heat and sound!",
         "practical": "That big slate energy loss is why jump shots need a firm, crisp stroke just to clear a nearby ball.",
         "technical": "e_bs = 0.50 dissipates 75% of downward vertical kinetic energy on the immediate ball–slate collision."
       },
-      "allowedControls": ["shoot", "playback", "elevation", "speed"],
+      "allowedControls": ["shoot", "playback", "speed"],
       "allowedOverlays": ["path", "vectors"]
     }
   ],

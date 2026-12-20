@@ -202,7 +202,7 @@ pub fn solve_shot_to_pocket(
         });
     }
 
-    let (target_pid, target_rad) = find_target_pocket(&table, target_pocket);
+    let (target_pid, _target_rad) = find_target_pocket(&table, target_pocket);
     let est_squirt = estimate_squirt_rad(offset_a, offset_b, &table, &cue);
     let search_center = wrap_angle(geo_aim - est_squirt);
 
@@ -227,10 +227,10 @@ pub fn solve_shot_to_pocket(
             .final_balls
             .iter()
             .find(|b| b.id == cue_ball_id)
-            .is_some_and(|b| b.pocket_id.is_some());
+            .is_some_and(|b| matches!(b.regime, crate::types::MotionRegime::Pocketed | crate::types::MotionRegime::OffTable));
         let (miss, actual_pid) = min_dist_to_target(&rec, object_ball_id, target_pocket);
-        let correct_pocket = target_pid.is_some() && actual_pid == target_pid;
-        let made = !scratched && (correct_pocket || (actual_pid.is_none() && miss <= target_rad));
+        // Strict pocket check: never claim a ball stopping short of the pocket mouth was pocketed!
+        let made = !scratched && target_pid.is_some() && actual_pid == target_pid;
         let score = if scratched { miss + 2.0 } else { miss };
         (score, made, rec.impact.squirt_angle_rad)
     };
@@ -309,7 +309,7 @@ pub fn solve_bank_to_pocket(
     let cb = initial_balls.iter().find(|b| b.id == cue_ball_id)?;
     let hx = table.half_length() - table.ball.radius;
     let hy = table.half_width() - table.ball.radius;
-    let (target_pid, target_rad) = find_target_pocket(&table, target_pocket);
+    let (target_pid, _target_rad) = find_target_pocket(&table, target_pocket);
 
     // Clamp reflection target safely outside the virtual cushion line so `mt - cb` never divides by 0
     // or points backward away from the selected rail!
@@ -396,8 +396,8 @@ pub fn solve_bank_to_pocket(
             return (10.0 + wrap_angle(aim - search_center).abs(), false);
         }
         let (miss, actual_pid) = min_dist_to_target(&rec, cue_ball_id, target_pocket);
-        let correct_pocket = target_pid.is_some() && actual_pid == target_pid;
-        let made = correct_pocket || (actual_pid.is_none() && miss <= target_rad);
+        // Strict pocket check: never claim a ball stopping short of the pocket mouth was pocketed!
+        let made = target_pid.is_some() && actual_pid == target_pid;
         (miss, made)
     };
 
@@ -487,7 +487,7 @@ pub fn solve_cue_position(
             };
             let rec = simulate_shot(table, initial_balls, cue_ball_id, shot, cue, human);
             if let Some(cb_end) = rec.final_balls.iter().find(|b| b.id == cue_ball_id) {
-                if cb_end.pocket_id.is_some() {
+                if matches!(cb_end.regime, crate::types::MotionRegime::Pocketed | crate::types::MotionRegime::OffTable) {
                     continue;
                 }
                 let err = (cb_end.pos.xy() - target_xy.xy()).norm();
@@ -505,7 +505,7 @@ pub fn solve_cue_position(
         for _ in 0..10 {
             let m1 = hi - phi * (hi - lo);
             let m2 = lo + phi * (hi - lo);
-            let eval_v = |v: f64| -> (f64, Vec3) {
+            let eval_v = |v: f64| -> Option<(f64, Vec3)> {
                 let rec = simulate_shot(
                     table,
                     initial_balls,
@@ -520,28 +520,33 @@ pub fn solve_cue_position(
                     cue,
                     human,
                 );
-                if let Some(cb_end) = rec.final_balls.iter().find(|b| b.id == cue_ball_id) {
-                    if cb_end.pocket_id.is_none() {
-                        return ((cb_end.pos.xy() - target_xy.xy()).norm(), cb_end.pos);
-                    }
+                let cb_end = rec.final_balls.iter().find(|b| b.id == cue_ball_id)?;
+                if matches!(cb_end.regime, crate::types::MotionRegime::Pocketed | crate::types::MotionRegime::OffTable) {
+                    return None;
                 }
-                (10.0, Vec3::ZERO)
+                Some(((cb_end.pos.xy() - target_xy.xy()).norm(), cb_end.pos))
             };
-            let (e1, p1) = eval_v(m1);
-            let (e2, p2) = eval_v(m2);
-            if e1 < e2 {
+            let r1 = eval_v(m1);
+            let r2 = eval_v(m2);
+            let s1 = r1.map_or(f64::INFINITY, |(e, _)| e);
+            let s2 = r2.map_or(f64::INFINITY, |(e, _)| e);
+            if s1 < s2 {
                 hi = m2;
-                if e1 < best_err {
-                    best_err = e1;
-                    best_v = m1;
-                    best_pos = p1;
+                if let Some((e1, p1)) = r1 {
+                    if e1 < best_err {
+                        best_err = e1;
+                        best_v = m1;
+                        best_pos = p1;
+                    }
                 }
             } else {
                 lo = m1;
-                if e2 < best_err {
-                    best_err = e2;
-                    best_v = m2;
-                    best_pos = p2;
+                if let Some((e2, p2)) = r2 {
+                    if e2 < best_err {
+                        best_err = e2;
+                        best_v = m2;
+                        best_pos = p2;
+                    }
                 }
             }
         }

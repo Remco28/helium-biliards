@@ -135,6 +135,7 @@ struct SimulateResponseDto {
     events: Vec<EventDto>,
     energy: EnergyDto,
     total_time: f64,
+    truncated: bool,
     sample_hz: f64,
     ball_ids: Vec<u8>,
     /// Flat row-major frame table: frames[t_idx][ball_idx].
@@ -150,6 +151,7 @@ fn regime_name(r: MotionRegime) -> &'static str {
         MotionRegime::Rolling => "rolling",
         MotionRegime::Airborne => "airborne",
         MotionRegime::Pocketed => "pocketed",
+        MotionRegime::OffTable => "off_table",
     }
 }
 
@@ -161,6 +163,7 @@ fn event_name(k: EventKind) -> &'static str {
         EventKind::BallSlate => "ball_slate",
         EventKind::RegimeChange => "regime_change",
         EventKind::PocketDrop => "pocket_drop",
+        EventKind::OutOfBounds => "out_of_bounds",
     }
 }
 
@@ -249,8 +252,28 @@ pub fn run_simulate_json(req_json: &str) -> Result<String, String> {
     if req.balls.is_empty() {
         return Err("At least one ball is required".into());
     }
-    if !req.balls.iter().any(|b| b.id == req.cue_ball_id) {
+    let mut seen_ids = std::collections::HashSet::with_capacity(req.balls.len());
+    for b in &req.balls {
+        if !b.x.is_finite() || !b.y.is_finite() || b.z.is_some_and(|z| !z.is_finite()) {
+            return Err(format!("Ball {} has non-finite coordinates", b.id));
+        }
+        if !seen_ids.insert(b.id) {
+            return Err(format!("Duplicate ball id {}", b.id));
+        }
+    }
+    if !seen_ids.contains(&req.cue_ball_id) {
         return Err("cueBallId not found in balls".into());
+    }
+    if !req.shot.aim_rad.is_finite()
+        || !req.shot.elevation_rad.is_finite()
+        || !req.shot.offset_a.is_finite()
+        || !req.shot.offset_b.is_finite()
+        || !req.shot.cue_speed_mps.is_finite()
+    {
+        return Err("Shot input parameters must be finite".into());
+    }
+    if req.shot.cue_speed_mps < 0.0 || req.shot.cue_speed_mps > 20.0 {
+        return Err("cueSpeedMps must be between 0 and 20 m/s".into());
     }
 
     let initial_balls: Vec<BallState> = req
@@ -259,7 +282,8 @@ pub fn run_simulate_json(req_json: &str) -> Result<String, String> {
         .map(|b| {
             let mut s = BallState::resting(b.id, b.x, b.y, table.ball.radius);
             if let Some(z) = b.z {
-                s.pos.z = z;
+                s.pos.z = z.max(table.ball.radius);
+                s.regime = helium_physics_core::classify_regime(&s, &table.ball);
             }
             s
         })
@@ -321,8 +345,9 @@ pub fn run_simulate_json(req_json: &str) -> Result<String, String> {
             .collect(),
         energy: energy_dto(&rec.energy),
         total_time: rec.total_time,
-        sample_hz: if rec.total_time > 0.0 {
-            (est_frames - 1) as f64 / rec.total_time
+        truncated: rec.truncated,
+        sample_hz: if effective_dt > 0.0 {
+            1.0 / effective_dt
         } else {
             sample_hz
         },

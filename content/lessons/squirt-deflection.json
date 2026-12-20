@@ -8,8 +8,8 @@
   "title": "Squirt (Cue-Ball Deflection)",
   "question": "When you aim straight and hit the right side of the cue ball, why does it shoot slightly left?",
   "summary": {
-    "plain": "Pushing off-center shoves the heavy ball sideways a touch — like tapping the edge of a puck. Hit the right side, and the ball squirts slightly left.",
-    "practical": "Squirt happens even on a perfectly flat, smooth stroke. You must compensate slightly opposite your English (or switch to a lighter low-deflection shaft).",
+    "plain": "Because the front of your cue has real weight, hitting the cue ball off-center shoves the heavy ball sideways a touch — hit the right side, and the ball squirts slightly left.",
+    "practical": "Squirt happens even on a perfectly flat, smooth stroke. To cancel squirt alone, aim slightly toward the side of your English (right English pushes left, so aim slightly right) — or switch to a lighter low-deflection shaft.",
     "technical": "Squirt angle ψ arises from lateral impulse against shaft effective end-mass m_e: tan(ψ) ≈ -(2.5·a·c) / (1 + m/m_e + 2.5(1 - a²)), where c = √(1 - a² - b²). Notably, ψ is nearly independent of stroke speed V_c."
   },
   "blocks": [
@@ -17,8 +17,8 @@
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "Ever tried sliding a dinner plate across a table by poking its right rim? It doesn't go straight forward — it twists AND shifts slightly left. The exact same thing happens to the cue ball every single time you add sidespin.",
-        "practical": "Remember the rule: right English squirts slightly left; left English squirts slightly right. Look straight down the center line in the table view below to see the exact gap.",
+        "plain": "During the split second your cue tip pushes the side of a pool ball, the heavy ball pushes back sideways against the front end of the shaft. A heavier shaft tip shoves the ball farther off line; a lighter front end gives way more easily so the ball stays truer to your aim.",
+        "practical": "Remember the rule: right English squirts slightly left (aim slightly right to cancel squirt); left English squirts slightly right. Keep in mind that swerve and throw can later shift the total aiming adjustment.",
         "technical": "Unlike swerve (which curves gradually along cloth when cue elevation θ > 0), squirt is an instant angular offset right off the tip face during the ~1 ms impact."
       }
     },
@@ -28,7 +28,7 @@
       "label": "End-Mass Squirt Angle Approximation",
       "formula": "tan(ψ) ≈ -(2.5 · a · c) / (1 + m/m_e + 2.5·(1 - a²))",
       "caption": {
-        "plain": "More sidespin (a) or a heavier front tip (m_e) pushes the ball farther off line.",
+        "plain": "More sidespin or a heavier front tip pushes the ball farther off line.",
         "practical": "Because cue speed doesn't appear in this formula, squirt stays consistent from soft hits to hard hits.",
         "technical": "Derived from rigid-body lateral momentum exchange between sphere (m, I = 0.4 mR²) and decoupled shaft front-end mass m_e."
       }
@@ -42,12 +42,12 @@
       "camera": "behind-cue-follow",
       "autoShoot": true,
       "instruction": {
-        "plain": "Aimed dead straight down the table center, hitting the right side of the ball. Notice the cue ball squirts visibly to the LEFT of the center spot!",
-        "practical": "Switch the End-Mass slider down to compare a low-deflection shaft right on the same shot.",
-        "technical": "a = +0.50R, m_e = 0.020 kg (standard maple), θ = 0° — zero swerve, pure instantaneous squirt."
+        "plain": "Aimed straight down the dashed cue line while hitting the right side of the ball. Notice the cue ball squirts visibly LEFT of the white cue line!",
+        "practical": "Advance to Step 2 to compare a low-deflection shaft on the exact same hit (or adjust End-Mass inside Sandbox).",
+        "technical": "a = +0.50R, m_e = 0.018 kg (standard maple baseline), θ = 0° — zero swerve, pure instantaneous squirt."
       },
-      "allowedControls": ["shoot", "playback", "offset", "endMass"],
-      "allowedOverlays": ["path", "vectors"]
+      "allowedControls": ["shoot", "playback", "offset"],
+      "allowedOverlays": ["path", "geometry", "vectors"]
     },
     {
       "id": "s2-ld-squirt",
@@ -56,12 +56,12 @@
       "camera": "behind-cue-follow",
       "autoShoot": true,
       "instruction": {
-        "plain": "Same right sidespin, same aim — just a much lighter shaft tip end. Notice how much closer to straight it stays!",
+        "plain": "Same right sidespin, same dashed cue line — just a much lighter shaft tip end. Notice how much closer to straight it stays!",
         "practical": "Low-deflection shafts don't eliminate squirt completely, so learning to read both lines still pays off.",
-        "technical": "a = +0.50R, m_e = 0.009 kg (low-deflection preset), θ = 0° — deflection angle drops dramatically."
+        "technical": "a = +0.50R, m_e = 0.009 kg (low-deflection preset), θ = 0° — deflection angle drops nearly in half."
       },
-      "allowedControls": ["shoot", "playback", "endMass"],
-      "allowedOverlays": ["path", "vectors"]
+      "allowedControls": ["shoot", "playback"],
+      "allowedOverlays": ["path", "geometry", "vectors"]
     }
   ],
   "presets": [
@@ -70,9 +70,9 @@
       "label": "Standard maple right English squirt",
       "balls": [{ "id": 0, "x": -0.95, "y": 0.0 }],
       "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0.50, "offsetB": 0, "speedMps": 2.2 },
-      "overrides": { "endMassKg": 0.020 },
+      "overrides": { "endMassKg": 0.018 },
       "camera": "behind-cue-follow",
-      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.5
     },
     {
@@ -82,7 +82,7 @@
       "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0.50, "offsetB": 0, "speedMps": 2.2 },
       "overrides": { "endMassKg": 0.009 },
       "camera": "behind-cue-follow",
-      "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
+      "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.5
     }
   ],

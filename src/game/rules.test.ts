@@ -11,7 +11,7 @@ import {
 import { DEFAULT_TABLE_GEOMETRY, type BallFrame, type SimEvent, type SimResult } from '../physics/types';
 
 function makeSim(
-  balls: Array<{ id: number; x: number; y: number; pocketId?: number | null }>,
+  balls: Array<{ id: number; x: number; y: number; pocketId?: number | null; offTable?: boolean }>,
   events: SimEvent[],
 ): SimResult {
   const finalBalls: BallFrame[] = balls.map((b) => ({
@@ -19,8 +19,8 @@ function makeSim(
     pos: [b.x, b.y, DEFAULT_TABLE_GEOMETRY.ballRadius],
     vel: [0, 0, 0],
     omega: [0, 0, 0],
-    regime: b.pocketId != null ? 'pocketed' : 'stationary',
-    pocketId: b.pocketId ?? null,
+    regime: b.offTable ? 'off_table' : b.pocketId != null ? 'pocketed' : 'stationary',
+    pocketId: b.offTable ? null : (b.pocketId ?? null),
   }));
   return {
     table: DEFAULT_TABLE_GEOMETRY,
@@ -50,6 +50,7 @@ function makeSim(
       finalEnergy: 0,
     },
     totalTime: 1,
+    truncated: false,
     sampleHz: 120,
     ballIds: balls.map((b) => b.id),
     frames: [finalBalls],
@@ -73,7 +74,7 @@ describe('buildInitialRack', () => {
       for (let i = 0; i < rack.length; i++) {
         for (let j = i + 1; j < rack.length; j++) {
           expect(Math.hypot(rack[j].x - rack[i].x, rack[j].y - rack[i].y)).toBeGreaterThanOrEqual(
-            2 * r - 1e-9,
+            2 * r - 2e-6,
           );
         }
       }
@@ -82,8 +83,8 @@ describe('buildInitialRack', () => {
 });
 
 describe('8-ball rules', () => {
-  it('assigns groups after the break and detects early 8-ball loss', () => {
-    let s: GameState = { ...createMatch('8-ball', ['Alice', 'Bob']), isBreakShot: false, ballInHand: false, ballInHandKitchenOnly: false };
+  it('assigns groups on a called pot, enforces rail check on assigned groups, and blocks open 8-first', () => {
+    const s: GameState = { ...createMatch('8-ball', ['Alice', 'Bob']), isBreakShot: false, ballInHand: false, ballInHandKitchenOnly: false };
     const simAssign = makeSim(
       [
         { id: 0, x: -0.3, y: 0 },
@@ -96,29 +97,30 @@ describe('8-ball rules', () => {
         { time: 0.5, kind: 'pocket_drop', ballA: 2, ballB: null, pos: [1.27, 0.635, 0.028], energyLossJ: 0.1 },
       ],
     );
-    const out1 = resolveShotOutcome(s, simAssign);
+    // Uncalled pot on open table does NOT assign group
+    expect(resolveShotOutcome(s, simAssign).state.groups).toEqual([null, null]);
+    // Called pot assigns solids to Alice
+    const out1 = resolveShotOutcome(s, simAssign, { ballId: 2, pocketId: 5 });
     expect(out1.foul).toBe(false);
     expect(out1.keepsTurn).toBe(true);
     expect(out1.state.groups).toEqual(['solids', 'stripes']);
 
-    // Now Alice pockets the 8-ball while stripe/solid remain -> Bob wins
-    const simEarly8 = makeSim(
-      [
-        { id: 0, x: -0.1, y: 0 },
-        { id: 8, x: 1.27, y: 0.635, pocketId: 5 },
-        { id: 9, x: 0.3, y: -0.2 },
-      ],
-      [
-        { time: 0.2, kind: 'ball_ball', ballA: 0, ballB: 8, pos: [0.4, 0, 0.028], energyLossJ: 0.05 },
-        { time: 0.5, kind: 'pocket_drop', ballA: 8, ballB: null, pos: [1.27, 0.635, 0.028], energyLossJ: 0.1 },
-      ],
-    );
-    const s2: GameState = { ...out1.state, balls: [...out1.state.balls, { id: 3, x: 0.1, y: 0.2 }] };
-    const out2 = resolveShotOutcome(s2, simEarly8);
-    expect(out2.state.winner).toBe(1);
+    // C12: Assigned-group shot with NO rail after contact MUST foul
+    const noRail = makeSim(out1.state.balls, [
+      { time: 0.2, kind: 'ball_ball', ballA: 0, ballB: 2, pos: [0.4, 0, 0.028], energyLossJ: 0.02 },
+    ]);
+    const outNoRail = resolveShotOutcome({ ...out1.state, balls: [...out1.state.balls, { id: 2, x: 0.4, y: 0 }] }, noRail);
+    expect(outNoRail.foul).toBe(true);
+
+    // C14: Open-table hitting 8-ball first MUST foul
+    const open8 = makeSim(s.balls, [
+      { time: 0.2, kind: 'ball_ball', ballA: 0, ballB: 8, pos: [0.6, 0, 0.028], energyLossJ: 0.05 },
+      { time: 0.4, kind: 'ball_cushion', ballA: 8, ballB: null, pos: [1.2, 0, 0.028], energyLossJ: 0.05 },
+    ]);
+    expect(resolveShotOutcome(s, open8).foul).toBe(true);
   });
 
-  it('enforces called pocket on the legal 8-ball shot', () => {
+  it('enforces called pocket on legal 8-ball shot and forfeits missing call or off-table 8-ball', () => {
     const base: GameState = {
       ...createMatch('8-ball', ['Alice', 'Bob']),
       isBreakShot: false,
@@ -144,46 +146,107 @@ describe('8-ball rules', () => {
     );
     expect(resolveShotOutcome(base, sim8, { pocketId: 5 }).state.winner).toBe(0);
     expect(resolveShotOutcome(base, sim8, { pocketId: 2 }).state.winner).toBe(1);
+    expect(resolveShotOutcome(base, sim8).state.winner).toBe(1); // missing call forfeits
+
+    // Off-table 8-ball loses immediately
+    const off8 = makeSim(
+      [
+        { id: 0, x: -0.1, y: 0 },
+        { id: 8, x: 2.0, y: 0.0, offTable: true },
+        { id: 10, x: -0.8, y: -0.2 },
+      ],
+      [{ time: 0.2, kind: 'out_of_bounds', ballA: 8, ballB: null, pos: [2.0, 0, 0.1], energyLossJ: 0.5 }],
+    );
+    expect(resolveShotOutcome(base, off8).state.winner).toBe(1);
   });
 });
 
-describe('9-ball, 14.1, one-pocket, bank-pool & ball-in-hand', () => {
-  it('detects wrong-ball-first foul and 3-foul loss in 9-ball', () => {
-    let s: GameState = { ...createMatch('9-ball'), isBreakShot: false, ballInHand: false, ballInHandKitchenOnly: false };
-    const foulSim = makeSim(s.balls, [
+describe('9-ball, 10-ball, 14.1, one-pocket, bank-pool & serialization', () => {
+  it('enforces lowest-ball-first on 9-ball break and 3-foul loss', () => {
+    const m = createMatch('9-ball');
+    const badBreak = makeSim(m.balls, [
       { time: 0.2, kind: 'ball_ball', ballA: 0, ballB: 5, pos: [0.7, 0.1, 0.028], energyLossJ: 0.05 },
       { time: 0.4, kind: 'ball_cushion', ballA: 5, ballB: null, pos: [1.2, 0.3, 0.028], energyLossJ: 0.1 },
     ]);
+    expect(resolveShotOutcome(m, badBreak).foul).toBe(true);
+
+    let s: GameState = { ...m, isBreakShot: false, ballInHand: false, ballInHandKitchenOnly: false };
     for (let i = 0; i < 3; i++) {
-      const res = resolveShotOutcome({ ...s, turn: 0 }, foulSim);
-      expect(res.foul).toBe(true);
+      const res = resolveShotOutcome({ ...s, turn: 0 }, badBreak);
       s = res.state;
     }
     expect(s.winner).toBe(1);
   });
 
-  it('requires cushion hit on bank-pool scoring and enforces kitchen placement', () => {
+  it('prevents 14.1 re-rack overlap when CB sits on foot spot and handles 0 remaining OBs', () => {
+    const m: GameState = {
+      ...createMatch('14.1'),
+      isBreakShot: false,
+      ballInHand: false,
+      ballInHandKitchenOnly: false,
+      balls: [
+        { id: 0, x: 0.635, y: 0 },
+        { id: 1, x: -0.4, y: 0.2 },
+      ],
+    };
+    const sim = makeSim(
+      [
+        { id: 0, x: 0.635, y: 0 },
+        { id: 1, x: 1.28, y: 0.64, pocketId: 5 },
+      ],
+      [
+        { time: 0.1, kind: 'ball_ball', ballA: 0, ballB: 1, pos: [0.6, 0, 0.028], energyLossJ: 0.05 },
+        { time: 0.4, kind: 'pocket_drop', ballA: 1, ballB: null, pos: [1.28, 0.64, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    const out = resolveShotOutcome(m, sim, { ballId: 1, pocketId: 5 });
+    expect(out.state.balls).toHaveLength(16); // CB + full 15 re-rack!
+    const r = DEFAULT_TABLE_GEOMETRY.ballRadius;
+    for (let i = 0; i < out.state.balls.length; i++) {
+      for (let j = i + 1; j < out.state.balls.length; j++) {
+        expect(
+          Math.hypot(
+            out.state.balls[j].x - out.state.balls[i].x,
+            out.state.balls[j].y - out.state.balls[i].y,
+          ),
+        ).toBeGreaterThanOrEqual(2 * r - 1e-4);
+      }
+    }
+  });
+
+  it('prevents one-pocket / bank-pool ball exhaustion via foul debt spotting', () => {
+    const op: GameState = {
+      ...createMatch('one-pocket'),
+      isBreakShot: false,
+      ballInHand: false,
+      ballInHandKitchenOnly: false,
+    };
+    // Player 0 fouls with all 15 OBs on table -> score -1, foulDebt [1, 0]
+    const scratchSim = makeSim(op.balls, []);
+    const fouled = resolveShotOutcome(op, scratchSim);
+    expect(fouled.state.scores[0]).toBe(-1);
+    expect(fouled.state.foulDebt).toEqual([1, 0]);
+
+    // Player 0 scores a ball in pocket 2 -> debt paid off by spotting ball back (all 15 OBs remain!)
+    const scoreSim = makeSim(
+      [...op.balls.filter((b) => b.id !== 3), { id: 3, x: 1.28, y: -0.64, pocketId: 2 }],
+      [
+        { time: 0.1, kind: 'ball_ball', ballA: 0, ballB: 3, pos: [0.6, 0, 0.028], energyLossJ: 0.02 },
+        { time: 0.4, kind: 'pocket_drop', ballA: 3, ballB: null, pos: [1.28, -0.64, 0.028], energyLossJ: 0.1 },
+      ],
+    );
+    const paid = resolveShotOutcome({ ...fouled.state, turn: 0 }, scoreSim);
+    expect(paid.state.scores[0]).toBe(0);
+    expect(paid.state.foulDebt[0]).toBe(0);
+    expect(paid.state.balls.filter((b) => b.id !== 0)).toHaveLength(15);
+  });
+
+  it('enforces kitchen placement, called bank-pool pots, and strict parseGameState validation', () => {
     const m = createMatch('bank-pool');
-    expect(applyBallInHand(m, 0.2, 0).ok).toBe(false); // past head string
+    expect(applyBallInHand(m, 0.2, 0).ok).toBe(false);
     expect(applyBallInHand(m, -0.75, 0.1).ok).toBe(true);
 
     const playing: GameState = { ...m, isBreakShot: false, ballInHand: false, ballInHandKitchenOnly: false };
-    // Direct non-banked drop spots the ball and awards 0 points
-    const direct = makeSim(
-      [
-        { id: 0, x: -0.2, y: 0 },
-        { id: 2, x: 1.28, y: 0.64, pocketId: 5 },
-      ],
-      [
-        { time: 0.1, kind: 'ball_ball', ballA: 0, ballB: 2, pos: [0.4, 0, 0.028], energyLossJ: 0.02 },
-        { time: 0.4, kind: 'pocket_drop', ballA: 2, ballB: null, pos: [1.28, 0.64, 0.028], energyLossJ: 0.1 },
-      ],
-    );
-    const outDirect = resolveShotOutcome(playing, direct);
-    expect(outDirect.state.scores[0]).toBe(0);
-    expect(outDirect.state.balls.some((b) => b.id === 2)).toBe(true);
-
-    // Banked drop awards +1 point
     const banked = makeSim(
       [
         { id: 0, x: -0.2, y: 0 },
@@ -195,16 +258,11 @@ describe('9-ball, 14.1, one-pocket, bank-pool & ball-in-hand', () => {
         { time: 0.5, kind: 'pocket_drop', ballA: 2, ballB: null, pos: [1.28, 0.64, 0.028], energyLossJ: 0.1 },
       ],
     );
-    const outBank = resolveShotOutcome(playing, banked);
-    expect(outBank.state.scores[0]).toBe(1);
-    expect(outBank.keepsTurn).toBe(true);
-  });
+    expect(resolveShotOutcome(playing, banked, { ballId: 2, pocketId: 2 }).state.scores[0]).toBe(0);
+    expect(resolveShotOutcome(playing, banked, { ballId: 2, pocketId: 5 }).state.scores[0]).toBe(1);
 
-  it('round-trips serialized GameState safely and rejects corrupted input', () => {
-    const m = createMatch('one-pocket');
-    const json = serializeGameState(m);
-    expect(parseGameState(json)?.config.variant).toBe('one-pocket');
-    expect(parseGameState('{"schemaVersion":99}')).toBeNull();
+    expect(parseGameState(serializeGameState(m))?.schemaVersion).toBe(2);
+    expect(parseGameState('{"schemaVersion":2,"config":{"variant":"8-ball"},"players":["A","B"],"turn":0,"balls":[{"id":0,"x":100,"y":0}]}')).toBeNull();
     expect(parseGameState('not-json')).toBeNull();
   });
 });

@@ -8,17 +8,17 @@
   "title": "Cut Angles, Throw & the Tangent Line",
   "question": "Where do both balls really go when you don't hit straight on?",
   "summary": {
-    "plain": "On an angle hit, a skidding cue ball shoots sideways along a 90° square corner — while a rolling cue ball curves gently forward.",
-    "practical": "Use the bright cyan tangent line to predict scratches. Watch the small gap between the dashed geometric line and the real yellow ball line — that's throw!",
-    "technical": "Ideal elastic cut gives v_cb ⊥ v_ob along tangent line t. Real velocity-dependent friction μ_bb(v_slip) throws the object ball off n, while rolling topspin curves v_cb forward toward the ~30° rule."
+    "plain": "On an angle hit, a cue ball arriving with zero forward/back spin (stun) peels off near a 90° square corner — while a rolling cue ball curves gently forward (~30° away from straight ahead on medium cuts).",
+    "practical": "Use the bright cyan tangent line to predict scratches. Watch the small gap between the dashed geometric line and the real yellow ball line — rubbing friction nudges it slightly off line (throw)!",
+    "technical": "Ideal elastic frictionless cut gives v_cb ⊥ v_ob along tangent line t when the cue ball arrives at stun (ω_xy = 0). Real velocity-dependent friction μ_bb(v_slip) throws the object ball off n, while rolling topspin curves v_cb forward toward ~33.7° peak near half-ball cuts."
   },
   "blocks": [
     {
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "Freeze time the exact moment the white ball kisses the yellow ball off center. Draw a line between their centers — that's where the yellow ball leaves. The white ball leaves along the square 90° corner.",
-        "practical": "The same exact aim produces two very different cue-ball paths depending on whether the white ball arrives sliding (stun) or naturally rolling.",
+        "plain": "Freeze time the exact moment the white ball kisses the yellow ball off center. Draw a line between their centers — that's nearly where the yellow ball leaves (rubbing friction, called throw, nudges it slightly off). If the white ball arrives with zero forward or back spin (stun), it leaves nearly along the square 90° corner.",
+        "practical": "The same exact aim produces two very different cue-ball paths depending on whether the white ball arrives at stun (zero spin) or naturally rolling.",
         "technical": "Because tangential impulse J_t ≤ μ_bb(v_slip)·J_n transfers momentum along t, slow-to-medium cuts (~20°–35°) exhibit visible cut-induced throw away from the geometric center-to-center ray."
       }
     },
@@ -28,9 +28,9 @@
       "diagramId": "angles-and-tangent",
       "title": "Ghost ball & the 90° tangent line",
       "caption": {
-        "plain": "The dashed white ring shows where the white ball sits at the exact instant of contact.",
+        "plain": "The dashed white ring (the ghost ball) shows where the white ball sits at the exact instant of contact.",
         "practical": "In real games, visualize that ghost ball behind the object ball — and then respect the slight forward curve whenever you roll in softly.",
-        "technical": "Zero throw occurs only under gearing English (ω_z = v·sin(φ_cut)/R) where relative tangential contact velocity vanishes."
+        "technical": "Aside from straight center hits (zero cut), horizontal ball–ball slip vanishes under gearing English (ω_z = +v·sin(φ_cut)/R with signed cut angle φ_cut), though vertical topspin/backspin slip can still persist."
       }
     }
   ],
@@ -42,9 +42,9 @@
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Watch the white ball peel right down the bright cyan 90° corner line after hitting the yellow ball.",
+        "plain": "Watch the white ball peel right along the bright cyan 90° corner line after hitting the yellow ball.",
         "practical": "Compare the solid yellow path with the dashed blue ideal line — that tiny sideways shift is throw.",
-        "technical": "b = -0.25R keeps the cue ball sliding into the ~30° cut so post-impact velocity leaves nearly along t."
+        "technical": "b = -0.25R at v_c = 1.8 m/s cancels cloth spin-up so the cue ball arrives at true stun (ω_y ≈ +1 rad/s), leaving nearly along tangent line t."
       },
       "allowedControls": ["shoot", "playback"],
       "allowedOverlays": ["path", "geometry", "tangent"]
@@ -56,9 +56,9 @@
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Exact same balls, exact same aim — just hitting higher for smooth forward roll. Watch it bend way ahead of the cyan line!",
-        "practical": "This forward bend is the famous 30° rule used to avoid side-pocket scratches.",
-        "technical": "b = +0.42R establishes natural roll before impact; surviving ω_y bends post-collision trajectory forward to ~30°–34°."
+        "plain": "Exact same balls, exact same aim, exact same speed — just hitting higher for smooth forward roll. Watch it bend forward ~30° away from straight ahead!",
+        "practical": "This forward bend is the famous 30° rule used on medium cuts to avoid side-pocket scratches (it shrinks smaller on very thin or very thick hits).",
+        "technical": "b = +0.42R at identical v_c = 1.8 m/s establishes natural roll before impact; surviving ω_y bends post-collision trajectory forward toward ~30°–34° from arrival direction."
       },
       "allowedControls": ["shoot", "playback", "offset"],
       "allowedOverlays": ["path", "geometry", "tangent"]
@@ -72,7 +72,7 @@
         { "id": 0, "x": -0.50, "y": -0.028575 },
         { "id": 1, "x": 0.05, "y": 0.0 }
       ],
-      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.25, "speedMps": 1.65 },
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.25, "speedMps": 1.8 },
       "camera": "overhead",
       "overlays": { "showPath": true, "showGeometry": true, "showTangent": true, "showVectors": false },
       "playbackSpeed": 0.5
@@ -84,13 +84,13 @@
         { "id": 0, "x": -0.50, "y": -0.028575 },
         { "id": 1, "x": 0.05, "y": 0.0 }
       ],
-      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0.42, "speedMps": 1.2 },
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0.42, "speedMps": 1.8 },
       "camera": "overhead",
       "overlays": { "showPath": true, "showGeometry": true, "showTangent": true, "showVectors": false },
       "playbackSpeed": 0.5
     }
   ],
-  "glossaryRefs": ["tangent-line", "throw", "stun", "natural-roll"],
+  "glossaryRefs": ["tangent-line", "throw", "stun", "natural-roll", "30-degree-rule", "ghost-ball"],
   "relatedIds": ["straight-in-stun", "sliding-vs-rolling"],
   "tags": ["basics", "cut-angle", "tangent", "throw", "30-degree-rule"]
 }

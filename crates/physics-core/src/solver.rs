@@ -8,14 +8,36 @@ use crate::cue_impact::apply_cue_impact;
 use crate::motion::{advance_ball, classify_regime, time_to_regime_change};
 use crate::types::{
     BallState, CueSpec, EnergyLedger, EventKind, HumanCoupling, MotionRegime, MotionSegment,
-    ShotInput, ShotRecord, SimEvent, TableSpec,
+    ShotInput, ShotRecord, SimEvent, TableSpec, GRAVITY,
 };
 use crate::vec3::Vec3;
 
-const MAX_SIM_TIME: f64 = 25.0;
-const MAX_EVENTS: usize = 2000;
+const MAX_SIM_TIME: f64 = 45.0;
+const MAX_EVENTS: usize = 12_000;
 const MIN_EVENT_DT: f64 = 1e-8;
-const SAMPLE_STEP: f64 = 0.002; // 2 ms bracketing step for curved massé paths.
+const SAMPLE_STEP: f64 = 0.002; // max 2 ms bracketing step (shrinks adaptively for fast shots).
+
+/// Conservative upper bound on a ball's translational speed over `[0, t_max]`
+/// accounting for cloth friction spin-up (draw/follow acceleration) and gravity.
+#[inline]
+fn max_speed_bound(b: &BallState, t_max: f64, table: &TableSpec) -> f64 {
+    let base = b.vel.norm();
+    let acc_cloth = table.cloth.mu_sliding * GRAVITY;
+    let acc = if b.regime == MotionRegime::Airborne {
+        GRAVITY + acc_cloth
+    } else if b.regime == MotionRegime::Sliding {
+        acc_cloth
+    } else {
+        0.0
+    };
+    base + acc * t_max
+}
+
+#[inline]
+fn adaptive_step(v_bound: f64, t_max: f64) -> f64 {
+    // Keep worst-case motion per bracket <= 6 mm (0.105 * ball diameter) so thin cuts never tunnel.
+    (0.006 / v_bound.max(0.5)).clamp(0.0002, SAMPLE_STEP).min(t_max).max(1e-4)
+}
 
 enum NextEvent {
     RegimeChange { t: f64, ball_idx: usize },
@@ -45,7 +67,9 @@ fn find_ball_ball_time(
     t_max: f64,
     table: &TableSpec,
 ) -> Option<f64> {
-    if a.regime == MotionRegime::Pocketed || b.regime == MotionRegime::Pocketed {
+    if matches!(a.regime, MotionRegime::Pocketed | MotionRegime::OffTable)
+        || matches!(b.regime, MotionRegime::Pocketed | MotionRegime::OffTable)
+    {
         return None;
     }
     if a.regime == MotionRegime::Stationary && b.regime == MotionRegime::Stationary {
@@ -54,14 +78,14 @@ fn find_ball_ball_time(
     let min_dist = 2.0 * table.ball.radius;
     let min_dist_sq = min_dist * min_dist;
 
-    // Fast reject: bounding-sphere distance check using current speeds.
-    let v_max = a.vel.norm() + b.vel.norm();
+    // Conservative fast reject including sliding/backspin acceleration & gravity!
+    let v_max = max_speed_bound(a, t_max, table) + max_speed_bound(b, t_max, table);
     let d0 = (b.pos - a.pos).norm();
     if d0 - min_dist > v_max * t_max + 1e-4 {
         return None;
     }
 
-    let step = SAMPLE_STEP.min(t_max).max(1e-4);
+    let step = adaptive_step(v_max, t_max);
     let mut t_prev = 0.0;
     let dist_sq_at = |t: f64| -> f64 {
         let pa = advance_ball(*a, t, &table.ball, &table.cloth).pos;
@@ -109,20 +133,23 @@ fn find_cushion_event(
 ) -> Option<(f64, Vec3)> {
     if matches!(
         b.regime,
-        MotionRegime::Pocketed | MotionRegime::Stationary | MotionRegime::SpinningInPlace
+        MotionRegime::Pocketed
+            | MotionRegime::OffTable
+            | MotionRegime::Stationary
+            | MotionRegime::SpinningInPlace
     ) {
         return None;
     }
     let hx = table.half_length() - table.ball.radius;
     let hy = table.half_width() - table.ball.radius;
 
-    // Fast reject if ball is well away from all walls.
-    let v_xy = b.vel.norm_xy();
-    if v_xy < 1e-7 {
+    // Conservative fast reject including sliding/backspin acceleration (draw toward a rail!).
+    let v_bound = max_speed_bound(b, t_max, table);
+    if v_bound < 1e-7 {
         return None;
     }
     let margin = (hx - b.pos.x.abs()).min(hy - b.pos.y.abs());
-    if margin > v_xy * t_max + 1e-3 {
+    if margin > v_bound * t_max + 1e-3 {
         return None;
     }
 
@@ -161,7 +188,7 @@ fn find_cushion_event(
         return Some((0.0, n));
     }
 
-    let step = SAMPLE_STEP.min(t_max).max(1e-4);
+    let step = adaptive_step(v_bound, t_max);
     let mut t_prev = 0.0;
     let mut t_cur = step;
     while t_cur <= t_max + 1e-12 {
@@ -192,48 +219,32 @@ fn find_cushion_event(
     None
 }
 
-/// Find earliest pocket drop (or exact moment a non-airborne ball crosses past a pocket mouth shelf).
+/// Find earliest genuine pocket drop within `[0, t_max]` (uses strict `pocket_at` — never
+/// credits airborne jumped balls outside the perimeter to arbitrary pockets!).
 fn find_pocket_event(b: &BallState, t_max: f64, table: &TableSpec) -> Option<(f64, usize)> {
     if matches!(
         b.regime,
-        MotionRegime::Pocketed | MotionRegime::Stationary | MotionRegime::SpinningInPlace
+        MotionRegime::Pocketed
+            | MotionRegime::OffTable
+            | MotionRegime::Stationary
+            | MotionRegime::SpinningInPlace
     ) {
         return None;
     }
-    let check = |p: Vec3| -> Option<usize> {
-        if let Some(pid) = pocket_at(p, table) {
-            return Some(pid);
-        }
-        if p.z <= table.ball.radius * 2.2
-            && (p.x.abs() > table.half_length() + 0.035 || p.y.abs() > table.half_width() + 0.035)
-        {
-            return table
-                .pocket_centers()
-                .into_iter()
-                .min_by(|a, c| {
-                    (a.1 - p)
-                        .norm_xy_sq()
-                        .partial_cmp(&(c.1 - p).norm_xy_sq())
-                        .unwrap_or(core::cmp::Ordering::Equal)
-                })
-                .map(|(id, _, _)| id);
-        }
-        None
-    };
-
-    let step = SAMPLE_STEP.min(t_max).max(1e-4);
+    let v_bound = max_speed_bound(b, t_max, table);
+    let step = adaptive_step(v_bound, t_max);
     let mut t_prev = 0.0;
     let mut t_cur = step;
     while t_cur <= t_max + 1e-12 {
         let t_eval = t_cur.min(t_max);
         let s = advance_ball(*b, t_eval, &table.ball, &table.cloth);
-        if let Some(pid) = check(s.pos) {
+        if let Some(pid) = pocket_at(s.pos, s.vel, table) {
             let mut lo = t_prev;
             let mut hi = t_eval;
             for _ in 0..30 {
                 let mid = 0.5 * (lo + hi);
                 let sm = advance_ball(*b, mid, &table.ball, &table.cloth);
-                if check(sm.pos).is_some() {
+                if pocket_at(sm.pos, sm.vel, table).is_some() {
                     hi = mid;
                 } else {
                     lo = mid;
@@ -285,15 +296,20 @@ pub fn simulate_shot(
 
     let mut segments: Vec<MotionSegment> = Vec::new();
     let mut t = 0.0;
+    let mut truncated = false;
 
-    for _ in 0..MAX_EVENTS {
-        if t >= MAX_SIM_TIME {
-            break;
-        }
+    for iter in 0..=MAX_EVENTS {
         let all_stopped = balls.iter().all(|b| {
-            matches!(b.regime, MotionRegime::Stationary | MotionRegime::Pocketed)
+            matches!(
+                b.regime,
+                MotionRegime::Stationary | MotionRegime::Pocketed | MotionRegime::OffTable
+            )
         });
         if all_stopped {
+            break;
+        }
+        if t >= MAX_SIM_TIME || iter == MAX_EVENTS {
+            truncated = true;
             break;
         }
 
@@ -354,15 +370,15 @@ pub fn simulate_shot(
         if dt > 0.0 {
             let e_before: f64 = balls
                 .iter()
-                .filter(|b| b.regime != MotionRegime::Pocketed)
+                .filter(|b| !matches!(b.regime, MotionRegime::Pocketed | MotionRegime::OffTable))
                 .map(|b| b.total_energy(&table.ball))
                 .sum();
 
             for b in &mut balls {
-                // Record segments for ALL non-pocketed balls (including Stationary!) so
+                // Record segments for ALL active balls (including Stationary!) so
                 // `sample_ball_at` before impact returns the resting initial position instead
                 // of falling through to `final_balls` (which made pocketed OBs vanish at t=0!).
-                if b.regime != MotionRegime::Pocketed {
+                if !matches!(b.regime, MotionRegime::Pocketed | MotionRegime::OffTable) {
                     segments.push(MotionSegment {
                         ball_id: b.id,
                         t_start: t,
@@ -378,14 +394,16 @@ pub fn simulate_shot(
 
             let e_after: f64 = balls
                 .iter()
-                .filter(|b| b.regime != MotionRegime::Pocketed)
+                .filter(|b| !matches!(b.regime, MotionRegime::Pocketed | MotionRegime::OffTable))
                 .map(|b| b.total_energy(&table.ball))
                 .sum();
             energy.cloth_loss += (e_before - e_after).max(0.0);
 
             // Emit real RegimeChange events when `advance_ball` transitions regimes.
             for (idx, b) in balls.iter().enumerate() {
-                if b.regime != prev_regimes[idx] && b.regime != MotionRegime::Pocketed {
+                if b.regime != prev_regimes[idx]
+                    && !matches!(b.regime, MotionRegime::Pocketed | MotionRegime::OffTable)
+                {
                     events.push(SimEvent {
                         time: t,
                         kind: EventKind::RegimeChange,
@@ -398,42 +416,7 @@ pub fn simulate_shot(
             }
         }
 
-        // Guard against balls escaping past the corner jaw funnel with no pocket capture.
-        for b in &mut balls {
-            if b.regime == MotionRegime::Pocketed {
-                continue;
-            }
-            let out_x = b.pos.x.abs() > table.half_length() + 0.04;
-            let out_y = b.pos.y.abs() > table.half_width() + 0.04;
-            if out_x || out_y {
-                if b.pos.z <= table.ball.radius * 2.2 {
-                    // Nearest corner pocket captures the ball cleanly (prevents off-table escape to +∞).
-                    let nearest = table
-                        .pocket_centers()
-                        .into_iter()
-                        .min_by(|a, c| {
-                            (a.1 - b.pos).norm_xy_sq().partial_cmp(&(c.1 - b.pos).norm_xy_sq()).unwrap_or(core::cmp::Ordering::Equal)
-                        })
-                        .map(|(id, _, _)| id);
-                    let loss = b.total_energy(&table.ball);
-                    energy.pocket_loss += loss;
-                    b.vel = Vec3::ZERO;
-                    b.omega = Vec3::ZERO;
-                    b.pocket_id = nearest;
-                    b.regime = MotionRegime::Pocketed;
-                    events.push(SimEvent {
-                        time: t,
-                        kind: EventKind::PocketDrop,
-                        ball_a: b.id,
-                        ball_b: None,
-                        pos: b.pos,
-                        energy_loss_j: loss,
-                    });
-                }
-            }
-        }
-
-        // Resolve the discrete event.
+        // Resolve the discrete event FIRST (prevents duplicate PocketDrop on pocket mouth crossings).
         if let Some(ev) = earliest {
             match ev {
                 NextEvent::RegimeChange { ball_idx, .. } => {
@@ -493,18 +476,77 @@ pub fn simulate_shot(
                     });
                 }
                 NextEvent::PocketDrop { ball_idx, pocket_id, .. } => {
-                    let loss = balls[ball_idx].total_energy(&table.ball);
-                    energy.pocket_loss += loss;
-                    balls[ball_idx].vel = Vec3::ZERO;
-                    balls[ball_idx].omega = Vec3::ZERO;
-                    balls[ball_idx].pocket_id = Some(pocket_id);
-                    balls[ball_idx].regime = MotionRegime::Pocketed;
+                    if !matches!(
+                        balls[ball_idx].regime,
+                        MotionRegime::Pocketed | MotionRegime::OffTable
+                    ) {
+                        let loss = balls[ball_idx].total_energy(&table.ball);
+                        energy.pocket_loss += loss;
+                        balls[ball_idx].vel = Vec3::ZERO;
+                        balls[ball_idx].omega = Vec3::ZERO;
+                        balls[ball_idx].pocket_id = Some(pocket_id);
+                        balls[ball_idx].regime = MotionRegime::Pocketed;
+                        events.push(SimEvent {
+                            time: t,
+                            kind: EventKind::PocketDrop,
+                            ball_a: balls[ball_idx].id,
+                            ball_b: None,
+                            pos: balls[ball_idx].pos,
+                            energy_loss_j: loss,
+                        });
+                    }
+                }
+            }
+        }
+
+        // Guard against balls leaving the table perimeter:
+        // - Low ball inside a pocket mouth funnel -> capture into nearest pocket once.
+        // - Airborne ball OR ball outside pocket mouths -> mark `OffTable` with `EventKind::OutOfBounds`
+        //   (NEVER credit a jumped ball to an arbitrary corner pocket!).
+        for b in &mut balls {
+            if matches!(b.regime, MotionRegime::Pocketed | MotionRegime::OffTable) {
+                continue;
+            }
+            let out_x = b.pos.x.abs() > table.half_length() + 0.04;
+            let out_y = b.pos.y.abs() > table.half_width() + 0.04;
+            if out_x || out_y {
+                let in_mouth = b.pos.z <= table.ball.radius * 2.2
+                    && b.vel.z <= 0.05
+                    && in_pocket_mouth_opening(b.pos, &table);
+                let loss = b.total_energy(&table.ball);
+                energy.pocket_loss += loss;
+                b.vel = Vec3::ZERO;
+                b.omega = Vec3::ZERO;
+                if in_mouth {
+                    let nearest = table
+                        .pocket_centers()
+                        .into_iter()
+                        .min_by(|a, c| {
+                            (a.1 - b.pos)
+                                .norm_xy_sq()
+                                .partial_cmp(&(c.1 - b.pos).norm_xy_sq())
+                                .unwrap_or(core::cmp::Ordering::Equal)
+                        })
+                        .map(|(id, _, _)| id);
+                    b.pocket_id = nearest;
+                    b.regime = MotionRegime::Pocketed;
                     events.push(SimEvent {
                         time: t,
                         kind: EventKind::PocketDrop,
-                        ball_a: balls[ball_idx].id,
+                        ball_a: b.id,
                         ball_b: None,
-                        pos: balls[ball_idx].pos,
+                        pos: b.pos,
+                        energy_loss_j: loss,
+                    });
+                } else {
+                    b.pocket_id = None;
+                    b.regime = MotionRegime::OffTable;
+                    events.push(SimEvent {
+                        time: t,
+                        kind: EventKind::OutOfBounds,
+                        ball_a: b.id,
+                        ball_b: None,
+                        pos: b.pos,
                         energy_loss_j: loss,
                     });
                 }
@@ -514,7 +556,7 @@ pub fn simulate_shot(
 
     energy.final_energy = balls
         .iter()
-        .filter(|b| b.regime != MotionRegime::Pocketed)
+        .filter(|b| !matches!(b.regime, MotionRegime::Pocketed | MotionRegime::OffTable))
         .map(|b| b.total_energy(&table.ball))
         .sum();
 
@@ -527,6 +569,7 @@ pub fn simulate_shot(
         events,
         final_balls: balls,
         total_time: t,
+        truncated,
         energy,
     }
 }
@@ -534,8 +577,13 @@ pub fn simulate_shot(
 /// Sample the exact position/velocity/spin of `ball_id` at arbitrary timestamp `time` (s).
 pub fn sample_ball_at(record: &ShotRecord, ball_id: u8, time: f64) -> Option<BallState> {
     let t = time.clamp(0.0, record.total_time);
+    // At terminal time, always return the authoritative post-event `final_balls` state so
+    // pocketed/off-table balls never linger on the last motion segment.
+    if t >= record.total_time - 1e-12 {
+        return record.final_balls.iter().find(|b| b.id == ball_id).copied();
+    }
     for seg in &record.segments {
-        if seg.ball_id == ball_id && t >= seg.t_start && t <= seg.t_end {
+        if seg.ball_id == ball_id && t >= seg.t_start && t < seg.t_end {
             return Some(advance_ball(
                 seg.start_state,
                 t - seg.t_start,

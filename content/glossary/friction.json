@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "friction",
   "term": "Friction",
-  "aliases": ["friction", "cloth friction", "grip"],
+  "aliases": ["friction", "cloth friction"],
   "symbol": "μ",
   "units": "dimensionless",
   "summary": {
@@ -11,7 +11,6 @@
     "technical": "Coulomb friction bounds tangential force by |F_t| ≤ μ·N, parameterized separately for tip–ball (μ_t,s / μ_t,k), ball–cloth sliding/rolling/spin (μ_s / μ_r / μ_sp), ball–ball (μ_bb(v)), ball–slate (μ_bs), and ball–cushion (μ_c)."
   },
   "destinations": [
-    { "type": "lesson", "id": "forces-and-cloth-friction", "label": "Lesson: Forces & Cloth Friction" },
-    { "type": "lesson", "id": "qa-why-miscue", "label": "Q&A: Why does chalk stop a miscue?" }
+    { "type": "lesson", "id": "forces-and-cloth-friction", "label": "Lesson: Forces & Cloth Friction" }
   ]
 }

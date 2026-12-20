@@ -5,30 +5,30 @@
   "phase": 2,
   "order": 6,
   "estimatedMinutes": 2,
-  "title": "Cue Grip & Effective Mass",
+  "title": "Cue Grip & Back-Hand Coupling",
   "question": "How does gripping the pool cue tighter or looser change the hit on the cue ball?",
   "summary": {
-    "plain": "A relaxed cradle lets the cue swing cleanly like a pendulum, while a death grip couples a tiny bit of your hand and wrist weight — mostly risking steering the cue offline.",
-    "practical": "Hold the cue gently with your fingers (relaxed like holding a tube of toothpaste you don't want to squeeze) so you stay accurate and smooth.",
-    "technical": "In the physics core, grip firmness g ∈ [0, 1] is explicitly labeled as a modeled effective-mass coupling factor (0.75 + 0.40g) scaling M_eff during the ~1 ms tip–ball impulse."
+    "plain": "A relaxed finger hold lets the cue swing cleanly straight, while squeezing too hard can tug your aim offline — and in our model adds a small effective weight boost behind the tip.",
+    "practical": "Hold the cue gently with your fingers (relaxed like holding a tube of toothpaste you don't want to squeeze). Real-world grip effects at identical impact speed are modest and vary by player.",
+    "technical": "In the physics core, grip firmness g ∈ [0, 1] is explicitly labeled as a modeled effective-mass coupling factor (0.75 + 0.40g) scaling M_eff during the ~1 ms tip–ball impulse. Note: real human grip firmness has smaller, player-dependent effects than ideal rigid-body coupling."
   },
   "blocks": [
     {
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "Because the tip touches the cue ball for only about one thousandth of a second, your arm doesn't keep 'pushing' the ball once it leaves. What grip firmness really changes is how tightly your hand weight locks behind the shaft right at the instant of collision.",
-        "practical": "A tense grip adds only a modest boost in raw speed transfer while making wrist twist much more likely — which bends your shot offline before contact.",
-        "technical": "At nominal 0.539 kg cue mass and 0.170 kg ball mass, sweeping effective coupling from 0.75× (very loose) to 1.15× (very firm) shifts launch speed by roughly 8–10% at identical tip speed V_c."
+        "plain": "Because the tip touches the cue ball for only about one thousandth of a second, your arm doesn't keep 'pushing' the ball once it leaves. Grip firmness mostly shapes how smoothly your back hand swings straight — though tighter hands also couple slightly more weight behind the cue at contact.",
+        "practical": "A tense grip risks steering your stroke offline for only a modest change in launch speed transfer.",
+        "technical": "At nominal 0.539 kg cue mass and 0.170 kg ball mass, sweeping effective coupling from 0.75× (very loose) to 1.15× (very firm) shifts launch speed by ~11.5% at identical tip speed V_c (and ~8.6% between the 0.15 and 0.95 demo steps below)."
       }
     },
     {
       "type": "callout",
       "id": "c1",
       "tone": "note",
-      "title": "Explicitly modeled human parameter",
+      "title": "An adjustable human estimate (not a fixed law)",
       "text": {
-        "plain": "Real hands aren't rigid steel clamps, so everyone's grip acts slightly differently. In this simulator, grip firmness is labeled as an honest adjustable estimate rather than a fixed law of nature.",
+        "plain": "Real hands aren't steel clamps, so everyone's grip behaves a little differently. Treat the grip slider as an honest simulator estimate rather than a fixed law of physics.",
         "practical": "Keep a consistent relaxed grip so your speed control becomes predictable shot after shot.",
         "technical": "The effective_mass_factor multiplier (0.75 + 0.40·grip_firmness) lives cleanly in HumanCoupling separate from rigid-body impact equations."
       }
@@ -37,14 +37,14 @@
   "steps": [
     {
       "id": "s1-loose-grip",
-      "title": "Relaxed pendulum grip",
+      "title": "Relaxed grip (free-rolling stop)",
       "presetId": "grip-loose-demo",
-      "camera": "behind-cue-follow",
+      "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Here is a soft, relaxed grip swinging at a steady speed. Notice how smoothly the ball launches and settles to rest.",
-        "practical": "Compare how far this ball travels against Step 2's firm-coupled grip.",
-        "technical": "gripFirmness = 0.15 (effective mass factor 0.81×), center hit, V_c = 1.5 m/s."
+        "plain": "Watch where the cue ball stops on open cloth with a soft, relaxed grip — zero rail bounces to clutter the comparison.",
+        "practical": "Compare that final resting spot directly against Step 2's firm-coupled grip.",
+        "technical": "gripFirmness = 0.15 (effective mass factor 0.81×), center hit, V_c = 0.65 m/s → stops freely at x ≈ +0.72 m (0 rails)."
       },
       "allowedControls": ["shoot", "playback", "speed"],
       "allowedOverlays": ["path", "vectors"]
@@ -53,12 +53,12 @@
       "id": "s2-firm-grip",
       "title": "Firm coupled grip (same swing speed)",
       "presetId": "grip-firm-demo",
-      "camera": "behind-cue-follow",
+      "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Same cue, same speed — just a tighter grip locking more weight behind the tip. Watch it carry slightly farther down the cloth.",
-        "practical": "If you ever suddenly tighten up during pressure shots, you'll hit harder AND risk twisting your aim offline.",
-        "technical": "gripFirmness = 0.95 (effective mass factor 1.13×), center hit, V_c = 1.5 m/s."
+        "plain": "Same cue, same swing speed — in the simulator's model, a tighter grip transfers slightly more weight behind the tip and stops ~32 cm farther down the cloth.",
+        "practical": "In real games, suddenly squeezing mid-stroke mostly hurts accuracy and consistency, with a modest player-dependent speed shift.",
+        "technical": "gripFirmness = 0.95 (effective mass factor 1.13×), center hit, V_c = 0.65 m/s → stops freely at x ≈ +1.03 m (+32 cm vs Step 1, 0 rails)."
       },
       "allowedControls": ["shoot", "playback", "speed"],
       "allowedOverlays": ["path", "vectors"]
@@ -68,20 +68,20 @@
     {
       "id": "grip-loose-demo",
       "label": "Relaxed pendulum grip",
-      "balls": [{ "id": 0, "x": -0.95, "y": 0.0 }],
-      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.5 },
+      "balls": [{ "id": 0, "x": -1.05, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 0.65 },
       "overrides": { "gripFirmness": 0.15 },
-      "camera": "behind-cue-follow",
+      "camera": "overhead",
       "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.75
     },
     {
       "id": "grip-firm-demo",
       "label": "Firm coupled grip",
-      "balls": [{ "id": 0, "x": -0.95, "y": 0.0 }],
-      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.5 },
+      "balls": [{ "id": 0, "x": -1.05, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 0.65 },
       "overrides": { "gripFirmness": 0.95 },
-      "camera": "behind-cue-follow",
+      "camera": "overhead",
       "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.75
     }

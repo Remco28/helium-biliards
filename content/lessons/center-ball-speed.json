@@ -9,7 +9,7 @@
   "question": "If you hit dead center every time, how does hitting harder change the cue ball's motion?",
   "summary": {
     "plain": "Doubling how hard you hit dead center makes the cue ball skid four times farther before friction turns it into a smooth roll.",
-    "practical": "That's why hitting firmer lets a center-ball strike stay stunned much longer across the table — great for stop shots from medium range.",
+    "practical": "Hitting firmer delays natural roll longer — reducing how much forward spin builds up before the cue ball reaches a nearby object ball.",
     "technical": "For level center strike (ω₀ = 0), ball speed v₀ = ((1 + e_tip)·M_eff / (M_eff + m))·V_c, transition time t_roll = 2v₀/(7 μ_s g) ∝ v₀, and slide distance d = 12v₀²/(49 μ_s g) ∝ v₀²."
   },
   "blocks": [
@@ -84,7 +84,7 @@
       "playbackSpeed": 0.5
     }
   ],
-  "glossaryRefs": ["cue-ball", "sliding", "natural-roll", "stun", "30-degree-rule"],
+  "glossaryRefs": ["cue-ball", "sliding", "natural-roll"],
   "relatedIds": ["sliding-vs-rolling", "straight-in-stun"],
   "tags": ["basics", "speed", "center-ball", "sliding"]
 }

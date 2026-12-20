@@ -8,8 +8,8 @@
   "title": "Rail Rebound Geometry",
   "question": "Does a ball really bounce off a pool table cushion like light off a mirror?",
   "summary": {
-    "plain": "Close — but real rubber cushions compress, push down from above center, and grab sidespin, bending rebounds wider or tighter than pure mirror angles.",
-    "practical": "Running English widens the bounce angle and keeps speed alive. Check English kills speed and makes the ball rebound much steeper toward straight back.",
+    "plain": "Close — but real rubber cushions compress, push down from above center, and grab sidespin (English), bending rebounds wider or tighter than pure mirror angles.",
+    "practical": "Running English (spinning with the rebound direction) widens the bounce angle and keeps speed alive. Check English (spinning against it) kills speed and bounces much steeper toward straight back.",
     "technical": "Simple 2D reflection assumes e_c = 1 and μ_c = 0. Real cushions contact at nose height h_c ≈ 0.635·(2R) with speed-dependent restitution e_c(v_n) and rubber friction μ_c = 0.14 (Mathavan 3D sub-stepped impulse)."
   },
   "blocks": [
@@ -17,9 +17,9 @@
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "If you roll a cue ball into a rail with no sideways spin, it bounces out almost like a mirror reflection — only slightly shorter because soft rubber absorbs a bit of energy. Add sideways spin, though, and the rubber grabs the ball and twists its rebound angle sharply.",
-        "practical": "A classic tip from the diamond system: aim at the point one ball-radius inside the cushion nose (where the ball's center actually turns around), not the wooden rail behind it.",
-        "technical": "Speed-dependent compression lowers e_c(v_n) = 0.86 - 0.025·|v_n| (clamped ≥ 0.55), causing hard bank shots to rebound shorter (closer to normal) than soft ones."
+        "plain": "If you roll a cue ball into a rail with no sideways spin (English), it bounces out almost like a mirror reflection — only slightly different because soft rubber absorbs energy and grabs the ball. Add sideways spin, though, and the rubber grabs the ball and twists its rebound angle sharply.",
+        "practical": "A classic tip from the diamond system: aim at the point half a ball wide inside the cushion nose (where the ball's center actually turns around), not the wooden rail behind it.",
+        "technical": "Speed-dependent compression lowers e_c(v_n) = 0.86 - 0.025·|v_n| (clamped ≥ 0.55). Lower e_c alone would widen the exit angle relative to the normal, so real hard-bank shortening comes from compression combined with tangential rubber friction μ_c and spin."
       }
     },
     {
@@ -28,9 +28,9 @@
       "diagramId": "rail-reflection",
       "title": "Mirror angle vs. running & check English",
       "caption": {
-        "plain": "Spinning WITH the rebound opens the angle wider; spinning AGAINST it tightens the angle sharply.",
+        "plain": "Spinning WITH the rebound (running English) opens the angle wider; spinning AGAINST it (check English) tightens the angle sharply.",
         "practical": "Try the Wall Calculator after this lesson to see exactly how much physics shifts your aim from the mirror line.",
-        "technical": "At the elevated cushion nose (dz = h_c - R ≈ +7.7 mm), tangential slip v_t = v_rail + (r_c × ω)_rail produces stick-or-slip impulse J_t ≤ μ_c·J_n."
+        "technical": "At the elevated cushion nose (dz = h_c - R ≈ +7.7 mm), tangential slip v_t = v_rail + (ω × r_c)_rail produces stick-or-slip impulse J_t ≤ μ_c·J_n."
       }
     }
   ],
@@ -42,9 +42,9 @@
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Watch the cue ball hit the top rail cleanly with no sidespin. It bounces back nearly like a mirror — slightly tighter from rubber energy loss.",
-        "practical": "Always check the rebound angle on slow vs. fast hits too; harder hits compress the rubber deeper.",
-        "technical": "offsetA = 0, speed = 1.9 m/s into top cushion (y = +W/2): baseline rebound with no vertical ω_z."
+        "plain": "Watch the cue ball hit the top rail cleanly at (0.55, 0.61) with no sidespin. It bounces back at a modest ~24° angle off straight back.",
+        "practical": "Try nudging the speed slider up and down to see how rail compression and friction alter the exit.",
+        "technical": "offsetA = 0, aim = 62°, speed = 1.8 m/s: strikes top cushion nose cleanly at x = 0.55 m, exiting ~24.0° from the rail normal."
       },
       "allowedControls": ["shoot", "playback", "speed"],
       "allowedOverlays": ["path", "vectors"]
@@ -56,9 +56,9 @@
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Same aim into the rail — now hitting the right side of the cue ball so the spin kicks it forward along the rail. Watch it shoot out dramatically wider!",
-        "practical": "Try dragging the tip dot to the opposite side (left / check English) and watch the rebound suddenly kill speed and bounce much straighter back.",
-        "technical": "offsetA = +0.45R (right English approaching the +y top rail while moving toward +x) creates CCW spin (+ω_z), driving running English (+x friction push from the rubber nose)."
+        "plain": "Hits the exact same spot on the top rail — now with right sidespin so the spin kicks it forward along the rail. Watch it rebound much wider!",
+        "practical": "Drag the tip dot to the opposite side (left / check English) and watch the rebound suddenly kill speed and bounce much straighter back.",
+        "technical": "offsetA = +0.40R, aim = 58° (compensates ~4° squirt so contact matches x = 0.55 m): CCW spin (+ω_z) drives running English, widening exit from ~24.0° to ~37.4°!"
       },
       "allowedControls": ["shoot", "playback", "offset"],
       "allowedOverlays": ["path", "vectors"]
@@ -68,8 +68,8 @@
     {
       "id": "rail-clean-rebound",
       "label": "Clean rail rebound",
-      "balls": [{ "id": 0, "x": -0.60, "y": -0.15 }],
-      "cue": { "aimDeg": 48, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.9 },
+      "balls": [{ "id": 0, "x": 0.15, "y": -0.15 }],
+      "cue": { "aimDeg": 62, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.8 },
       "camera": "overhead",
       "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.5
@@ -77,8 +77,8 @@
     {
       "id": "rail-running-spin",
       "label": "Running English rebound",
-      "balls": [{ "id": 0, "x": -0.60, "y": -0.15 }],
-      "cue": { "aimDeg": 48, "elevationDeg": 0, "offsetA": 0.45, "offsetB": 0, "speedMps": 1.9 },
+      "balls": [{ "id": 0, "x": 0.15, "y": -0.15 }],
+      "cue": { "aimDeg": 58, "elevationDeg": 0, "offsetA": 0.40, "offsetB": 0, "speedMps": 1.8 },
       "camera": "overhead",
       "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.5

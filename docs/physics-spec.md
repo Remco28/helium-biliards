@@ -93,7 +93,7 @@ Key physical behaviors computed at impact:
 5. **Elevated strikes & slate impulse (hops / jump shots / massé):**
    - When `θ > 0`, the cue imparts a downward `-z` velocity component `vz₀`.
    - Rather than dropping `vz₀` immediately, the ball undergoes an immediate **ball–slate oblique collision** (`e_bs`, `μ_bs`): gentle elevations damp straight out to `vz ≈ 0` (contributing slightly to cloth indentation/friction), while steep elevations with sufficient speed launch the ball airborne (`vz > 0`) for true **jump shots**!
-   - Side offset combined with elevation produces a tilted `ω₀` with a strong horizontal component perpendicular to the line of travel — causing **swerve and massé** as the ball transitions through sliding on the cloth.
+   - Side offset combined with elevation produces a tilted `ω₀` with a strong horizontal component **along** the line of travel — generating lateral cloth slip and friction causing **swerve and massé**!
 
 ---
 
@@ -132,7 +132,7 @@ Between collision events, every ball is in exactly one analytical motion state:
 - Implement a **3D cushion-nose contact model** (following **Mathavan, Jackson & Parkin, 2010** — differential/sub-stepped contact impulse over the cushion compression duration at height `h_c ≈ 0.635 · (2R)`):
   - Accounts for the **elevated cushion nose contact point** (creating top/backspin & downward slate reaction during rebound!).
   - Captures **stick vs. slip** tangential behavior along the cushion rail (running vs. check English, spin reversal).
-  - Supports **speed-dependent normal restitution `e_c(v_n)`** (hard hits compress deeper and rebound slightly *shorter*/less elastically than soft hits — key to real bank shots!).
+  - Supports **speed-dependent normal restitution `e_c(v_n)`** (lower normal restitution alone would widen the exit angle relative to the normal, so real hard-bank shortening arises from the combined action of deeper rubber compression, tangential cushion friction `μ_c`, and spin!).
   - Couples with slate normal friction during rail contact so vertical launch/hop off steep banks works physically.
 - Same analytical/sub-stepped approach applies to rounded **pocket jaw facings** (angled rubber lips), which is crucial for realistic rattles and jawing!
 
@@ -170,9 +170,9 @@ All three interactive tools run in the **Rust/WASM Web Worker** so the UI stays 
 
 Every physics model milestone must pass automated quantitative tests before UI work builds on top of it:
 
-1. **Energy & momentum ledger:** No collision ever *creates* kinetic + rotational energy; total system energy monotonically decreases; collinear ball-ball with `e_bb = 1, μ_bb = 0` conserves both momentum and KE to `< 1e-12`.
+1. **Energy & momentum ledger:** No collision ever *creates* kinetic + rotational energy; total mechanical energy (KE + rotational KE + gravitational PE during airborne arcs) monotonically decreases across collisions and cloth friction; collinear ball-ball with `e_bb = 1, μ_bb = 0` conserves both momentum and KE to `< 1e-12`.
 2. **Exact sliding → rolling law:** Level center-ball shot reaches pure rolling at `t = 2v₀ / (7 μ_s g)`, distance `12 v₀² / (49 μ_s g)`, speed `(5/7) v₀`.
-3. **Stun 90° & Rolling ~30° rules:** Sliding cue ball leaves perpendicular (90°) to OB line across cut angles; naturally rolling cue ball deflects near ~30°–33° peak for 1/4–3/4 ball hits.
+3. **Stun 90° & Rolling ~30° rules:** A cue ball arriving at **stun** (zero topspin/backspin) leaves perpendicular (90°) to the center-to-center normal `n` under ideal elastic frictionless contact; a naturally rolling cue ball deflects near ~33.7° peak for half-ball cuts.
 4. **Miscue threshold:** Tip offset stays grip-locked just below `tan(α) = μ_t` and miscues cleanly just above, dropping transferred speed sharply; unchalked `μ_t` miscues far closer to center than chalked `μ_t`.
 5. **Squirt scaling:** Larger front-end mass `m_e` produces proportionally larger deflection angle `ψ` for identical offset; low-deflection shaft preset clearly reduces `ψ`.
 6. **Throw curves:** Cut-induced throw peaks around moderate cuts (~20°–35°) and drops with higher speed; applying gearing English cancels cut-induced throw to near zero.

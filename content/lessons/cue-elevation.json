@@ -17,7 +17,7 @@
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "Most beginners think a jump shot means scooping underneath the cue ball. In reality, that's illegal and doesn't work — you jump a ball by striking DOWN into it so it squishes into the hard slate table and bounces up like a basketball!",
+        "plain": "Most beginners think a jump shot means scooping underneath the cue ball. In reality, scooping is illegal under American pool rules — instead, legal jump shots strike DOWN into the ball so it squishes into the hard slate table and bounces up like a basketball!",
         "practical": "Raising the back end of the cue even 5–10° with sidespin already curves your shot across a 9 ft table. Always keep your cue as level as possible unless you deliberately want swerve or a jump.",
         "technical": "When θ > 0, the ball undergoes an immediate elastic-damped slate reaction (e_bs ≈ 0.50). With steep elevation (θ ≈ 35°–45°) and sufficient cue speed, upward velocity exceeds the rest threshold and launches a true parabolic jump arc."
       }
@@ -43,10 +43,10 @@
       "autoShoot": true,
       "instruction": {
         "plain": "The cue is tilted up just 18° with right sidespin. Watch the white cue ball curve sideways right across the cloth!",
-        "practical": "Lower the elevation slider to 0° and hit Shoot again — watch the curve vanish completely!",
-        "technical": "θ = 18°, a = +0.42R, V_c = 1.6 m/s: elevated strike tilts ω axis into the travel line, curving the path via sliding friction."
+        "practical": "Open this shot in Sandbox anytime you want to drag the Cue Elevation slider from 18° down to 0° and watch the curve vanish completely.",
+        "technical": "θ = 18°, a = +0.42R, V_c = 1.6 m/s: elevated strike tilts ω axis along the travel line, curving the path via sliding friction."
       },
-      "allowedControls": ["shoot", "playback", "elevation", "offset"],
+      "allowedControls": ["shoot", "playback", "offset"],
       "allowedOverlays": ["path", "vectors"]
     },
     {
@@ -56,11 +56,11 @@
       "camera": "rail-low",
       "autoShoot": true,
       "instruction": {
-        "plain": "From this low side view, watch the cue ball slam into the slate, hop straight into the air, and clear the blocker ball cleanly!",
-        "practical": "Try lowering the elevation slider below 25° to see where a jump stops clearing the blocker.",
-        "technical": "θ = 42°, b = +0.15R, V_c = 4.2 m/s: oblique ball–slate bounce (e_bs = 0.50) yields airborne parabolic arc."
+        "plain": "From this low side view, watch the cue ball bounce off the slate, hop straight into the air, and clear the yellow blocker ball with daylight to spare!",
+        "practical": "Open this preset in Sandbox to sweep Cue Elevation from 42° down toward 20° and see where the ball stops clearing the blocker.",
+        "technical": "θ = 42°, b = 0, V_c = 3.4 m/s aimed diagonally toward corner 5: clears blocker center height z ≈ 0.13 m (4+ cm above 2R = 57 mm) with zero return collision."
       },
-      "allowedControls": ["shoot", "playback", "elevation", "speed"],
+      "allowedControls": ["shoot", "playback", "speed"],
       "allowedOverlays": ["path", "vectors"]
     }
   ],
@@ -78,10 +78,10 @@
       "id": "elev-jump-demo",
       "label": "42° slate-bounce jump",
       "balls": [
-        { "id": 0, "x": -0.55, "y": 0.0 },
-        { "id": 2, "x": -0.18, "y": 0.0 }
+        { "id": 0, "x": -0.95, "y": -0.30 },
+        { "id": 2, "x": -0.70, "y": -0.20 }
       ],
-      "cue": { "aimDeg": 0, "elevationDeg": 42, "offsetA": 0, "offsetB": 0.15, "speedMps": 4.2 },
+      "cue": { "aimDeg": 21.8, "elevationDeg": 42, "offsetA": 0, "offsetB": 0, "speedMps": 3.4 },
       "camera": "rail-low",
       "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.35

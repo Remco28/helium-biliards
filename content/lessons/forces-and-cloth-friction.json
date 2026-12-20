@@ -17,9 +17,9 @@
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "Out in empty space, a pushed pool ball would drift forever. On a real table, two invisible forces hold it down and slow it down: gravity keeps it pressed onto the slate, and cloth friction gently rubs against the bottom of the ball.",
+        "plain": "Out in empty space, a pushed pool ball would drift forever. On a real table, two invisible forces hold it down and slow it down: gravity keeps it pressed onto the slate (the flat stone bed under the cloth), and cloth friction gently rubs against the bottom of the ball.",
         "practical": "Remember there are two very different levels of drag on cloth: heavy rubbing while a ball skids, and light rubbing once it rolls smoothly.",
-        "technical": "Worsted cloth (e.g., Simonis 860 class) yields μ_s ≈ 0.20 during slip and μ_r ≈ 0.010 during pure roll — roughly a 20× reduction in deceleration force once u = v_xy - R(ẑ × ω) hits zero."
+        "technical": "Worsted cloth (e.g., Simonis 860 class) yields μ_s ≈ 0.20 during slip and μ_r ≈ 0.010 during pure roll — roughly a 20× reduction in deceleration force once u = v_xy + R(ẑ × ω) hits zero."
       }
     },
     {
@@ -42,9 +42,9 @@
       "camera": "behind-cue-follow",
       "autoShoot": true,
       "instruction": {
-        "plain": "Press Shoot or watch the cue ball roll forward. Notice the orange skid turns teal, then slowly shrinks to a stop.",
-        "practical": "Try dragging the speed slider down to see how little distance a soft hit covers compared to a firm hit.",
-        "technical": "Default worsted cloth (μ_s = 0.20, μ_r = 0.010) at cue speed 1.2 m/s — observe sharp deceleration drop at the orange→teal transition."
+        "plain": "Watch the cue ball roll freely to a stop without hitting any rail: the orange trail (skid) turns teal (smooth roll) early, then coasts to rest.",
+        "practical": "Compare where it stops against Step 2's heavier bar cloth at the exact same gentle speed.",
+        "technical": "Default worsted cloth (μ_s = 0.20, μ_r = 0.010) at cue speed 0.65 m/s — free-rolling stop at x ≈ +0.87 m with zero rail contacts."
       },
       "allowedControls": ["shoot", "playback", "speed"],
       "allowedOverlays": ["path", "vectors"]
@@ -56,9 +56,9 @@
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Same stroke, same cue ball — just fuzzier, grippier cloth. Watch how much shorter it stops!",
+        "plain": "Same stroke, same cue ball — just fuzzier, grippier cloth. Watch it stop over 80 cm shorter before ever reaching the far end!",
         "practical": "Bar tables often have thicker woolen cloth with higher rolling friction, so lag shots and speed control change dramatically.",
-        "technical": "Heavy cloth override (μ_s = 0.26, μ_r = 0.018): rolling deceleration increases 80%, shortening total travel distance substantially."
+        "technical": "Heavy cloth override (μ_s = 0.26, μ_r = 0.018) at 0.65 m/s stops at x ≈ +0.04 m (83 cm shorter, zero rail contacts)."
       },
       "allowedControls": ["shoot", "playback"],
       "allowedOverlays": ["path"]
@@ -68,8 +68,8 @@
     {
       "id": "forces-normal-cloth",
       "label": "Worsted cloth coast",
-      "balls": [{ "id": 0, "x": -0.95, "y": 0.0 }],
-      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.2 },
+      "balls": [{ "id": 0, "x": -1.05, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 0.65 },
       "camera": "behind-cue-follow",
       "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.75
@@ -77,8 +77,8 @@
     {
       "id": "forces-heavy-cloth",
       "label": "Heavy woolen cloth",
-      "balls": [{ "id": 0, "x": -0.95, "y": 0.0 }],
-      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.2 },
+      "balls": [{ "id": 0, "x": -1.05, "y": 0.0 }],
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 0.65 },
       "overrides": { "clothSlidingMu": 0.26, "clothRollingMu": 0.018 },
       "camera": "overhead",
       "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": false },

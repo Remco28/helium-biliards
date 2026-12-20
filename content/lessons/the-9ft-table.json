@@ -56,7 +56,7 @@
       "camera": "rail-low",
       "autoShoot": false,
       "instruction": {
-        "plain": "Drag around to inspect how the blue cushions sit slightly above the center of the ball. That height keeps balls bouncing flat instead of popping off the table.",
+        "plain": "Drag around to inspect how the blue cushions sit slightly above the center of the ball. That height helps keep balls rolling flat instead of popping off the table (though very hard banks can still hop slightly).",
         "practical": "Standard cushion nose height is just under two-thirds of a ball's height (~63.5%).",
         "technical": "Cushion nose height h_c = 0.635·(2R) ≈ 36.29 mm creates the elevated contact torque modeled in our 3D cushion solver."
       },
@@ -78,7 +78,7 @@
       "playbackSpeed": 1.0
     }
   ],
-  "glossaryRefs": [],
+  "glossaryRefs": ["head-string", "foot-spot", "diamond-system", "cushion-nose"],
   "relatedIds": ["reading-arrows-and-angles", "sliding-vs-rolling"],
   "tags": ["basics", "table", "geometry", "9ft"]
 }

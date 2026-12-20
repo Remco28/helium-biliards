@@ -6,7 +6,7 @@
   "order": 4,
   "estimatedMinutes": 2,
   "title": "Cue Weight & End-Mass",
-  "question": "Does a heavier pool cue hit harder — and why do low-deflection shafts matter?",
+  "question": "Does a heavier pool cue hit harder — and why do lighter-front ('low-deflection') shafts matter?",
   "summary": {
     "plain": "Total cue weight affects how effortlessly you transfer speed, while the weight at the very front tip (end-mass) controls how far sideways the cue ball pushes off line.",
     "practical": "A slightly heavier cue adds modest power for the same stroke speed. A lighter front end makes aiming with sidespin much easier.",
@@ -42,11 +42,11 @@
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Watch how far this 17 oz cue sends the cue ball at medium speed. Try nudging the Cue Weight slider up to see how modest the speed jump is.",
-        "practical": "Use the weight slider to compare 17 oz against 21 oz at the exact same stroke speed.",
+        "plain": "Watch how far this 17 oz cue sends the cue ball at medium speed. Open this shot in Sandbox to compare 17 oz against 21 oz with the Cue Weight slider.",
+        "practical": "Use the Sandbox Cue Weight control to see how modest the speed jump really is at identical swing speed.",
         "technical": "M_cue = 0.482 kg (17 oz), V_c = 1.6 m/s, center hit."
       },
-      "allowedControls": ["shoot", "playback", "cueWeight"],
+      "allowedControls": ["shoot", "playback"],
       "allowedOverlays": ["path", "vectors"]
     },
     {
@@ -56,11 +56,11 @@
       "camera": "behind-cue-follow",
       "autoShoot": true,
       "instruction": {
-        "plain": "With right sidespin, watch the white ball push slightly left off the cue line. Drag End-Mass lower to watch it track much straighter!",
+        "plain": "With right sidespin, watch the white ball push slightly left off the cue line — called deflection (squirt). Open Sandbox to drag End-Mass lower and see it track straighter!",
         "practical": "That dramatic improvement is exactly what low-deflection carbon and hollow-front maple shafts sell.",
         "technical": "m_e = 0.018 kg standard maple vs. 0.009 kg LD at offset a = +0.45R — squirt angle ψ drops nearly in half."
       },
-      "allowedControls": ["shoot", "playback", "endMass"],
+      "allowedControls": ["shoot", "playback"],
       "allowedOverlays": ["path", "vectors"]
     }
   ],

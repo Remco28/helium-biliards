@@ -6,12 +6,13 @@
   "symbol": "⊥ n",
   "units": "deg",
   "summary": {
-    "plain": "The line at a right angle (90°) to the direction the object ball shoots off — the exact path a sliding cue ball takes right after impact.",
-    "practical": "Aiming with the tangent line is one of the fastest ways to avoid scratches: find where the object ball is heading, turn 90° from it, and that's your stun line.",
-    "technical": "Given the center-to-center unit normal n from cue ball to object ball at impact, the tangent line lies along t = ±(Z × n). For an elastic equal-mass collision with zero tangential friction and zero cue-ball topspin/backspin, v_cb_after · n = 0 exactly."
+    "plain": "The line at a right angle (90°) to the straight line connecting the two ball centers at impact — nearly where a cue ball arriving with zero forward/back spin (stun) heads afterward.",
+    "practical": "Aiming with the tangent line is one of the fastest ways to avoid scratches: picture the line between ball centers at contact, turn 90° from it, and that's your stun line (real throw and spin shift it slightly).",
+    "technical": "Given the center-to-center unit normal n from cue ball to object ball at impact, the tangent line lies along t = ±(Z × n). For an elastic equal-mass collision with zero tangential friction and zero cue-ball topspin/backspin (stun), v_cb_after · n = 0 exactly."
   },
   "destinations": [
-    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Tangent Line" },
-    { "type": "sandbox", "presetId": "cut-stun-tangent", "label": "Sandbox: 30° cut stun vs. roll" }
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles, Throw & the Tangent Line" },
+    { "type": "sandbox", "presetId": "cut-stun-tangent", "label": "Sandbox: 30° stun cut" },
+    { "type": "sandbox", "presetId": "cut-roll-30", "label": "Sandbox: 30° rolling cut" }
   ]
 }

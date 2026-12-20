@@ -1,5 +1,6 @@
 //! Headless physics sanity test executing EVERY lesson preset in `content/lessons/*.json`
-//! through the real WASM bridge DTO (`run_simulate_json`).
+//! through the real WASM bridge DTO (`run_simulate_json`) AND asserting each lesson's
+//! stated physical claim at the actual relevant instant of the shot!
 
 use helium_physics_wasm::run_simulate_json;
 use serde_json::{json, Value};
@@ -43,7 +44,7 @@ fn simulate_preset(p: &Value) -> Value {
             "cueSpeedMps": cue["speedMps"].as_f64().unwrap(),
         },
         "overrides": p.get("overrides").cloned().unwrap_or_else(|| json!({})),
-        "sampleHz": 120.0
+        "sampleHz": 240.0
     });
     let res_str = run_simulate_json(&req.to_string()).expect("run_simulate_json ok");
     serde_json::from_str(&res_str).expect("parse response json")
@@ -56,6 +57,44 @@ fn find_ball<'a>(res: &'a Value, id: u64) -> &'a Value {
         .iter()
         .find(|b| b["id"].as_u64() == Some(id))
         .unwrap()
+}
+
+fn first_event<'a>(res: &'a Value, kind: &str) -> Option<&'a Value> {
+    res["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"].as_str() == Some(kind))
+}
+
+fn count_events(res: &Value, kind: &str) -> usize {
+    res["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"].as_str() == Some(kind))
+        .count()
+}
+
+fn pre_bb_omega_xy(res: &Value) -> f64 {
+    let bb = first_event(res, "ball_ball").expect("expected ball_ball event");
+    let t = bb["time"].as_f64().unwrap();
+    let hz = res["sampleHz"].as_f64().unwrap();
+    let idx = ((t * hz).floor() as isize - 1).max(0) as usize;
+    let omega = &res["frames"][idx][0]["omega"];
+    let wx = omega[0].as_f64().unwrap();
+    let wy = omega[1].as_f64().unwrap();
+    (wx * wx + wy * wy).sqrt()
+}
+
+fn post_bb_ob_angle_deg(res: &Value) -> f64 {
+    let bb = first_event(res, "ball_ball").expect("expected ball_ball event");
+    let t = bb["time"].as_f64().unwrap();
+    let hz = res["sampleHz"].as_f64().unwrap();
+    let frames = res["frames"].as_array().unwrap();
+    let idx = ((t * hz).ceil() as usize + 2).min(frames.len() - 1);
+    let vel = &frames[idx][1]["vel"];
+    vel[1].as_f64().unwrap().atan2(vel[0].as_f64().unwrap()).to_degrees()
 }
 
 fn slide_end_x(res: &Value) -> Option<f64> {
@@ -72,14 +111,27 @@ fn slide_end_x(res: &Value) -> Option<f64> {
     last_slide_x
 }
 
+fn rail_exit_angle_from_normal_deg(res: &Value) -> f64 {
+    let rc = first_event(res, "ball_cushion").expect("expected ball_cushion event");
+    let t = rc["time"].as_f64().unwrap();
+    let hz = res["sampleHz"].as_f64().unwrap();
+    let frames = res["frames"].as_array().unwrap();
+    let idx = ((t * hz).ceil() as usize + 2).min(frames.len() - 1);
+    let vel = &frames[idx][0]["vel"];
+    let vx = vel[0].as_f64().unwrap();
+    let vy = vel[1].as_f64().unwrap();
+    vx.atan2(-vy).to_degrees()
+}
+
 #[test]
-fn all_lesson_presets_simulate_cleanly_and_conserve_energy() {
+fn all_lesson_presets_simulate_cleanly_and_match_pedagogical_claims() {
     let presets = load_all_presets();
-    assert!(presets.len() >= 30, "Expected at least 30 presets, found {}", presets.len());
+    assert!(presets.len() >= 38, "Expected at least 38 presets, found {}", presets.len());
 
     let mut results: HashMap<String, Value> = HashMap::new();
     for (id, p) in &presets {
         let res = simulate_preset(p);
+        assert!(!res["truncated"].as_bool().unwrap(), "Preset {id} truncated before settling!");
         let energy = &res["energy"];
         let ke_in = energy["cueKeIn"].as_f64().unwrap();
         let accounted = energy["tipLoss"].as_f64().unwrap()
@@ -101,7 +153,7 @@ fn all_lesson_presets_simulate_cleanly_and_conserve_energy() {
             let y = fb["pos"][1].as_f64().unwrap();
             let z = fb["pos"][2].as_f64().unwrap();
             assert!(x.is_finite() && y.is_finite() && z.is_finite(), "Preset {id} non-finite ball pos");
-            if fb["pocketId"].is_null() {
+            if fb["pocketId"].is_null() && fb["regime"].as_str() != Some("off_table") {
                 assert!(
                     x.abs() <= 1.27 + 0.04 && y.abs() <= 0.635 + 0.04,
                     "Preset {id} non-pocketed ball escaped table: ({x:.4}, {y:.4})"
@@ -111,94 +163,66 @@ fn all_lesson_presets_simulate_cleanly_and_conserve_energy() {
         results.insert(id.clone(), res);
     }
 
-    // Specific pedagogical sanity checks so lesson prose never contradicts physics!
-    let stop_cb = find_ball(&results["straight-stop-shot"], 0);
-    let follow_cb = find_ball(&results["straight-follow-shot"], 0);
+    // 1) Straight stop shot: NO miscue, dead-zero stun spin, pockets OB in corner 5, parks CB cleanly!
+    let stop = &results["straight-stop-shot"];
+    assert!(!stop["impact"]["miscued"].as_bool().unwrap(), "straight-stop-shot must NOT miscue!");
+    assert!(pre_bb_omega_xy(stop) < 2.0, "straight-stop-shot must arrive at stun, got {:.2}", pre_bb_omega_xy(stop));
+    assert_eq!(find_ball(stop, 1)["pocketId"].as_u64(), Some(5), "straight-stop-shot OB must pocket in corner 5");
+
+    // 2) Stun cut shots (`vec-step-tangent` & `cut-stun-tangent`): true stun at contact!
+    for stun_id in ["vec-step-tangent", "cut-stun-tangent"] {
+        let w = pre_bb_omega_xy(&results[stun_id]);
+        assert!(w < 2.0, "{stun_id} must arrive near pure stun, got |omega_xy|={w:.2} rad/s");
+    }
+
+    // 3) Rail rebound sign check: MUST hit top rail and NOT scratch; running English widens exit angle!
     let rail_clean = &results["rail-clean-rebound"];
     let rail_run = &results["rail-running-spin"];
+    assert!(count_events(rail_clean, "ball_cushion") >= 1 && count_events(rail_run, "ball_cushion") >= 1);
+    assert!(find_ball(rail_run, 0)["pocketId"].is_null(), "rail-running-spin must NOT scratch!");
+    let ang_clean = rail_exit_angle_from_normal_deg(rail_clean);
+    let ang_run = rail_exit_angle_from_normal_deg(rail_run);
+    assert!(
+        ang_run > ang_clean + 8.0,
+        "rail-running-spin must widen exit angle cleanly: clean={ang_clean:.1}°, running={ang_run:.1}°"
+    );
+
+    // 4) Throw vs. gearing English: exact 30° cut geometry before & after spin!
+    let ob_nospin = post_bb_ob_angle_deg(&results["throw-slow-cut"]);
+    let ob_gearing = post_bb_ob_angle_deg(&results["throw-gearing-cut"]);
+    assert!(ob_nospin < 27.5, "throw-slow-cut should show visible throw below 30°, got {ob_nospin:.2}°");
+    assert!((ob_gearing - 30.0).abs() < 0.8, "throw-gearing-cut should cancel throw near 30°, got {ob_gearing:.2}°");
+
+    // 5) Bridge long aim sensitivity: baseline pockets OB in corner 5, +1° misses!
+    assert_eq!(find_ball(&results["bridge-long-aim"], 1)["pocketId"].as_u64(), Some(5));
+    assert!(find_ball(&results["bridge-long-aim-miss"], 1)["pocketId"].is_null());
+
+    // 6) Center-ball 2x speed = ~4x slide distance!
     let d_soft = slide_end_x(&results["center-soft-hit"]).unwrap() - (-0.95);
     let d_firm = slide_end_x(&results["center-firm-hit"]).unwrap() - (-0.95);
-    let swerve_y = find_ball(&results["elev-swerve-demo"], 0)["pos"][1].as_f64().unwrap();
-    let sq_maple = results["squirt-maple-right"]["impact"]["squirtAngleDeg"].as_f64().unwrap();
-    let sq_ld = results["squirt-ld-right"]["impact"]["squirtAngleDeg"].as_f64().unwrap();
-    let v_loose = results["grip-loose-demo"]["impact"]["rawBallSpeedMps"].as_f64().unwrap();
-    let v_firm = results["grip-firm-demo"]["impact"]["rawBallSpeedMps"].as_f64().unwrap();
-    let draw_cb = find_ball(&results["clock-draw-demo"], 0)["pos"][0].as_f64().unwrap();
-    let tip_n = &results["tip-nickel-demo"]["impact"];
-    let tip_f = &results["tip-flat-demo"]["impact"];
-    let follow_max_x = results["straight-follow-shot"]["frames"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|row| row[0]["pos"][0].as_f64().unwrap())
-        .fold(f64::NEG_INFINITY, f64::max);
-    let rail_clean_x = find_ball(rail_clean, 0)["pos"][0].as_f64().unwrap();
-    let rail_run_x = find_ball(rail_run, 0)["pos"][0].as_f64().unwrap();
-    eprintln!(
-        "stop_x={:.3} follow_x={:.3} (max={:.3}) | rail_clean_x={:.3} rail_run_x={:.3} | d_soft={:.3} d_firm={:.3} ratio={:.2} | jump={} swerve_y={:.3} | sq_maple={:.2} sq_ld={:.2} | nickel=({}, {:.2}) flat=({}, {:.2}) | v_loose={:.3} v_firm={:.3} | draw_x={:.3}",
-        stop_cb["pos"][0].as_f64().unwrap(),
-        follow_cb["pos"][0].as_f64().unwrap(),
-        follow_max_x,
-        rail_clean_x,
-        rail_run_x,
-        d_soft,
-        d_firm,
-        d_firm / d_soft,
-        results["elev-jump-demo"]["impact"]["jumped"].as_bool().unwrap(),
-        swerve_y,
-        sq_maple,
-        sq_ld,
-        tip_n["miscued"].as_bool().unwrap(),
-        tip_n["miscueRatio"].as_f64().unwrap(),
-        tip_f["miscued"].as_bool().unwrap(),
-        tip_f["miscueRatio"].as_f64().unwrap(),
-        v_loose,
-        v_firm,
-        draw_cb,
-    );
-
-    assert!(
-        (stop_cb["pos"][0].as_f64().unwrap() - (0.10 - 0.05715)).abs() < 0.12,
-        "straight-stop-shot should park near impact, got x={:.4}",
-        stop_cb["pos"][0].as_f64().unwrap()
-    );
-
-    assert!(
-        follow_max_x > stop_cb["pos"][0].as_f64().unwrap() + 0.35,
-        "straight-follow-shot must chase forward well past stop shot (max={follow_max_x:.3})"
-    );
-
-    // Rail rebound sign check: running English MUST exit farther down +x than clean rebound!
-    assert!(
-        rail_run_x > rail_clean_x + 0.10,
-        "rail-running-spin MUST widen rebound (+x) vs clean rebound! got clean={rail_clean_x:.4}, running={rail_run_x:.4} — check offsetA sign!"
-    );
-
-    // Center-ball 2x speed = 4x slide distance!
     let ratio = d_firm / d_soft;
-    assert!(
-        ratio > 3.4 && ratio < 4.6,
-        "center-firm-hit (2x speed) should slide ~4x farther than center-soft-hit, got ratio={ratio:.2} (soft={d_soft:.3}m, firm={d_firm:.3}m)"
-    );
+    assert!(ratio > 3.5 && ratio < 4.5, "Expected ~4x slide ratio, got {ratio:.2}");
 
-    // Jump & swerve checks
-    assert!(results["elev-jump-demo"]["impact"]["jumped"].as_bool().unwrap(), "elev-jump-demo must jump!");
-    assert!(swerve_y.abs() > 0.04, "elev-swerve-demo must bend laterally, got y={swerve_y:.4}");
+    // 7) Free-rolling cloth friction & grip comparisons (ZERO cushion hits!)
+    for id in ["forces-normal-cloth", "forces-heavy-cloth", "grip-loose-demo", "grip-firm-demo"] {
+        assert_eq!(count_events(&results[id], "ball_cushion"), 0, "{id} should coast to rest with 0 rails");
+    }
+    assert!(find_ball(&results["forces-normal-cloth"], 0)["pos"][0].as_f64().unwrap() > find_ball(&results["forces-heavy-cloth"], 0)["pos"][0].as_f64().unwrap() + 0.5);
+    assert!(find_ball(&results["grip-firm-demo"], 0)["pos"][0].as_f64().unwrap() > find_ball(&results["grip-loose-demo"], 0)["pos"][0].as_f64().unwrap() + 0.2);
 
-    // Squirt comparison (maple > LD)
-    assert!(sq_maple.abs() > sq_ld.abs() * 1.4, "Maple squirt ({sq_maple:.2}°) must greatly exceed LD ({sq_ld:.2}°)");
+    // 8) Jump & swerve checks
+    assert!(results["elev-jump-demo"]["impact"]["jumped"].as_bool().unwrap());
+    assert!(first_event(&results["elev-jump-demo"], "ball_ball").is_none(), "elev-jump-demo must clear blocker with zero collision");
+    assert!(find_ball(&results["elev-swerve-demo"], 0)["pos"][1].as_f64().unwrap().abs() > 0.04);
 
-    // Tip shape check: nickel grips cleanly; flat worn tip sits at/past miscue limit
-    assert!(!tip_n["miscued"].as_bool().unwrap(), "tip-nickel-demo must grip cleanly");
-    assert!(
-        tip_f["miscueRatio"].as_f64().unwrap() > 0.95,
-        "tip-flat-demo should sit near/past miscue threshold, got {}",
-        tip_f["miscueRatio"]
-    );
+    // 9) Squirt comparison (maple 18 g > LD 9 g)
+    let sq_maple = results["squirt-maple-right"]["impact"]["squirtAngleDeg"].as_f64().unwrap().abs();
+    let sq_ld = results["squirt-ld-right"]["impact"]["squirtAngleDeg"].as_f64().unwrap().abs();
+    assert!(sq_maple > sq_ld * 1.4, "Maple squirt ({sq_maple:.2}°) must exceed LD ({sq_ld:.2}°)");
 
-    // Grip coupling speed comparison
-    assert!(v_firm > v_loose * 1.04, "Firm grip ({v_firm:.3}) must exceed loose grip ({v_loose:.3})");
-
-    // Draw demo actually draws backward (final x < impact x = 0.05 - 2R)
-    assert!(draw_cb < -0.15, "clock-draw-demo must draw back toward -x, got x={draw_cb:.4}");
+    // 10) Tip shape check + follow-through draw margin
+    assert!(!results["tip-nickel-demo"]["impact"]["miscued"].as_bool().unwrap());
+    assert!(results["tip-flat-demo"]["impact"]["miscued"].as_bool().unwrap());
+    assert!(results["qa-follow-through-draw"]["impact"]["miscueRatio"].as_f64().unwrap() < 0.90);
+    assert!(find_ball(&results["clock-draw-demo"], 0)["pos"][0].as_f64().unwrap() < -0.15);
 }

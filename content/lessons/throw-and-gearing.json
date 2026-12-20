@@ -8,17 +8,17 @@
   "title": "Throw & Gearing English",
   "question": "Why does rubbing friction between two balls nudge the target ball off its straight-line aim?",
   "summary": {
-    "plain": "When the white cue ball hits a yellow ball at an angle, their smooth surfaces briefly grip and drag the yellow ball slightly sideways off the dashed geometry line.",
-    "practical": "Slow cut shots throw the most. Add a touch of outside sidespin ('gearing English') so the two touching edges roll together like gears, canceling the rub!",
-    "technical": "Tangential Coulomb impulse J_t ≤ μ_bb(v_slip)·J_n creates cut-induced throw (peaking near ~20°–35° cuts at slow speeds). Setting ω_z so v_slip,t = 0 yields gearing English and eliminates throw."
+    "plain": "When the white cue ball hits a yellow ball at an angle, their smooth surfaces briefly grip and drag the yellow ball slightly sideways off the imaginary ghost-ball line.",
+    "practical": "Stun-speed medium cuts throw the most. Add a touch of outside sidespin (hitting the side of the cue ball away from the yellow ball's center — 'gearing English') so the touching edges roll together like gears and cancel the rub!",
+    "technical": "Tangential Coulomb impulse J_t ≤ μ_bb(v_slip)·J_n creates cut-induced throw (peaking near ~20°–35° cuts on slow stun strikes). Setting ω_z so horizontal v_slip,t = 0 yields gearing English and eliminates horizontal cut-induced throw (vertical slip can remain)."
   },
   "blocks": [
     {
       "type": "prose",
       "id": "p1",
       "text": {
-        "plain": "Pure geometry assumes pool balls are magically slippery like wet ice. Real phenolic resin balls grab slightly when they brush past each other — pulling the object ball slightly fuller than your ghost-ball line expects.",
-        "practical": "Two tricks instantly tame throw: hitting firmer cuts down the friction grip, and applying just the right outside sidespin matches the two ball surfaces like meshing gears.",
+        "plain": "Pure geometry assumes pool balls are magically slippery like wet ice. Real hard-resin balls grab slightly when they brush past each other — nudging the object ball a bit wider/closer to straight ahead (called 'fuller') than the imaginary ghost-ball line expects.",
+        "practical": "Two tricks instantly tame throw: hitting firmer cuts down the friction grip, and applying just the right outside sidespin (aiming slightly past the contact side away from the pocket path) matches the two ball surfaces like meshing gears.",
         "technical": "Velocity-dependent friction μ_bb(v) decays from 0.095 (static) toward 0.035 (dynamic) with decay speed 1.5 m/s, matching published throw attenuation at firm speeds."
       }
     },
@@ -29,36 +29,36 @@
       "title": "Cut-induced throw at ball–ball contact",
       "caption": {
         "plain": "Orange shows the real thrown path pulled gently off the dashed pure-geometry line.",
-        "practical": "Compare a slow cut against a firm cut, then watch the Shot Calculator compensate automatically.",
-        "technical": "Outside English imparting opposing surface motion at the contact patch shrinks v_rel,t → 0 (gearing condition: ω_z = +v·sin(cut)/R)."
+        "practical": "Compare a no-spin 30° stun cut against gearing English aimed at the exact same contact point.",
+        "technical": "Outside English imparting opposing horizontal surface motion at contact shrinks v_rel,t → 0 (gearing condition: ω_z = +v·sin(φ_cut)/R with signed cut angle φ_cut)."
       }
     }
   ],
   "steps": [
     {
       "id": "s1-slow-throw",
-      "title": "Slow cut shot (maximum throw)",
+      "title": "No-spin 30° cut (visible throw)",
       "presetId": "throw-slow-cut",
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Watch closely at the hit: the yellow ball drifts slightly off the dashed straight-line geometry! That gap is throw.",
-        "practical": "Try increasing the Speed slider and pressing Shoot again to watch the throw shrink.",
-        "technical": "Slow speed (1.0 m/s) keeps slip velocity low so μ_bb(v_slip) remains high, maximizing cut-induced throw."
+        "plain": "Watch closely at the hit: pure geometry predicts 30°, but rubbing friction drags the yellow ball ~3.6° closer to straight ahead (~26.4°)! That gap is throw.",
+        "practical": "Try increasing the Speed slider and pressing Shoot again to watch the throw shrink slightly.",
+        "technical": "No sidespin, b = -0.25R, v_c = 2.2 m/s hitting exact 30.00° cut geometry — object ball exits at ~26.41° (-3.59° cut-induced throw)."
       },
       "allowedControls": ["shoot", "playback", "speed", "offset"],
       "allowedOverlays": ["path", "geometry", "vectors"]
     },
     {
       "id": "s2-gearing-spin",
-      "title": "Add outside gearing English",
+      "title": "Same 30° cut + outside gearing English",
       "presetId": "throw-gearing-cut",
       "camera": "overhead",
       "autoShoot": true,
       "instruction": {
-        "plain": "Now add a gentle touch of outside spin so the two touching edges match speed smoothly like tiny gears.",
-        "practical": "Notice the Shot Calculator automatically calculates both throw and squirt together for any tip offset you pick.",
-        "technical": "Modest outside English lowers tangential slip speed at ball–ball contact, suppressing cut-induced throw."
+        "plain": "Same speed, same 30° contact spot — now adding right (outside) spin with aim adjusted to cancel squirt so both touching edges match speed like tiny gears. The yellow ball rides right on the 30° dashed line!",
+        "practical": "Notice the Shot Calculator automatically compensates both throw and squirt together for any tip offset you pick.",
+        "technical": "offsetA = +0.25R, aimDeg = -2.62° (cancels exact squirt), b = -0.25R, v_c = 2.2 m/s → object ball exits at 29.98° (-0.02° throw, essentially zero!)."
       },
       "allowedControls": ["shoot", "playback", "offset"],
       "allowedOverlays": ["path", "geometry", "vectors"]
@@ -67,24 +67,24 @@
   "presets": [
     {
       "id": "throw-slow-cut",
-      "label": "Slow cut maximum throw",
+      "label": "No-spin 30° cut throw",
       "balls": [
-        { "id": 0, "x": -0.55, "y": -0.029 },
+        { "id": 0, "x": -0.55, "y": -0.028575 },
         { "id": 1, "x": 0.10, "y": 0.0 }
       ],
-      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": 0, "speedMps": 1.0 },
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.25, "speedMps": 2.2 },
       "camera": "overhead",
       "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.4
     },
     {
       "id": "throw-gearing-cut",
-      "label": "Gearing English cut",
+      "label": "Gearing English 30° cut",
       "balls": [
-        { "id": 0, "x": -0.55, "y": -0.029 },
+        { "id": 0, "x": -0.55, "y": -0.028575 },
         { "id": 1, "x": 0.10, "y": 0.0 }
       ],
-      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0.22, "offsetB": 0, "speedMps": 1.2 },
+      "cue": { "aimDeg": -2.62, "elevationDeg": 0, "offsetA": 0.25, "offsetB": -0.25, "speedMps": 2.2 },
       "camera": "overhead",
       "overlays": { "showPath": true, "showGeometry": true, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.4

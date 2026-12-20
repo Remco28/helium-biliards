@@ -68,6 +68,24 @@ fn side_pocket_swallows_center_shot_and_deflects_edge_jaw_clip() {
     );
     assert_eq!(rec_clean.final_balls[0].pocket_id, Some(4), "Center shot must drop in top side pocket (id 4)");
 
+    // Corner-pocket regulation opening test: 45° shot offset 20 mm from corner centerline fits through 4.5 in mouth!
+    let balls_corner = vec![BallState::resting(0, 0.90, 0.28, table.ball.radius)];
+    let rec_corner = simulate_shot(
+        table,
+        &balls_corner,
+        0,
+        ShotInput {
+            aim_rad: core::f64::consts::FRAC_PI_4,
+            elevation_rad: 0.0,
+            offset_a: 0.0,
+            offset_b: 0.0,
+            cue_speed_mps: 1.6,
+        },
+        CueSpec::default(),
+        HumanCoupling::default(),
+    );
+    assert_eq!(rec_corner.final_balls[0].pocket_id, Some(5), "Ball offset ~20 mm fits through 4.5 in corner mouth");
+
     // Shallow-angle grazing shot clipping the side pocket jaw nose (~x=0.058, y=+hy).
     let balls_clip = vec![BallState::resting(0, -0.45, 0.25, table.ball.radius)];
     let aim = (table.half_width() - 0.25_f64).atan2(0.058 + 0.45);

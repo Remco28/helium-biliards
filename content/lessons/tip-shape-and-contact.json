@@ -8,9 +8,9 @@
   "title": "Tip Shape & Contact Precision",
   "question": "Does a dime-shaped, nickel-shaped, or flat leather tip really change how you hit the cue ball?",
   "summary": {
-    "plain": "A rounder tip meets the ball at a smaller, sharper spot (easier spin near the edges), while a flattened tip spreads the contact out and slips sooner if edges glaze over.",
-    "practical": "Players shape tips to a nickel (balanced) or dime (tighter spin precision). Never let a tip mushroom flat without scuffing and chalking.",
-    "technical": "Tip radius r_tip (default 6.5 mm / 13 mm dia) and crown curvature R_tip (dime ≈ 9.1 mm, nickel ≈ 10.5 mm, flat ≥ 50 mm) gently modulate contact compliance and effective static friction bonus in the miscue cone."
+    "plain": "A rounder tip offers a tiny, predictable contact spot, though fresh chalk actually creates almost all the anti-slip grip on off-center shots.",
+    "practical": "Players shape tips to a nickel curve (slightly flatter and forgiving) or a dime curve (rounder for sharper contact). Never let a tip mushroom flat without scuffing and chalking.",
+    "technical": "Tip radius r_tip (default 6.5 mm / 13 mm dia) and crown curvature R_tip (dime ≈ 9.1 mm, nickel ≈ 10.5 mm, flat ≥ 50 mm) gently modulate contact compliance (capped at 0.45 × 0.04 added to μ_t,eff)."
   },
   "blocks": [
     {
@@ -51,14 +51,14 @@
     },
     {
       "id": "s2-flat-edge",
-      "title": "Now try a worn, flat tip on the same hit",
+      "title": "Combined worn flat tip + less chalk",
       "presetId": "tip-flat-demo",
       "camera": "behind-cue-contact",
       "autoShoot": false,
       "instruction": {
-        "plain": "Same ball, same spot — now using a flattened tip with worn chalk! Press Shoot and watch it struggle to grab.",
-        "practical": "A glazed, flat tip loses margin for error at the exact moment you need strong English.",
-        "technical": "R_tip = 50 mm (flat) + μ_t,s = 0.50, offset a = +0.52R — pushed right onto the miscue threshold."
+        "plain": "Same cue ball — now combining a flattened tip, slightly less chalk, and a hair farther offset (+0.52 vs +0.50). Watch it slip right off into a miscue!",
+        "practical": "Notice we changed chalk and shape together here to mimic an unmaintained house cue — chalk still makes the biggest difference.",
+        "technical": "R_tip = 50 mm (flat), μ_t,s = 0.50, offset a = +0.52R: well past the friction cone (miscue ratio ≈ 1.21), triggering a clean miscue."
       },
       "allowedControls": ["shoot", "playback", "chalk"],
       "allowedOverlays": ["path", "vectors"]
@@ -86,7 +86,7 @@
       "playbackSpeed": 0.4
     }
   ],
-  "glossaryRefs": ["cue-ball", "miscue", "english", "friction"],
+  "glossaryRefs": ["cue-ball", "miscue", "friction"],
   "relatedIds": ["tip-offset-clock-face", "qa-why-miscue"],
   "tags": ["cue-contact", "tip-shape", "equipment", "chalk"]
 }

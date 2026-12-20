@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "end-mass",
   "term": "End-Mass",
-  "aliases": ["end-mass", "end mass", "front-end mass", "low-deflection"],
+  "aliases": ["end-mass", "end mass", "front-end mass"],
   "symbol": "m_e",
   "units": "kg",
   "summary": {

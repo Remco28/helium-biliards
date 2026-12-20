@@ -10,6 +10,6 @@
   },
   "destinations": [
     { "type": "lesson", "id": "tip-offset-clock-face", "label": "Lesson: Tip Offset & the Clock Face" },
-    { "type": "lesson", "id": "center-ball-speed", "label": "Lesson: Center-Ball Hit & Speed" }
+    { "type": "lesson", "id": "center-ball-speed", "label": "Lesson: Center-Ball Hit & Shot Speed" }
   ]
 }

@@ -1,7 +1,7 @@
 /**
  * Configurable American billiards rules engine (`D-007`) consuming real `SimResult`s
- * from the Rust/WASM physics worker. Pure, immutable, JSON-serializable so it serves
- * local pass-and-play AND authoritative serverless P2P match sync cleanly.
+ * from the Rust/WASM physics worker. Pure, immutable, JSON-serializable (`schemaVersion: 2`)
+ * so it serves local pass-and-play AND authoritative serverless P2P match sync cleanly.
  */
 
 import type { TablePresetBall } from '../content/schema';
@@ -34,7 +34,7 @@ export interface GameRulesConfig {
 }
 
 export interface GameState {
-  schemaVersion: 1;
+  schemaVersion: 2;
   config: GameRulesConfig;
   table: TableGeometry;
   players: [string, string];
@@ -48,6 +48,8 @@ export interface GameState {
   scores: [number, number];
   /** Consecutive fouls per player (for 3-foul rules). */
   consecutiveFouls: [number, number];
+  /** Owed balls waiting to spot in one-pocket / bank-pool when a foul happens before any ball is pocketed. */
+  foulDebt: [number, number];
   /** Ball-in-hand state for incoming player. */
   ballInHand: boolean;
   ballInHandKitchenOnly: boolean;
@@ -63,6 +65,7 @@ export interface ShotOutcome {
   foul: boolean;
   foulReason: string | null;
   pocketedObjectBalls: number[];
+  jumpedOffTableBalls: number[];
   scratched: boolean;
   firstHitBallId: number | null;
   cushionAfterContact: boolean;
@@ -97,6 +100,16 @@ export const isStripe = (id: number) => id >= 9 && id <= 15;
 export const ballGroupOf = (id: number): BallGroup | null =>
   isSolid(id) ? 'solids' : isStripe(id) ? 'stripes' : null;
 
+const allObjectIdsFor = (variant: GameVariant): number[] =>
+  variant === '9-ball' || variant === 'bank-pool'
+    ? [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    : variant === '10-ball'
+      ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+      : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
+/** Quantize coordinates to 1 µm so stored state & checksums never drift across 1-ULP rounding or overlap racks. */
+const q = (v: number) => Math.round(v * 1e6) / 1e6;
+
 /** Generate regulation SI racks matching `crates/physics-core/src/racks.rs`. */
 export function buildInitialRack(
   variant: GameVariant,
@@ -107,7 +120,7 @@ export function buildInitialRack(
   const pitch = 2 * r + Math.max(0, gapM);
   const dxRow = pitch * 0.5 * Math.sqrt(3);
   const footX = table.length * 0.25;
-  const balls: TablePresetBall[] = [{ id: CUE_BALL_ID, x: -footX, y: 0 }];
+  const balls: TablePresetBall[] = [{ id: CUE_BALL_ID, x: q(-footX), y: 0 }];
 
   const pushTri = (ids: number[]) => {
     let idx = 0;
@@ -116,7 +129,7 @@ export function buildInitialRack(
       const x = footX + row * dxRow;
       const y0 = -0.5 * (count - 1) * pitch;
       for (let col = 0; col < count; col++) {
-        balls.push({ id: ids[idx++], x, y: y0 + col * pitch });
+        balls.push({ id: ids[idx++], x: q(x), y: q(y0 + col * pitch) });
       }
     }
   };
@@ -126,19 +139,18 @@ export function buildInitialRack(
     rows.forEach((ids, row) => {
       const x = footX + row * dxRow;
       const y0 = -0.5 * (ids.length - 1) * pitch;
-      ids.forEach((id, col) => balls.push({ id, x, y: y0 + col * pitch }));
+      ids.forEach((id, col) => balls.push({ id, x: q(x), y: q(y0 + col * pitch) }));
     });
   } else if (variant === '10-ball') {
     const rows = [[1], [4, 5], [6, 10, 7], [2, 8, 9, 3]];
     rows.forEach((ids, row) => {
       const x = footX + row * dxRow;
       const y0 = -0.5 * (ids.length - 1) * pitch;
-      ids.forEach((id, col) => balls.push({ id, x, y: y0 + col * pitch }));
+      ids.forEach((id, col) => balls.push({ id, x: q(x), y: q(y0 + col * pitch) }));
     });
   } else if (variant === '8-ball') {
     pushTri([1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 6, 13, 7, 14, 15]);
   } else {
-    // 14.1 & one-pocket standard 15-ball triangle.
     pushTri([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   }
 
@@ -153,7 +165,7 @@ export function createMatch(
 ): GameState {
   const config: GameRulesConfig = { ...defaultRulesFor(variant), ...overrides, variant };
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     config,
     table,
     players,
@@ -164,6 +176,7 @@ export function createMatch(
     groups: [null, null],
     scores: [0, 0],
     consecutiveFouls: [0, 0],
+    foulDebt: [0, 0],
     ballInHand: true,
     ballInHandKitchenOnly: true,
     targetPockets: [2, 5],
@@ -173,22 +186,51 @@ export function createMatch(
   };
 }
 
-/** Spot a ball back near the foot spot (walking toward the foot rail if occupied). */
+const isClear = (balls: TablePresetBall[], ignoreId: number, x: number, y: number, r: number) =>
+  balls.every((b) => b.id === ignoreId || Math.hypot(b.x - x, b.y - y) >= 2 * r - 1e-4);
+
+/** Spot a ball strictly without overlap: walks foot spot -> foot rail, then searches full playing bed. */
 function spotBall(balls: TablePresetBall[], id: number, table: TableGeometry): TablePresetBall[] {
   const r = table.ballRadius;
   const footX = table.length * 0.25;
-  const maxX = table.length * 0.5 - r;
+  const hx = table.length * 0.5 - r;
+  const hy = table.width * 0.5 - r;
   const step = 2 * r + 0.002;
-  let x = footX;
-  const y = 0;
-  while (x <= maxX) {
-    const clear = balls.every((b) => b.id === id || Math.hypot(b.x - x, b.y - y) >= 2 * r - 1e-4);
-    if (clear) {
-      return [...balls.filter((b) => b.id !== id), { id, x, y }].sort((a, b) => a.id - b.id);
+
+  for (let x = footX; x <= hx; x += step) {
+    if (isClear(balls, id, x, 0, r)) {
+      return [...balls.filter((b) => b.id !== id), { id, x: q(x), y: 0 }].sort((a, b) => a.id - b.id);
     }
-    x += step;
   }
-  return [...balls.filter((b) => b.id !== id), { id, x: 0, y: 0 }].sort((a, b) => a.id - b.id);
+  for (let x = footX - step; x >= -hx; x -= step) {
+    if (isClear(balls, id, x, 0, r)) {
+      return [...balls.filter((b) => b.id !== id), { id, x: q(x), y: 0 }].sort((a, b) => a.id - b.id);
+    }
+  }
+  // Full-bed deterministic fallback grid (guaranteed non-overlapping on a 9 ft table with <= 16 balls).
+  for (let gx = footX; gx >= -hx; gx -= step) {
+    for (let ring = 1; ring * step <= hy; ring++) {
+      for (const y of [ring * step, -ring * step]) {
+        if (isClear(balls, id, gx, y, r)) {
+          return [...balls.filter((b) => b.id !== id), { id, x: q(gx), y: q(y) }].sort(
+            (a, b) => a.id - b.id,
+          );
+        }
+      }
+    }
+  }
+  for (let gx = footX + step; gx <= hx; gx += step) {
+    for (let ring = 1; ring * step <= hy; ring++) {
+      for (const y of [ring * step, -ring * step]) {
+        if (isClear(balls, id, gx, y, r)) {
+          return [...balls.filter((b) => b.id !== id), { id, x: q(gx), y: q(y) }].sort(
+            (a, b) => a.id - b.id,
+          );
+        }
+      }
+    }
+  }
+  throw new Error(`No free position on table to spot ball ${id}`);
 }
 
 /** Validate and place the cue ball during ball-in-hand (or break placement behind head string). */
@@ -210,14 +252,14 @@ export function applyBallInHand(
   if (state.ballInHandKitchenOnly && x > -state.table.length * 0.25) {
     return { ok: false, reason: 'Cue ball must be placed behind the head string.' };
   }
-  const overlaps = state.balls.some(
-    (b) => b.id !== CUE_BALL_ID && Math.hypot(b.x - x, b.y - y) < 2 * r - 1e-4,
-  );
-  if (overlaps) return { ok: false, reason: 'Cue ball overlaps another ball.' };
+  if (!isClear(state.balls, CUE_BALL_ID, x, y, r)) {
+    return { ok: false, reason: 'Cue ball overlaps another ball.' };
+  }
 
-  const nextBalls = [...state.balls.filter((b) => b.id !== CUE_BALL_ID), { id: CUE_BALL_ID, x, y }].sort(
-    (a, b) => a.id - b.id,
-  );
+  const nextBalls = [
+    ...state.balls.filter((b) => b.id !== CUE_BALL_ID),
+    { id: CUE_BALL_ID, x: q(x), y: q(y) },
+  ].sort((a, b) => a.id - b.id);
   return { ok: true, state: { ...state, balls: nextBalls } };
 }
 
@@ -250,33 +292,36 @@ function lowestObjectBallId(balls: TablePresetBall[]): number | null {
   return best;
 }
 
-function pocketEventFor(events: SimEvent[], ballId: number): SimEvent | undefined {
-  return events.find((e) => e.kind === 'pocket_drop' && e.ballA === ballId);
-}
+/** Re-rack 14.1 cleanly leaving the apex open when 1 object ball stays, avoiding overlaps with CB or kept ball. */
+function rerack141(remaining: TablePresetBall[], table: TableGeometry): TablePresetBall[] {
+  const r = table.ballRadius;
+  const obsLeft = remaining.filter((b) => b.id !== CUE_BALL_ID);
+  const keepCount = obsLeft.length > 0 ? 1 : 0;
+  const kept = keepCount === 1 ? [obsLeft[0]] : [];
+  const cb =
+    remaining.find((b) => b.id === CUE_BALL_ID) ?? { id: CUE_BALL_ID, x: q(-table.length * 0.25), y: 0 };
 
-function pocketIdFromPos(pos: [number, number, number], table: TableGeometry): number | null {
-  const hx = table.length * 0.5;
-  const hy = table.width * 0.5;
-  const co = 0.015;
-  const so = 0.022;
-  const centers: Array<[number, number, number]> = [
-    [0, -hx - co, -hy - co],
-    [1, 0, -hy - so],
-    [2, hx + co, -hy - co],
-    [3, -hx - co, hy + co],
-    [4, 0, hy + so],
-    [5, hx + co, hy + co],
-  ];
-  let bestId: number | null = null;
-  let bestD = Infinity;
-  for (const [id, cx, cy] of centers) {
-    const d = Math.hypot(pos[0] - cx, pos[1] - cy);
-    if (d < bestD) {
-      bestD = d;
-      bestId = id;
+  const usedIds = new Set<number>([CUE_BALL_ID, ...kept.map((b) => b.id)]);
+  const rackIds = allObjectIdsFor('14.1').filter((id) => !usedIds.has(id));
+  const template = buildInitialRack('14.1', table).filter((b) => b.id !== CUE_BALL_ID);
+  // Leave apex spot (index 0) vacant when 1 ball remains on the table.
+  const slots = keepCount === 1 ? template.slice(1) : template;
+
+  let next: TablePresetBall[] = [cb, ...kept];
+  const displaced: number[] = [];
+  for (let i = 0; i < rackIds.length; i++) {
+    const id = rackIds[i];
+    const slot = slots[i];
+    if (slot && isClear(next, id, slot.x, slot.y, r)) {
+      next.push({ id, x: slot.x, y: slot.y });
+    } else {
+      displaced.push(id);
     }
   }
-  return bestD <= 0.16 ? bestId : null;
+  for (const id of displaced) {
+    next = spotBall(next, id, table);
+  }
+  return next.sort((a, b) => a.id - b.id);
 }
 
 /** Resolve one completed simulation shot under the active American ruleset. */
@@ -291,6 +336,7 @@ export function resolveShotOutcome(
       foul: false,
       foulReason: null,
       pocketedObjectBalls: [],
+      jumpedOffTableBalls: [],
       scratched: false,
       firstHitBallId: null,
       cushionAfterContact: false,
@@ -307,14 +353,31 @@ export function resolveShotOutcome(
   const firstHit = contact?.ballId ?? null;
   const cushionAfter = contact ? anyRailAfterContact(events, contact.time) : false;
 
-  const pocketedIds = sim.finalBalls.filter((b) => b.pocketId !== null).map((b) => b.id);
-  const scratched = pocketedIds.includes(CUE_BALL_ID);
-  const pocketedOBs = pocketedIds.filter((id) => id !== CUE_BALL_ID);
+  const pocketedByBall = new Map<number, number>();
+  const offTableIds: number[] = [];
+  for (const b of sim.finalBalls) {
+    if (b.regime === 'off_table') {
+      offTableIds.push(b.id);
+    } else if (b.pocketId !== null) {
+      pocketedByBall.set(b.id, b.pocketId);
+    }
+  }
+
+  const scratched = pocketedByBall.has(CUE_BALL_ID) || offTableIds.includes(CUE_BALL_ID);
+  const pocketedOBs = [...pocketedByBall.keys()].filter((id) => id !== CUE_BALL_ID);
+  const jumpedOBs = offTableIds.filter((id) => id !== CUE_BALL_ID);
 
   let remaining: TablePresetBall[] = sim.finalBalls
-    .filter((b) => b.pocketId === null)
-    .map((b) => ({ id: b.id, x: b.pos[0], y: b.pos[1] }))
+    .filter((b) => b.regime !== 'off_table' && b.pocketId === null)
+    .map((b) => ({ id: b.id, x: q(b.pos[0]), y: q(b.pos[1]) }))
     .sort((a, b) => a.id - b.id);
+
+  // Jumped object balls always spot back on table (except 8-ball loss handled below).
+  for (const id of jumpedOBs) {
+    if (!(cfg.variant === '8-ball' && id === EIGHT_BALL_ID)) {
+      remaining = spotBall(remaining, id, state.table);
+    }
+  }
 
   // Validate shot legality
   let foul = false;
@@ -323,65 +386,95 @@ export function resolveShotOutcome(
 
   if (scratched) {
     foul = true;
-    foulReason = 'Scratch (cue ball pocketed).';
+    foulReason = offTableIds.includes(CUE_BALL_ID)
+      ? 'Cue ball jumped off the table.'
+      : 'Scratch (cue ball pocketed).';
+  } else if (jumpedOBs.length > 0) {
+    foul = true;
+    foulReason = `Object ball ${jumpedOBs.join(', ')} jumped off the table.`;
   } else if (firstHit === null) {
     foul = true;
     foulReason = 'No object ball contacted.';
-  } else if (!state.isBreakShot && (cfg.variant === '9-ball' || cfg.variant === '10-ball') && firstHit !== preLowest) {
+  } else if ((cfg.variant === '9-ball' || cfg.variant === '10-ball') && firstHit !== preLowest) {
     foul = true;
     foulReason = `Must contact lowest ball (${preLowest}) first.`;
-  } else if (!state.isBreakShot && cfg.variant === '8-ball' && state.groups[p] !== null) {
+  } else if (!state.isBreakShot && cfg.variant === '8-ball') {
     const myGroup = state.groups[p];
-    const hasGroupLeft = state.balls.some((b) => ballGroupOf(b.id) === myGroup);
-    if (hasGroupLeft && ballGroupOf(firstHit) !== myGroup) {
-      foul = true;
-      foulReason = `Must hit a ${myGroup === 'solids' ? 'solid' : 'stripe'} ball first.`;
-    } else if (!hasGroupLeft && firstHit !== EIGHT_BALL_ID) {
-      foul = true;
-      foulReason = 'Must hit the 8-ball first.';
+    if (myGroup === null) {
+      if (firstHit === EIGHT_BALL_ID) {
+        foul = true;
+        foulReason = 'Cannot hit the 8-ball first on an open table.';
+      }
+    } else {
+      const hasGroupLeft = state.balls.some((b) => ballGroupOf(b.id) === myGroup);
+      if (hasGroupLeft && ballGroupOf(firstHit) !== myGroup) {
+        foul = true;
+        foulReason = `Must hit a ${myGroup === 'solids' ? 'solid' : 'stripe'} ball first.`;
+      } else if (!hasGroupLeft && firstHit !== EIGHT_BALL_ID) {
+        foul = true;
+        foulReason = 'Must hit the 8-ball first.';
+      }
     }
-  } else if (state.isBreakShot && pocketedOBs.length === 0) {
+  }
+
+  // Break rail requirement (only when no OB pocketed and no prior foul)
+  if (!foul && state.isBreakShot && pocketedOBs.length === 0) {
     const breakRails = new Set(
       events.filter((e) => e.kind === 'ball_cushion' && e.ballA !== CUE_BALL_ID).map((e) => e.ballA),
     );
-    if (breakRails.size < (cfg.variant === '14.1' ? 2 : 4)) {
+    const minBreakRails =
+      cfg.variant === '14.1' || cfg.variant === 'one-pocket' || cfg.variant === 'bank-pool' ? 2 : 4;
+    if (breakRails.size < minBreakRails) {
       foul = true;
-      foulReason = 'Illegal break (insufficient object balls driven to cushions).';
+      foulReason = `Illegal break (fewer than ${minBreakRails} object balls reached cushions).`;
     }
-  } else if (pocketedOBs.length === 0 && !cushionAfter) {
+  }
+
+  // Universal post-contact rail rule (applies to ALL assigned-group 8-ball shots too!)
+  if (!foul && !state.isBreakShot && pocketedOBs.length === 0 && !cushionAfter) {
     foul = true;
     foulReason = 'No rail contacted after hitting an object ball.';
   }
 
-  let groups: [BallGroup | null, BallGroup | null] = [...state.groups] as [BallGroup | null, BallGroup | null];
+  const groups: [BallGroup | null, BallGroup | null] = [...state.groups] as [
+    BallGroup | null,
+    BallGroup | null,
+  ];
   const scores: [number, number] = [...state.scores];
   const consecutiveFouls: [number, number] = [...state.consecutiveFouls];
+  const foulDebt: [number, number] = [...state.foulDebt];
   let winner: 0 | 1 | null = null;
   let winReason: string | null = null;
   let keepsTurn = false;
   let nextSummary = '';
 
-  if (foul) {
-    consecutiveFouls[p] += 1;
-  } else {
-    consecutiveFouls[p] = 0;
-  }
+  consecutiveFouls[p] = foul ? consecutiveFouls[p] + 1 : 0;
+
+  const isCallMatch = (ballId: number): boolean => {
+    if (!cfg.callShot) return true;
+    const actualPocket = pocketedByBall.get(ballId);
+    if (actualPocket === undefined) return false;
+    return called.ballId === ballId && called.pocketId === actualPocket;
+  };
 
   // Variant-specific scoring, spotting, and win/loss rules
   if (cfg.variant === '8-ball') {
     const pocketed8 = pocketedOBs.includes(EIGHT_BALL_ID);
+    const jumped8 = jumpedOBs.includes(EIGHT_BALL_ID);
     const myGroup = groups[p];
     const myRemainingBefore = myGroup
       ? state.balls.filter((b) => ballGroupOf(b.id) === myGroup).length
       : 7;
 
-    if (pocketed8) {
+    if (jumped8) {
+      winner = opp;
+      winReason = `${state.players[p]} jumped the 8-ball off the table.`;
+    } else if (pocketed8) {
       if (state.isBreakShot) {
         if (scratched) {
           winner = opp;
           winReason = `${state.players[p]} scratched while pocketing the 8-ball on the break.`;
         } else {
-          // WPA option: spot the 8-ball and keep shooting.
           remaining = spotBall(remaining, EIGHT_BALL_ID, state.table);
           keepsTurn = true;
           nextSummary = `${state.players[p]} pocketed the 8-ball on the break (spotted).`;
@@ -391,25 +484,20 @@ export function resolveShotOutcome(
         winReason = foul
           ? `${state.players[p]} fouled while pocketing the 8-ball.`
           : `${state.players[p]} pocketed the 8-ball early.`;
+      } else if (cfg.callShot && (called.pocketId === undefined || pocketedByBall.get(EIGHT_BALL_ID) !== called.pocketId)) {
+        winner = opp;
+        winReason = `${state.players[p]} did not pocket the 8-ball in the called pocket.`;
       } else {
-        const eightEv = pocketEventFor(events, EIGHT_BALL_ID);
-        const actualPocket = eightEv ? pocketIdFromPos(eightEv.pos, state.table) : null;
-        const missedCall =
-          cfg.callShot &&
-          called.pocketId !== undefined &&
-          actualPocket !== null &&
-          actualPocket !== called.pocketId;
-        if (missedCall) {
-          winner = opp;
-          winReason = `${state.players[p]} missed the called pocket on the 8-ball.`;
-        } else {
-          winner = p;
-          winReason = `${state.players[p]} legally pocketed the 8-ball!`;
-        }
+        winner = p;
+        winReason = `${state.players[p]} legally pocketed the 8-ball!`;
       }
     } else if (!foul && pocketedOBs.length > 0) {
-      if (!state.isBreakShot && groups[0] === null) {
-        const firstGroup = ballGroupOf(pocketedOBs[0]);
+      const legalPots = state.isBreakShot || !cfg.callShot
+        ? pocketedOBs
+        : pocketedOBs.filter((id) => isCallMatch(id));
+
+      if (!state.isBreakShot && groups[0] === null && legalPots.length > 0) {
+        const firstGroup = ballGroupOf(legalPots[0]);
         if (firstGroup) {
           groups[p] = firstGroup;
           groups[opp] = firstGroup === 'solids' ? 'stripes' : 'solids';
@@ -417,11 +505,13 @@ export function resolveShotOutcome(
       }
       const myNewGroup = groups[p];
       keepsTurn = state.isBreakShot
-        ? pocketedOBs.length > 0
-        : myNewGroup === null || pocketedOBs.some((id) => ballGroupOf(id) === myNewGroup);
+        ? legalPots.length > 0
+        : myNewGroup !== null && legalPots.some((id) => ballGroupOf(id) === myNewGroup);
       nextSummary = keepsTurn
-        ? `${state.players[p]} pocketed ${pocketedOBs.join(', ')} and continues.`
-        : `${state.players[p]} pocketed opponent's ball; turn passes.`;
+        ? `${state.players[p]} pocketed ${legalPots.join(', ')} and continues.`
+        : legalPots.length === 0
+          ? `${state.players[p]} made an uncalled ball; turn passes.`
+          : `${state.players[p]} pocketed opponent's ball; turn passes.`;
     }
     scores[0] = groups[0] ? 7 - remaining.filter((b) => ballGroupOf(b.id) === groups[0]).length : 0;
     scores[1] = groups[1] ? 7 - remaining.filter((b) => ballGroupOf(b.id) === groups[1]).length : 0;
@@ -433,18 +523,27 @@ export function resolveShotOutcome(
       winner = opp;
       winReason = `${state.players[p]} committed 3 consecutive fouls.`;
     } else if (pocketedMoney) {
-      if (foul) {
+      const calledMoneyOk =
+        state.isBreakShot || !cfg.callShot || (called.pocketId !== undefined && pocketedByBall.get(moneyBall) === called.pocketId);
+      if (foul || !calledMoneyOk) {
         remaining = spotBall(remaining, moneyBall, state.table);
-        nextSummary = `${state.players[p]} fouled and pocketed the ${moneyBall}-ball (spotted).`;
+        nextSummary = foul
+          ? `${state.players[p]} fouled and pocketed the ${moneyBall}-ball (spotted).`
+          : `${state.players[p]} pocketed the ${moneyBall}-ball uncalled (spotted).`;
       } else {
         winner = p;
         winReason = `${state.players[p]} legally pocketed the ${moneyBall}-ball!`;
       }
     } else if (!foul && pocketedOBs.length > 0) {
-      keepsTurn = true;
-      nextSummary = `${state.players[p]} pocketed ${pocketedOBs.join(', ')} and continues.`;
+      const legalPots = state.isBreakShot || !cfg.callShot
+        ? pocketedOBs
+        : pocketedOBs.filter((id) => isCallMatch(id));
+      keepsTurn = legalPots.length > 0;
+      nextSummary = keepsTurn
+        ? `${state.players[p]} pocketed ${legalPots.join(', ')} and continues.`
+        : `${state.players[p]} made an uncalled ball; turn passes.`;
     }
-    scores[p] += !foul ? pocketedOBs.length : 0;
+    scores[p] += !foul && keepsTurn ? pocketedOBs.length : 0;
   } else if (cfg.variant === '14.1') {
     if (foul) {
       scores[p] -= 1;
@@ -455,86 +554,102 @@ export function resolveShotOutcome(
         nextSummary = `${state.players[p]} committed 3 consecutive fouls (-15 penalty)!`;
       }
     } else if (pocketedOBs.length > 0) {
-      scores[p] += pocketedOBs.length;
-      keepsTurn = true;
-      nextSummary = `${state.players[p]} runs +${pocketedOBs.length} (score ${scores[p]}).`;
-      if (scores[p] >= cfg.targetScore) {
-        winner = p;
-        winReason = `${state.players[p]} reached ${cfg.targetScore} points!`;
+      const validPots = cfg.callShot ? pocketedOBs.filter((id) => isCallMatch(id)) : pocketedOBs;
+      const uncalledPots = pocketedOBs.filter((id) => !validPots.includes(id));
+      for (const id of uncalledPots) remaining = spotBall(remaining, id, state.table);
+
+      if (validPots.length > 0) {
+        scores[p] += validPots.length;
+        keepsTurn = true;
+        nextSummary = `${state.players[p]} runs +${validPots.length} (score ${scores[p]}).`;
+        if (scores[p] >= cfg.targetScore) {
+          winner = p;
+          winReason = `${state.players[p]} reached ${cfg.targetScore} points!`;
+        }
+      } else {
+        nextSummary = `${state.players[p]} pocketed an uncalled ball (spotted); turn passes.`;
       }
     }
-    // Re-rack 14 balls when only 1 object ball remains (keeps break ball + CB).
     const obsLeft = remaining.filter((b) => b.id !== CUE_BALL_ID);
     if (winner === null && obsLeft.length <= 1) {
-      const keep = obsLeft[0];
-      const fresh = buildInitialRack('14.1', state.table).filter(
-        (b) => b.id !== CUE_BALL_ID && b.id !== keep?.id,
-      );
-      const cb = remaining.find((b) => b.id === CUE_BALL_ID) ?? { id: CUE_BALL_ID, x: -state.table.length * 0.25, y: 0 };
-      remaining = [cb, ...(keep ? [keep] : []), ...fresh.slice(0, 14)].sort((a, b) => a.id - b.id);
+      remaining = rerack141(remaining, state.table);
     }
-  } else if (cfg.variant === 'one-pocket') {
+  } else if (cfg.variant === 'one-pocket' || cfg.variant === 'bank-pool') {
+    // Helper: immediately spot one off-table/pocketed ball to pay down foul debt so match never deadlocks.
+    const spotOneOwed = (playerIdx: 0 | 1) => {
+      const onTable = new Set(remaining.map((b) => b.id));
+      const pool = allObjectIdsFor(cfg.variant).filter((id) => !onTable.has(id));
+      if (pool.length > 0) {
+        remaining = spotBall(remaining, pool[0], state.table);
+      } else {
+        foulDebt[playerIdx] += 1;
+      }
+    };
+
     if (foul) {
       scores[p] -= 1;
       for (const id of pocketedOBs) remaining = spotBall(remaining, id, state.table);
-    } else if (pocketedOBs.length > 0) {
+      spotOneOwed(p);
+    } else if (pocketedOBs.length > 0 && contact) {
       let ownMade = 0;
       for (const id of pocketedOBs) {
-        const ev = pocketEventFor(events, id);
-        if (!ev) continue;
-        const actualPocket = pocketIdFromPos(ev.pos, state.table);
-        if (actualPocket === state.targetPockets[p]) {
-          scores[p] += 1;
-          ownMade += 1;
-        } else if (actualPocket === state.targetPockets[opp]) {
-          scores[opp] += 1;
+        const actualPocket = pocketedByBall.get(id);
+        if (cfg.variant === 'one-pocket') {
+          if (actualPocket === state.targetPockets[p]) {
+            if (foulDebt[p] > 0) {
+              foulDebt[p] -= 1;
+              remaining = spotBall(remaining, id, state.table);
+            }
+            scores[p] += 1;
+            ownMade += 1;
+          } else if (actualPocket === state.targetPockets[opp]) {
+            if (foulDebt[opp] > 0) {
+              foulDebt[opp] -= 1;
+              remaining = spotBall(remaining, id, state.table);
+            }
+            scores[opp] += 1;
+          } else {
+            remaining = spotBall(remaining, id, state.table);
+          }
         } else {
-          remaining = spotBall(remaining, id, state.table);
+          // bank-pool
+          const banks = railContactCountAfter(events, id, contact.time);
+          const calledOk = !cfg.callShot || (called.ballId === id && called.pocketId === actualPocket);
+          if (banks >= 1 && calledOk) {
+            if (foulDebt[p] > 0) {
+              foulDebt[p] -= 1;
+              remaining = spotBall(remaining, id, state.table);
+            }
+            scores[p] += 1;
+            ownMade += 1;
+          } else {
+            remaining = spotBall(remaining, id, state.table);
+          }
         }
       }
       keepsTurn = ownMade > 0;
       if (scores[p] >= cfg.targetScore) {
         winner = p;
-        winReason = `${state.players[p]} reached ${cfg.targetScore} balls in their pocket!`;
+        winReason =
+          cfg.variant === 'one-pocket'
+            ? `${state.players[p]} reached ${cfg.targetScore} balls in their pocket!`
+            : `${state.players[p]} banked ${cfg.targetScore} balls!`;
       } else if (scores[opp] >= cfg.targetScore) {
         winner = opp;
         winReason = `${state.players[opp]} reached ${cfg.targetScore} balls in their pocket!`;
       }
     }
-  } else if (cfg.variant === 'bank-pool') {
-    if (foul) {
-      scores[p] -= 1;
-      for (const id of pocketedOBs) remaining = spotBall(remaining, id, state.table);
-    } else if (pocketedOBs.length > 0 && contact) {
-      let cleanBanks = 0;
-      for (const id of pocketedOBs) {
-        const banks = railContactCountAfter(events, id, contact.time);
-        if (banks >= 1) {
-          scores[p] += 1;
-          cleanBanks += 1;
-        } else {
-          remaining = spotBall(remaining, id, state.table);
-        }
-      }
-      keepsTurn = cleanBanks > 0;
-      if (scores[p] >= cfg.targetScore) {
-        winner = p;
-        winReason = `${state.players[p]} banked ${cfg.targetScore} balls!`;
-      }
-    }
   }
 
   // Ensure cue ball sits safely on table or is ready for ball-in-hand after a scratch.
-  const hasCb = remaining.some((b) => b.id === CUE_BALL_ID);
-  if (scratched && !hasCb) {
-    remaining = [{ id: CUE_BALL_ID, x: -state.table.length * 0.25, y: 0 }, ...remaining].sort(
-      (a, b) => a.id - b.id,
-    );
+  if (scratched && !remaining.some((b) => b.id === CUE_BALL_ID)) {
+    remaining = spotBall(remaining, CUE_BALL_ID, state.table);
   }
 
   const nextTurn: 0 | 1 = winner !== null ? p : keepsTurn ? p : opp;
   const ballInHand = winner === null && foul;
-  const ballInHandKitchenOnly = ballInHand && state.isBreakShot && scratched && cfg.kitchenOnBreakScratch;
+  const ballInHandKitchenOnly =
+    ballInHand && state.isBreakShot && scratched && cfg.kitchenOnBreakScratch;
 
   if (!nextSummary) {
     if (winner !== null) nextSummary = winReason ?? `${state.players[winner]} wins!`;
@@ -552,6 +667,7 @@ export function resolveShotOutcome(
       groups,
       scores,
       consecutiveFouls,
+      foulDebt,
       ballInHand,
       ballInHandKitchenOnly,
       winner,
@@ -561,6 +677,7 @@ export function resolveShotOutcome(
     foul,
     foulReason,
     pocketedObjectBalls: pocketedOBs,
+    jumpedOffTableBalls: jumpedOBs,
     scratched,
     firstHitBallId: firstHit,
     cushionAfterContact: cushionAfter,
@@ -581,32 +698,61 @@ const VALID_VARIANTS = new Set<GameVariant>([
   'bank-pool',
 ]);
 
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isIntPair = (v: unknown): v is [number, number] =>
+  Array.isArray(v) && v.length === 2 && Number.isSafeInteger(v[0]) && Number.isSafeInteger(v[1]);
+const isGroup = (v: unknown): v is BallGroup | null => v === null || v === 'solids' || v === 'stripes';
+
 /** Strictly validate an untrusted serialized GameState (localStorage or P2P peer). */
 export function parseGameState(json: string): GameState | null {
   try {
     const raw = JSON.parse(json) as unknown;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const s = raw as Record<string, unknown>;
-    if (s.schemaVersion !== 1) return null;
+    if (s.schemaVersion !== 2) return null;
+
     const cfg = s.config as Record<string, unknown> | undefined;
     if (!cfg || !VALID_VARIANTS.has(cfg.variant as GameVariant)) return null;
-    if (!Array.isArray(s.players) || s.players.length !== 2) return null;
+    if (typeof cfg.callShot !== 'boolean' || typeof cfg.kitchenOnBreakScratch !== 'boolean' || typeof cfg.threeFoulRule !== 'boolean') return null;
+    if (!Number.isSafeInteger(cfg.targetScore) || (cfg.targetScore as number) <= 0) return null;
+
+    const tbl = s.table as Record<string, unknown> | undefined;
+    if (!tbl || !isFiniteNum(tbl.length) || !isFiniteNum(tbl.width) || !isFiniteNum(tbl.ballRadius)) return null;
+    if (tbl.length <= 0.5 || tbl.width <= 0.25 || tbl.ballRadius <= 0.01 || tbl.ballRadius >= 0.1) return null;
+
+    if (!Array.isArray(s.players) || s.players.length !== 2 || typeof s.players[0] !== 'string' || typeof s.players[1] !== 'string') return null;
     if (s.turn !== 0 && s.turn !== 1) return null;
+    if (typeof s.isBreakShot !== 'boolean' || !Number.isSafeInteger(s.shotNumber) || (s.shotNumber as number) < 0) return null;
+    if (!Array.isArray(s.groups) || s.groups.length !== 2 || !isGroup(s.groups[0]) || !isGroup(s.groups[1])) return null;
+    if (!isIntPair(s.scores) || !isIntPair(s.consecutiveFouls) || !isIntPair(s.foulDebt)) return null;
+    if (s.consecutiveFouls[0] < 0 || s.consecutiveFouls[1] < 0 || s.foulDebt[0] < 0 || s.foulDebt[1] < 0) return null;
+    if (typeof s.ballInHand !== 'boolean' || typeof s.ballInHandKitchenOnly !== 'boolean') return null;
+    if (!isIntPair(s.targetPockets) || s.targetPockets[0] < 0 || s.targetPockets[0] > 5 || s.targetPockets[1] < 0 || s.targetPockets[1] > 5) return null;
+    if (s.winner !== null && s.winner !== 0 && s.winner !== 1) return null;
+    if (s.winReason !== null && typeof s.winReason !== 'string') return null;
+    if (typeof s.lastSummary !== 'string') return null;
+
     if (!Array.isArray(s.balls) || s.balls.length > 16) return null;
+    const r = tbl.ballRadius;
+    const hx = tbl.length * 0.5 - r + 1e-3;
+    const hy = tbl.width * 0.5 - r + 1e-3;
+    const seen = new Set<number>();
+    const checkedBalls: TablePresetBall[] = [];
     for (const b of s.balls) {
-      if (!b || typeof b !== 'object') return null;
+      if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
       const br = b as Record<string, unknown>;
-      if (
-        typeof br.id !== 'number' ||
-        !Number.isInteger(br.id) ||
-        br.id < 0 ||
-        br.id > 15 ||
-        typeof br.x !== 'number' ||
-        !Number.isFinite(br.x) ||
-        typeof br.y !== 'number' ||
-        !Number.isFinite(br.y)
-      ) {
-        return null;
+      if (!Number.isInteger(br.id) || (br.id as number) < 0 || (br.id as number) > 15) return null;
+      if (seen.has(br.id as number)) return null;
+      if (!isFiniteNum(br.x) || !isFiniteNum(br.y)) return null;
+      if (Math.abs(br.x) > hx || Math.abs(br.y) > hy) return null;
+      seen.add(br.id as number);
+      checkedBalls.push({ id: br.id as number, x: br.x, y: br.y });
+    }
+    for (let i = 0; i < checkedBalls.length; i++) {
+      for (let j = i + 1; j < checkedBalls.length; j++) {
+        if (Math.hypot(checkedBalls[j].x - checkedBalls[i].x, checkedBalls[j].y - checkedBalls[i].y) < 2 * r - 1e-3) {
+          return null;
+        }
       }
     }
     return raw as GameState;

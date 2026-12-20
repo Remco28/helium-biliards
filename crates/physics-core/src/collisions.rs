@@ -227,16 +227,17 @@ pub fn resolve_ball_cushion(
     (e_before - e_after).max(0.0)
 }
 
-/// Check whether a ball at `pos` is genuinely unsupported over any of the 6 pocket drop rims
-/// (requiring the ball center to actually enter past the slate mouth line so balls rolling
-/// along the rail or approaching angled jaws are never sucked in magnetically!).
-pub fn pocket_at(pos: Vec3, table: &TableSpec) -> Option<usize> {
-    if pos.z > table.ball.radius * 2.5 {
-        return None; // Flying cleanly over rail/pocket.
+/// Check whether a ball at `pos` with velocity `vel` is genuinely unsupported over any of the
+/// 6 pocket drop rims. Uses the exact same `2.2R` vertical clearance rule as cushions and refuses
+/// ascending airborne balls (`vel.z > 0.05`).
+pub fn pocket_at(pos: Vec3, vel: Vec3, table: &TableSpec) -> Option<usize> {
+    if pos.z > table.ball.radius * 2.2 || vel.z > 0.05 {
+        return None; // Flying above rail/pocket or still ascending.
     }
     let hx = table.half_length();
     let hy = table.half_width();
-    let corner_half = 0.5 * table.corner_pocket_mouth;
+    // Regulation diagonal corner opening w_c maps to axis setback d_c = w_c / sqrt(2).
+    let corner_setback = table.corner_pocket_mouth * core::f64::consts::FRAC_1_SQRT_2;
     for (id, center, radius) in table.pocket_centers() {
         let dx = pos.x - center.x;
         let dy = pos.y - center.y;
@@ -245,7 +246,7 @@ pub fn pocket_at(pos: Vec3, table: &TableSpec) -> Option<usize> {
             let past_mouth = if is_side {
                 pos.y.abs() >= hy - 0.002
             } else {
-                pos.x.abs() + pos.y.abs() >= (hx + hy) - corner_half + 0.012
+                pos.x.abs() + pos.y.abs() >= (hx + hy) - corner_setback + 0.012
             };
             if past_mouth {
                 return Some(id);
@@ -260,12 +261,12 @@ pub fn pocket_at(pos: Vec3, table: &TableSpec) -> Option<usize> {
 pub fn in_pocket_mouth_opening(pos: Vec3, table: &TableSpec) -> bool {
     let hx = table.half_length();
     let hy = table.half_width();
-    let corner_half = 0.5 * table.corner_pocket_mouth;
+    let corner_setback = table.corner_pocket_mouth * core::f64::consts::FRAC_1_SQRT_2;
     let side_half = 0.5 * table.side_pocket_mouth;
 
-    // Corner mouths: strictly bounded within `0.10 m` past the bed perimeter.
-    let near_corner_x = pos.x.abs() > hx - corner_half && pos.x.abs() <= hx + 0.09;
-    let near_corner_y = pos.y.abs() > hy - corner_half && pos.y.abs() <= hy + 0.09;
+    // Corner mouths: strictly bounded within `0.09 m` past the bed perimeter.
+    let near_corner_x = pos.x.abs() > hx - corner_setback && pos.x.abs() <= hx + 0.09;
+    let near_corner_y = pos.y.abs() > hy - corner_setback && pos.y.abs() <= hy + 0.09;
     if near_corner_x && near_corner_y {
         return true;
     }
@@ -276,29 +277,28 @@ pub fn in_pocket_mouth_opening(pos: Vec3, table: &TableSpec) -> bool {
     false
 }
 
-/// 12 angled rubber pocket-jaw segments (8 corner + 4 side) anchoring straight at the
-/// cushion nose endpoints so balls hitting a facing jaw rattle/hang authentically instead
-/// of passing through sharp square corners.
+/// 12 angled rubber pocket-jaw segments (8 corner + 4 side) anchoring at the exact
+/// regulation cushion nose endpoints (`corner_setback = w_c / sqrt(2)` for true 4.5 in corners).
 ///
-/// Corner jaws run outward at 45° (parallel diagonal channel matching current rendered
-/// corner openings); side jaws run outward at a 104° obtuse angle (14° funnel taper).
+/// Corner jaws flare at 141° obtuse facing from each cushion nose (pro-cut ~3.96 in throat);
+/// side jaws flare at 104° obtuse facing (14° funnel taper).
 pub fn pocket_jaws(table: &TableSpec) -> [(Vec3, Vec3); 12] {
     let hx = table.half_length();
     let hy = table.half_width();
-    let ch = 0.5 * table.corner_pocket_mouth;
+    let dc = table.corner_pocket_mouth * core::f64::consts::FRAC_1_SQRT_2;
     let sh = 0.5 * table.side_pocket_mouth;
-    let c_len = 0.055;
+    let c_len = 0.065;
     let s_len = 0.055;
-    let inv_s2 = core::f64::consts::FRAC_1_SQRT_2;
+    let (c_sin, c_cos) = 39.0_f64.to_radians().sin_cos(); // 141° obtuse facing from rail
     let (s_sin, s_cos) = 76.0_f64.to_radians().sin_cos(); // 104° obtuse facing from long rail
 
     let corner_pair = |sx: f64, sy: f64| -> [(Vec3, Vec3); 2] {
         // Long-rail nose extending outward into corner pocket cavity.
-        let a0 = Vec3::new(sx * (hx - ch), sy * hy, 0.0);
-        let a1 = Vec3::new(a0.x + sx * c_len * inv_s2, a0.y + sy * c_len * inv_s2, 0.0);
+        let a0 = Vec3::new(sx * (hx - dc), sy * hy, 0.0);
+        let a1 = Vec3::new(a0.x + sx * c_len * c_cos, a0.y + sy * c_len * c_sin, 0.0);
         // Short-rail nose extending outward into corner pocket cavity.
-        let b0 = Vec3::new(sx * hx, sy * (hy - ch), 0.0);
-        let b1 = Vec3::new(b0.x + sx * c_len * inv_s2, b0.y + sy * c_len * inv_s2, 0.0);
+        let b0 = Vec3::new(sx * hx, sy * (hy - dc), 0.0);
+        let b1 = Vec3::new(b0.x + sx * c_len * c_sin, b0.y + sy * c_len * c_cos, 0.0);
         [(a0, a1), (b0, b1)]
     };
 

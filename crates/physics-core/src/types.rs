@@ -295,6 +295,7 @@ pub enum MotionRegime {
     Rolling,
     Airborne,
     Pocketed,
+    OffTable,
 }
 
 /// Full 3D physical state of one billiard ball.
@@ -402,6 +403,7 @@ pub enum EventKind {
     BallSlate,
     RegimeChange,
     PocketDrop,
+    OutOfBounds,
 }
 
 /// Recorded discrete simulation event (for overlays, audio, telemetry).
@@ -439,5 +441,6 @@ pub struct ShotRecord {
     pub events: Vec<SimEvent>,
     pub final_balls: Vec<BallState>,
     pub total_time: f64,
+    pub truncated: bool,
     pub energy: EnergyLedger,
 }

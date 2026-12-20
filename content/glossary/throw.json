@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "throw",
   "term": "Throw",
-  "aliases": ["throw", "cut-induced throw", "spin-induced throw"],
+  "aliases": ["throw", "cut-induced throw"],
   "symbol": "Δθ_OB",
   "units": "deg",
   "summary": {
@@ -12,6 +12,6 @@
   },
   "destinations": [
     { "type": "lesson", "id": "throw-and-gearing", "label": "Lesson: Throw & Gearing English" },
-    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Tangent Line" }
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles, Throw & the Tangent Line" }
   ]
 }

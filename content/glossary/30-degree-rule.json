@@ -2,16 +2,16 @@
   "schemaVersion": 1,
   "id": "30-degree-rule",
   "term": "30° Rule",
-  "aliases": ["30° rule", "30 degree rule", "rolling cue ball"],
-  "symbol": "≈ 30°–33°",
+  "aliases": ["30° rule", "30 degree rule"],
+  "symbol": "≈ 30°–33.7°",
   "units": "deg",
   "summary": {
-    "plain": "A handy shortcut: when a ball is already rolling smoothly and hits another ball off-center, it bends forward and exits roughly 30° away from straight ahead.",
-    "practical": "Use the 30° rule (the peace-sign shortcut) for medium cuts when the cue ball arrives with natural roll. On very thin or very thick hits, the angle shrinks smaller.",
-    "technical": "For a pure-rolling cue ball (ω_y = v_0/R) striking at cut angle φ with e_bb ≈ 1 and negligible throw, post-impact cloth friction bends the cue ball from the 90° stun tangent to deflection θ_def = atan(sinφ·cosφ / (sin²φ + 2/7)), peaking around ~33.7° near half-ball cuts."
+    "plain": "A handy shortcut for medium cuts: when a ball arrives already rolling smoothly, it bends forward and exits roughly 30° away from straight ahead (shrinking smaller on very thin or very thick hits).",
+    "practical": "Use the 30° rule (the peace-sign shortcut) on quarter- to three-quarter-ball cuts with natural roll — on very thin or very full hits, expect less bend.",
+    "technical": "For a pure-rolling cue ball (ω_y = v₀/R) striking at cut angle φ with e_bb ≈ 1 and negligible throw, post-impact cloth friction bends the cue ball from the 90° stun tangent to deflection θ_def = atan(sinφ·cosφ / (sin²φ + 2/5)), peaking near ~33.7° around φ ≈ 30° (note: distinct from cue-tip squirt)."
   },
   "destinations": [
-    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Tangent Line" },
-    { "type": "lesson", "id": "sliding-vs-rolling", "label": "Lesson: Sliding vs. Rolling" }
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles, Throw & the Tangent Line" },
+    { "type": "table", "lessonId": "cut-angles-ghost-ball", "stepIndex": 1, "label": "Table: Watch a rolling cut (~30°)" }
   ]
 }

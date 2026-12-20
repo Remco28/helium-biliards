@@ -14,7 +14,7 @@ import {
 } from './protocol';
 
 // Bump suffix when message shapes change so old and new builds never collide.
-const APP_ID = 'helium-biliards/online-v1';
+const APP_ID = 'helium-biliards/online-v2';
 const MAX_USERS = 6; // 2 active players + up to 4 spectators
 
 export interface OnlineHandlers {
@@ -30,9 +30,9 @@ export interface OnlineTable {
   code: string;
   self: string;
   members: () => string[];
-  sendSync: (sync: Sync, peerId?: string) => void;
-  sendShot: (shot: ShotMessage) => void;
-  sendPlace: (placement: CuePlacement) => void;
+  sendSync: (sync: Sync, peerId?: string) => Promise<void>;
+  sendShot: (shot: ShotMessage) => Promise<void>;
+  sendPlace: (placement: CuePlacement) => Promise<void>;
   leave: () => Promise<void>;
 }
 
@@ -67,11 +67,9 @@ export async function openTable(code: string, handlers: OnlineHandlers): Promise
     if (v && known(userId)) handlers.onPlace(v, userId);
   });
 
+  // Note: Trystero excludes self identity from onUserJoin, so same-browser duplicate-tab detection
+  // requires BroadcastChannel at the match-controller layer when Full Game online UI lands.
   room.onUserJoin(({ userId, peerId }) => {
-    if (userId === self) {
-      handlers.onProblem('This table is also open in another tab of this browser.');
-      return;
-    }
     if (!members.includes(userId)) members.push(userId);
     changed();
     handlers.onJoin(userId, peerId);
@@ -93,14 +91,14 @@ export async function openTable(code: string, handlers: OnlineHandlers): Promise
     code,
     self,
     members: () => [...members],
-    sendSync: (data, peerId) => {
-      void sync.send(data, peerId ? { target: peerId } : undefined);
+    sendSync: async (data, peerId) => {
+      await sync.send(data, peerId ? { target: peerId } : undefined);
     },
-    sendShot: (data) => {
-      void shot.send(data);
+    sendShot: async (data) => {
+      await shot.send(data);
     },
-    sendPlace: (data) => {
-      void place.send(data);
+    sendPlace: async (data) => {
+      await place.send(data);
     },
     leave: () => room.leave(),
   };

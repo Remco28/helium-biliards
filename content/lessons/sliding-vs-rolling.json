@@ -28,8 +28,8 @@
       "diagramId": "sliding-to-rolling",
       "title": "From skid to smooth roll",
       "caption": {
-        "plain": "Every shot goes through these exact three moments — only the length of step 1 changes.",
-        "practical": "Watch the red dots on the cue ball in Rail Low view: they freeze during sliding, then spin smoothly once teal starts.",
+        "plain": "Most center or slightly off-center hits go through these three stages — only how far step 1 lasts changes.",
+        "practical": "Watch the red dots on the cue ball in Rail Low view: they start spinning slowly right away during sliding, speeding up until smooth roll begins at teal.",
         "technical": "Because sliding distance scales with v₀², doubling ball speed quadruples the distance required to achieve natural roll."
       }
     },
@@ -68,7 +68,7 @@
       "autoShoot": true,
       "instruction": {
         "plain": "Now watch the orange skidding line stretch way across the table! Double the speed = four times the slide.",
-        "practical": "Watch the ball's dots stay barely turning across the orange zone before picking up full roll.",
+        "practical": "Watch the ball's red dots gradually spin faster across the orange zone until they match travel speed at teal.",
         "technical": "v_c = 2.40 m/s, ω₀ = 0: exactly 2× cue speed quadruples the sliding distance (d ∝ v₀²)."
       },
       "allowedControls": ["shoot", "playback", "slowmo", "speed"],
@@ -95,7 +95,7 @@
       "playbackSpeed": 0.25
     }
   ],
-  "glossaryRefs": ["sliding", "natural-roll", "stun"],
+  "glossaryRefs": ["sliding", "natural-roll", "stun", "follow", "draw"],
   "relatedIds": ["straight-in-stun", "reading-arrows-and-angles"],
   "tags": ["basics", "sliding", "rolling", "friction"]
 }

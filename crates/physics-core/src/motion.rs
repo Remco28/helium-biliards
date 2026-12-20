@@ -10,6 +10,9 @@ const Z_EPS: f64 = 1e-7;
 
 /// Classify the exact analytical motion regime of a ball.
 pub fn classify_regime(ball: &BallState, spec: &BallSpec) -> MotionRegime {
+    if ball.regime == MotionRegime::OffTable {
+        return MotionRegime::OffTable;
+    }
     if ball.pocket_id.is_some() {
         return MotionRegime::Pocketed;
     }
@@ -51,7 +54,7 @@ fn decay_spin_z(omega_z: f64, dt: f64, spec: &BallSpec, cloth: &ClothSpec) -> f6
 /// Time (s) until a ball transitions out of its current regime (or `None` if stationary/pocketed).
 pub fn time_to_regime_change(ball: &BallState, spec: &BallSpec, cloth: &ClothSpec) -> Option<f64> {
     match ball.regime {
-        MotionRegime::Pocketed | MotionRegime::Stationary => None,
+        MotionRegime::Pocketed | MotionRegime::OffTable | MotionRegime::Stationary => None,
         MotionRegime::Airborne => {
             // Solve z0 + vz0*t - 0.5*g*t^2 = R for smallest positive root.
             let dz = (ball.pos.z - spec.radius).max(0.0);
@@ -93,7 +96,7 @@ pub fn time_to_regime_change(ball: &BallState, spec: &BallSpec, cloth: &ClothSpe
 /// Advance a single ball analytically by `dt` seconds **within** its current regime.
 /// If `dt` exceeds the regime's duration, it transitions cleanly and continues advancing.
 pub fn advance_ball(mut ball: BallState, mut dt: f64, spec: &BallSpec, cloth: &ClothSpec) -> BallState {
-    if ball.regime == MotionRegime::Pocketed || dt <= 0.0 {
+    if matches!(ball.regime, MotionRegime::Pocketed | MotionRegime::OffTable) || dt <= 0.0 {
         return ball;
     }
 
@@ -104,7 +107,7 @@ pub fn advance_ball(mut ball: BallState, mut dt: f64, spec: &BallSpec, cloth: &C
         }
         ball.regime = classify_regime(&ball, spec);
         match ball.regime {
-            MotionRegime::Pocketed | MotionRegime::Stationary => {
+            MotionRegime::Pocketed | MotionRegime::OffTable | MotionRegime::Stationary => {
                 ball.vel = Vec3::ZERO;
                 ball.omega = Vec3::ZERO;
                 break;

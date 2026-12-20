@@ -7,7 +7,7 @@
   "units": "deg",
   "summary": {
     "plain": "Two lines that meet at a perfect square corner — exactly like the corner of a sheet of paper or a picture frame.",
-    "practical": "When a sliding cue ball hits an object ball, the cue ball leaves perpendicular (90°) to the path the object ball takes.",
+    "practical": "When a cue ball arrives at stun (zero topspin or backspin) under ideal frictionless contact, it leaves perpendicular (90°) to the center-to-center collision line.",
     "technical": "Two nonzero vectors a and b are perpendicular when their dot product vanishes (a · b = 0), forming an angle of π/2 rad (90°)."
   },
   "destinations": [

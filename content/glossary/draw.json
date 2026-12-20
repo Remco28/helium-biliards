@@ -12,6 +12,6 @@
   },
   "destinations": [
     { "type": "lesson", "id": "tip-offset-clock-face", "label": "Lesson: Tip Offset & the Clock Face" },
-    { "type": "lesson", "id": "straight-in-stun", "label": "Lesson: Straight-In Hit & Stun" }
+    { "type": "table", "lessonId": "qa-does-follow-through-matter", "stepIndex": 0, "label": "Table: Slow-mo draw shot" }
   ]
 }

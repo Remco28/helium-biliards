@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "natural-roll",
   "term": "Natural Roll",
-  "aliases": ["natural roll", "pure rolling", "rolling"],
+  "aliases": ["natural roll", "pure rolling"],
   "symbol": "v = Rω",
   "units": "m/s",
   "summary": {
@@ -12,6 +12,6 @@
   },
   "destinations": [
     { "type": "lesson", "id": "sliding-vs-rolling", "label": "Lesson: Sliding vs. Rolling" },
-    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Tangent Line" }
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles, Throw & the Tangent Line" }
   ]
 }

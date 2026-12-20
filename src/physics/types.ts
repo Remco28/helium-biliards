@@ -6,7 +6,8 @@ export type MotionRegime =
   | 'sliding'
   | 'rolling'
   | 'airborne'
-  | 'pocketed';
+  | 'pocketed'
+  | 'off_table';
 
 export type SimEventKind =
   | 'cue_impact'
@@ -14,7 +15,8 @@ export type SimEventKind =
   | 'ball_cushion'
   | 'ball_slate'
   | 'regime_change'
-  | 'pocket_drop';
+  | 'pocket_drop'
+  | 'out_of_bounds';
 
 export interface SimRequest {
   balls: TablePresetBall[];
@@ -91,6 +93,7 @@ export interface SimResult {
   events: SimEvent[];
   energy: EnergyLedger;
   totalTime: number;
+  truncated: boolean;
   sampleHz: number;
   ballIds: number[];
   frames: BallFrame[][];

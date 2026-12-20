@@ -28,9 +28,9 @@
       "tone": "myth",
       "title": "The 'push through the ball' myth",
       "text": {
-        "plain": "You cannot 'push' extra follow or draw onto the ball by holding the tip on it longer — only two things create extra spin: where on the clock face you hit, and how fast the tip arrives.",
+        "plain": "You cannot 'push' extra follow or draw onto the ball by holding the tip on it longer — spin comes from three things at contact: where on the clock face you hit, how fast the tip arrives, and the angle of the cue.",
         "practical": "Hit low and clean at the right speed, and let follow-through happen naturally as proof your stroke didn't tense up.",
-        "technical": "Watch the draw shot below at 0.25× slow motion: speed and offset alone determine ω_y and draw-back distance."
+        "technical": "Watch the draw shot below at 0.25× slow motion: speed, offset, and elevation alone determine ω_y and draw-back distance."
       }
     }
   ],
@@ -43,8 +43,8 @@
       "autoShoot": true,
       "instruction": {
         "plain": "Play it at 0.25× slow motion. Notice the ball instantly has ALL its backspin the moment it leaves — no 'pushing' needed!",
-        "practical": "Compare raising speed vs. moving the tip dot slightly lower to get more draw.",
-        "technical": "b = -0.52R, V_c = 2.3 m/s: initial ω_y imparted completely inside the ~1 ms tip–ball impulse."
+        "practical": "Compare raising speed vs. nudging the tip dot slightly lower (up to the edge of the safe ring) to get more draw.",
+        "technical": "b = -0.45R (safe miscue margin ~0.82), V_c = 2.3 m/s: initial ω_y imparted completely inside the ~1 ms tip–ball impulse."
       },
       "allowedControls": ["shoot", "playback", "slowmo", "offset", "speed"],
       "allowedOverlays": ["path", "vectors"]
@@ -58,7 +58,7 @@
         { "id": 0, "x": -0.55, "y": 0.0 },
         { "id": 1, "x": 0.08, "y": 0.0 }
       ],
-      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.52, "speedMps": 2.3 },
+      "cue": { "aimDeg": 0, "elevationDeg": 0, "offsetA": 0, "offsetB": -0.45, "speedMps": 2.3 },
       "camera": "behind-cue-follow",
       "overlays": { "showPath": true, "showGeometry": false, "showTangent": false, "showVectors": true },
       "playbackSpeed": 0.25

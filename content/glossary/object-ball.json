@@ -9,7 +9,7 @@
     "technical": "The struck ball (id 1–15) initially at rest. Without tangential friction (μ_bb = 0), its post-impact velocity points purely along the collision normal n = (r_ob - r_cb)/(2R)."
   },
   "destinations": [
-    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles & Ghost Ball" },
+    { "type": "lesson", "id": "cut-angles-ghost-ball", "label": "Lesson: Cut Angles, Throw & the Tangent Line" },
     { "type": "lesson", "id": "straight-in-stun", "label": "Lesson: Straight-In Hit & Energy Transfer" }
   ]
 }

@@ -360,7 +360,7 @@ function CueElevationDiagram() {
         </marker>
       </defs>
       <rect x="4" y="4" width="326" height="198" rx="2" fill="#14171b" stroke="#2a2f37" />
-      <text x="18" y="28" fill="#2ec4b6" fontSize="12" fontWeight="700" fontFamily="JetBrains Mono, monospace">LEVEL CUE (θ ≈ 0°)</text>
+      <text x="18" y="28" fill="#2ec4b6" fontSize="12" fontWeight="700" fontFamily="JetBrains Mono, monospace">LEVEL CUE (flat, 0°)</text>
       <line x1="20" y1="146" x2="312" y2="146" stroke="#2a627d" strokeWidth="4" />
       <line x1="56" y1="118" x2="188" y2="118" stroke="#d4b88c" strokeWidth="6" strokeLinecap="round" />
       <circle cx="222" cy="118" r="26" fill="#f0ebe0" stroke="#9aa3af" />
@@ -369,7 +369,7 @@ function CueElevationDiagram() {
       <text x="18" y="191" fill="#9aa3af" fontSize="11" fontFamily="Inter, sans-serif">Pure sidespin travels straight (no swerve).</text>
 
       <rect x="350" y="4" width="326" height="198" rx="2" fill="#14171b" stroke="#f5821f" />
-      <text x="364" y="28" fill="#f5821f" fontSize="12" fontWeight="700" fontFamily="JetBrains Mono, monospace">RAISED BUTT (θ = 35°–45°)</text>
+      <text x="364" y="28" fill="#f5821f" fontSize="12" fontWeight="700" fontFamily="JetBrains Mono, monospace">RAISED BUTT (35°–45°)</text>
       <line x1="366" y1="146" x2="658" y2="146" stroke="#2a627d" strokeWidth="4" />
       <line x1="398" y1="54" x2="508" y2="108" stroke="#d4b88c" strokeWidth="6" strokeLinecap="round" />
       <circle cx="534" cy="118" r="26" fill="#f0ebe0" stroke="#9aa3af" />
@@ -414,8 +414,8 @@ function RailReflectionDiagram() {
       <text x="530" y="130" fill="#2ec4b6" fontSize="11.5" fontWeight="700" fontFamily="Inter, sans-serif">Running spin (wider)</text>
       <text x="480" y="176" fill="#eef1f4" fontSize="11" fontFamily="Inter, sans-serif">Mirror angle</text>
       <text x="352" y="176" fill="#f5821f" fontSize="11.5" fontWeight="700" fontFamily="Inter, sans-serif">Check spin (tighter)</text>
-      <text x="36" y="112" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">The ball center bounces</text>
-      <text x="36" y="128" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">one ball-radius off the nose.</text>
+      <text x="36" y="112" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">The ball center turns around</text>
+      <text x="36" y="128" fill="#cbd5e1" fontSize="11.5" fontFamily="Inter, sans-serif">half a ball wide off the cushion nose.</text>
     </svg>
   );
 }

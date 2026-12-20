@@ -46,6 +46,7 @@ const REGIME_COLORS: Record<MotionRegime, number> = {
   spinning: 0x9aa2ad,
   stationary: 0x64748b,
   pocketed: 0x334155,
+  off_table: 0xef4444,
 };
 
 /** Build a custom dark pool-hall PMREM environment with an overhead warm light bar. */
@@ -115,7 +116,8 @@ function buildTableGroup(geom = DEFAULT_TABLE_GEOMETRY): THREE.Group {
   const noseH = geom.cushionNoseHeight;
   const railW = 0.145;
   const railH = 0.044;
-  const cornerGap = geom.cornerPocketMouth;
+  // Corner mouth width is measured diagonally between the two facing noses (`d_c = mouth / sqrt(2)`).
+  const cornerGap = geom.cornerPocketMouth * Math.SQRT2;
   const sideGap = geom.sidePocketMouth;
 
   const clothTex = createClothTexture();
