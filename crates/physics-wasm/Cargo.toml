@@ -1,8 +1,8 @@
 [package]
 name = "helium-physics-wasm"
-edition.workspace = true
-license.workspace = true
-version.workspace = true
+edition = "2021"
+license = "MIT"
+version = "0.1.0"
 description = "WebAssembly bindings for helium-physics-core (zero COOP/COEP required)"
 
 [lib]

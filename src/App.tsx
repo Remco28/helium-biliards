@@ -16,7 +16,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { getSfxMuted, playLabSfx, setSfxMuted } from './audio/sfx';
+import { dispatchShotAudio, getSfxMuted, playLabSfx, preloadPoolAudio, setSfxMuted } from './audio/sfx';
 import { HeliumMini, HeliumTile } from './components/BrandMark';
 import { CueContactWidget } from './components/CueContactWidget';
 import { EnergyLedgerBar } from './components/EnergyLedgerBar';
@@ -65,7 +65,7 @@ type CalcMode = 'shot' | 'wall' | 'position';
 
 interface StampVerdict {
   kind: 'ok' | 'mid' | 'bad';
-  label: 'CONFIRMED!' | 'PLAUSIBLE!' | 'BUSTED!';
+  label: 'DEAD-ON' | 'GRAZED' | 'OFF-MARK' | 'MISCUE' | 'SCRATCH';
   detail: string;
 }
 
@@ -233,7 +233,20 @@ export function App() {
   const rafRef = useRef(0);
   const lastFrameTsRef = useRef(0);
   const settledStampFiredRef = useRef(false);
+  const audioTimeRef = useRef(0);
+  const firedAudioRef = useRef<Set<number>>(new Set());
   const readerPaneRef = useRef<HTMLDivElement>(null);
+
+  // Warm decoded 48 kHz WAV buffers on first user gesture for zero-latency foley.
+  useEffect(() => {
+    const warm = () => preloadPoolAudio();
+    window.addEventListener('pointerdown', warm, { once: true, passive: true });
+    window.addEventListener('keydown', warm, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', warm);
+      window.removeEventListener('keydown', warm);
+    };
+  }, []);
 
   const clearShootTimer = useCallback(() => {
     if (shootTimerRef.current !== null) {
@@ -255,6 +268,8 @@ export function App() {
     clearShootTimer();
     autoShootPendingRef.current = false;
     settledStampFiredRef.current = false;
+    audioTimeRef.current = 0;
+    firedAudioRef.current.clear();
     setIsPlaying(false);
     setHasShot(false);
     setPlayTime(0);
@@ -266,6 +281,8 @@ export function App() {
     (delayMs = 110) => {
       clearShootTimer();
       settledStampFiredRef.current = false;
+      audioTimeRef.current = 0;
+      firedAudioRef.current.clear();
       setStampVerdict(null);
       setIsPlaying(false);
       setPlayTime(0);
@@ -349,7 +366,7 @@ export function App() {
       if (res.impact.miscued) {
         setStampVerdict({
           kind: 'bad',
-          label: 'BUSTED!',
+          label: 'MISCUE',
           detail: 'Tip slipped off the cue ball (miscue).',
         });
         playLabSfx('stamp-bad');
@@ -362,21 +379,21 @@ export function App() {
           if (ob?.pocketId === calcPocketId) {
             setStampVerdict({
               kind: 'ok',
-              label: 'CONFIRMED!',
+              label: 'DEAD-ON',
               detail: `Ball #${calcTargetBall} dropped in ${POCKET_NAMES[calcPocketId]}!`,
             });
             playLabSfx('stamp-ok');
           } else if (shotSol && shotSol.missDistanceM < 0.14) {
             setStampVerdict({
               kind: 'mid',
-              label: 'PLAUSIBLE!',
+              label: 'GRAZED',
               detail: `Close — missed by ${(shotSol.missDistanceM * 100).toFixed(1)} cm.`,
             });
             playLabSfx('stamp-mid');
           } else {
             setStampVerdict({
               kind: 'bad',
-              label: 'BUSTED!',
+              label: 'OFF-MARK',
               detail: ob?.pocketId !== null && ob?.pocketId !== undefined
                 ? `Went into ${POCKET_NAMES[ob.pocketId]} instead.`
                 : `Ball #${calcTargetBall} missed ${POCKET_NAMES[calcPocketId]}.`,
@@ -390,21 +407,21 @@ export function App() {
           if (cb?.pocketId === calcPocketId) {
             setStampVerdict({
               kind: 'ok',
-              label: 'CONFIRMED!',
+              label: 'DEAD-ON',
               detail: `Banked clean into ${POCKET_NAMES[calcPocketId]}!`,
             });
             playLabSfx('stamp-ok');
           } else if (wallSol && wallSol.missDistanceM < 0.15) {
             setStampVerdict({
               kind: 'mid',
-              label: 'PLAUSIBLE!',
+              label: 'GRAZED',
               detail: `Close bank — missed by ${(wallSol.missDistanceM * 100).toFixed(1)} cm.`,
             });
             playLabSfx('stamp-mid');
           } else {
             setStampVerdict({
               kind: 'bad',
-              label: 'BUSTED!',
+              label: 'OFF-MARK',
               detail: `Missed ${POCKET_NAMES[calcPocketId]}. Adjust aim or spin.`,
             });
             playLabSfx('stamp-bad');
@@ -418,21 +435,21 @@ export function App() {
             if (errCm <= 6) {
               setStampVerdict({
                 kind: 'ok',
-                label: 'CONFIRMED!',
+                label: 'DEAD-ON',
                 detail: `Parked ${errCm.toFixed(1)} cm from target!`,
               });
               playLabSfx('stamp-ok');
             } else if (errCm <= 15) {
               setStampVerdict({
                 kind: 'mid',
-                label: 'PLAUSIBLE!',
+                label: 'GRAZED',
                 detail: `Finished ${errCm.toFixed(1)} cm from target.`,
               });
               playLabSfx('stamp-mid');
             } else {
               setStampVerdict({
                 kind: 'bad',
-                label: 'BUSTED!',
+                label: 'OFF-MARK',
                 detail: `Finished ${errCm.toFixed(1)} cm off target.`,
               });
               playLabSfx('stamp-bad');
@@ -440,7 +457,7 @@ export function App() {
           } else {
             setStampVerdict({
               kind: 'bad',
-              label: 'BUSTED!',
+              label: 'SCRATCH',
               detail: 'Cue ball left the playing bed.',
             });
             playLabSfx('stamp-bad');
@@ -454,21 +471,21 @@ export function App() {
       if (cbOut) {
         setStampVerdict({
           kind: 'bad',
-          label: 'BUSTED!',
-          detail: 'Scratch — cue ball went off the bed.',
+          label: 'SCRATCH',
+          detail: 'Cue ball went off the bed.',
         });
         playLabSfx('stamp-bad');
       } else if (pottedAnyObj) {
         setStampVerdict({
           kind: 'ok',
-          label: 'CONFIRMED!',
+          label: 'DEAD-ON',
           detail: 'Clean strike — object ball pocketed!',
         });
         playLabSfx('stamp-ok');
       } else {
         setStampVerdict({
           kind: 'ok',
-          label: 'CONFIRMED!',
+          label: 'DEAD-ON',
           detail: `Shot settled in ${res.totalTime.toFixed(2)}s.`,
         });
         playLabSfx('stamp-ok');
@@ -477,7 +494,7 @@ export function App() {
     [view, calcMode, calcTargetBall, calcPocketId, calcTargetSpot, cueBallId, shotSol, wallSol],
   );
 
-  // Smooth playback loop.
+  // Smooth playback loop with real physics-driven pool foley.
   useEffect(() => {
     if (!isPlaying || !simResult || pauseOpen) {
       cancelAnimationFrame(rafRef.current);
@@ -487,20 +504,24 @@ export function App() {
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - lastFrameTsRef.current) / 1000);
       lastFrameTsRef.current = now;
-      setPlayTime((prev) => {
-        const next = prev + dt * playbackSpeed;
-        if (next >= simResult.totalTime) {
-          setIsPlaying(false);
-          fireStampForResult(simResult);
-          return simResult.totalTime;
-        }
-        return next;
+      const prevT = audioTimeRef.current;
+      const nextT = Math.min(simResult.totalTime, prevT + dt * playbackSpeed);
+      audioTimeRef.current = nextT;
+      dispatchShotAudio(simResult, prevT, nextT, firedAudioRef.current, {
+        cueSpeedMps: cue.speedMps,
+        playbackSpeed,
       });
+      setPlayTime(nextT);
+      if (nextT >= simResult.totalTime) {
+        setIsPlaying(false);
+        fireStampForResult(simResult);
+        return;
+      }
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [isPlaying, playbackSpeed, simResult, pauseOpen, fireStampForResult]);
+  }, [isPlaying, playbackSpeed, simResult, pauseOpen, fireStampForResult, cue.speedMps]);
 
   const applyPreset = useCallback(
     (preset: TablePreset, cameraOverride?: CameraPresetId, autoShoot = false) => {
@@ -929,6 +950,8 @@ export function App() {
           if (!simResult) return;
           if (playTime >= simResult.totalTime - 0.005) {
             settledStampFiredRef.current = false;
+            audioTimeRef.current = 0;
+            firedAudioRef.current.clear();
             setStampVerdict(null);
             setPlayTime(0.001);
             setIsPlaying(true);
@@ -971,8 +994,11 @@ export function App() {
           step={0.005}
           value={Math.min(playTime, simResult?.totalTime ?? 1)}
           onChange={(e) => {
+            const nextVal = Number(e.target.value);
+            if (nextVal < audioTimeRef.current) firedAudioRef.current.clear();
+            audioTimeRef.current = nextVal;
             setIsPlaying(false);
-            setPlayTime(Number(e.target.value));
+            setPlayTime(nextVal);
           }}
           aria-label="Shot timeline"
         />
@@ -1630,11 +1656,14 @@ export function App() {
 
             {simError && <div className="sim-error">{simError}</div>}
 
-            {/* Prop 2: Rubber Ink Stamp Verdict on Shot Settlement */}
+            {/* Subtle Chalk & Felt verdict readout pill (flat pending user confirmation on stamps) */}
             {stampVerdict && (
-              <div className="stamp-overlay" aria-live="polite">
-                <div className={`rubber-stamp ${stampVerdict.kind}`}>{stampVerdict.label}</div>
-                <div className="rubber-stamp-sub">{stampVerdict.detail}</div>
+              <div className="verdict-overlay" aria-live="polite">
+                <div className={`verdict-pill ${stampVerdict.kind}`}>
+                  <span className="verdict-dot" />
+                  <span className="verdict-label">{stampVerdict.label}</span>
+                  <span className="verdict-detail">{stampVerdict.detail}</span>
+                </div>
               </div>
             )}
 
@@ -1665,6 +1694,7 @@ export function App() {
                               className={`btn-mini ${(overrides.chalkMuStatic ?? 0.6) > 0.3 ? 'active' : ''}`}
                               onClick={() => {
                                 resetShot();
+                                playLabSfx('chalk');
                                 setOverrides((o) => ({
                                   ...o,
                                   chalkMuStatic: 0.6,
@@ -2171,6 +2201,7 @@ export function App() {
                         className="btn-mini"
                         onClick={() => {
                           resetShot();
+                          playLabSfx('chalk');
                           setOverrides((o) => ({
                             ...o,
                             chalkMuStatic: 0.65,

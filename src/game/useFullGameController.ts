@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { playLabSfx } from '../audio/sfx';
+import { dispatchShotAudio, playLabSfx } from '../audio/sfx';
 import type { CueShotConfig, TablePresetBall } from '../content/schema';
 import { openTable, type OnlineTable } from '../net/online';
 import {
@@ -50,7 +50,7 @@ export type OnlineStatus =
 
 export interface StampPayload {
   kind: 'ok' | 'mid' | 'bad';
-  label: 'CONFIRMED!' | 'PLAUSIBLE!' | 'BUSTED!';
+  label: 'DEAD-ON' | 'GRAZED' | 'OFF-MARK' | 'MISCUE' | 'SCRATCH';
   detail: string;
 }
 
@@ -172,6 +172,12 @@ export function useFullGameController({
   const shootTimerRef = useRef<number | null>(null);
   const rafRef = useRef(0);
   const lastFrameTsRef = useRef(0);
+  const audioTimeRef = useRef(0);
+  const firedAudioRef = useRef<Set<number>>(new Set());
+  const lastShotMetaRef = useRef<{ isBreakShot: boolean; cueSpeedMps: number }>({
+    isBreakShot: false,
+    cueSpeedMps: DEFAULT_GAME_CUE.speedMps,
+  });
   const finalizeRef = useRef<((sim: SimResult) => void) | null>(null);
   const remoteShotRef = useRef<((shot: ShotMessage, from: string) => void) | null>(null);
 
@@ -303,35 +309,49 @@ export function useFullGameController({
         setMatch(outcome.state);
       }
 
-      // Compute stamp verdict matching Science Show Mashup style.
+      // Compute verdict readout (Chalk & Felt terminology, Round 6).
       const mySeat = syncStateRef.current ? getMySeat(syncStateRef.current) : null;
       if (settled.winner !== null) {
         const lostOnline =
           modeRef.current === 'online' && (mySeat === 0 || mySeat === 1) && settled.winner !== mySeat;
         onFireStamp({
           kind: lostOnline ? 'bad' : 'ok',
-          label: lostOnline ? 'BUSTED!' : 'CONFIRMED!',
+          label: lostOnline ? 'OFF-MARK' : 'DEAD-ON',
           detail: settled.winReason ?? `${settled.players[settled.winner]} wins!`,
         });
         playLabSfx(lostOnline ? 'stamp-bad' : 'stamp-ok');
+      } else if (outcome.scratched) {
+        onFireStamp({
+          kind: 'bad',
+          label: 'SCRATCH',
+          detail: outcome.foulReason ?? 'Cue ball scratched — ball-in-hand.',
+        });
+        playLabSfx('stamp-bad');
+      } else if (sim.impact.miscued) {
+        onFireStamp({
+          kind: 'bad',
+          label: 'MISCUE',
+          detail: 'Tip slipped off the cue ball.',
+        });
+        playLabSfx('stamp-bad');
       } else if (outcome.foul) {
         onFireStamp({
           kind: 'bad',
-          label: 'BUSTED!',
+          label: 'OFF-MARK',
           detail: outcome.foulReason ?? 'Foul — incoming player has ball-in-hand.',
         });
         playLabSfx('stamp-bad');
       } else if (outcome.pocketedObjectBalls.length > 0) {
         onFireStamp({
           kind: 'ok',
-          label: 'CONFIRMED!',
+          label: 'DEAD-ON',
           detail: `Pocketed #${outcome.pocketedObjectBalls.join(', #')}.`,
         });
         playLabSfx('stamp-ok');
       } else {
         onFireStamp({
           kind: 'mid',
-          label: 'PLAUSIBLE!',
+          label: 'GRAZED',
           detail: settled.lastSummary,
         });
         playLabSfx('stamp-mid');
@@ -347,7 +367,7 @@ export function useFullGameController({
 
   finalizeRef.current = finalizeLiveShot;
 
-  // Smooth playback loop for live match shots AND optional Replay Last.
+  // Smooth playback loop for live match shots AND optional Replay Last (with real pool foley).
   useEffect(() => {
     if (!isPlaying || !activeSim || pauseOpen) {
       cancelAnimationFrame(rafRef.current);
@@ -358,18 +378,22 @@ export function useFullGameController({
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - lastFrameTsRef.current) / 1000);
       lastFrameTsRef.current = now;
-      setPlayTime((prev) => {
-        const next = prev + dt * speed;
-        if (next >= activeSim.totalTime) {
-          setIsPlaying(false);
-          if (isReplayingRef.current) {
-            return activeSim.totalTime;
-          }
-          window.setTimeout(() => finalizeRef.current?.(activeSim), 0);
-          return activeSim.totalTime;
-        }
-        return next;
+      const prevT = audioTimeRef.current;
+      const nextT = Math.min(activeSim.totalTime, prevT + dt * speed);
+      audioTimeRef.current = nextT;
+      dispatchShotAudio(activeSim, prevT, nextT, firedAudioRef.current, {
+        isBreakShot: lastShotMetaRef.current.isBreakShot,
+        cueSpeedMps: lastShotMetaRef.current.cueSpeedMps,
+        playbackSpeed: speed,
       });
+      setPlayTime(nextT);
+      if (nextT >= activeSim.totalTime) {
+        setIsPlaying(false);
+        if (!isReplayingRef.current) {
+          window.setTimeout(() => finalizeRef.current?.(activeSim), 0);
+        }
+        return;
+      }
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
@@ -412,6 +436,12 @@ export function useFullGameController({
         });
         if (shotRunIdRef.current !== runId) return;
         pendingShotRef.current = { isRemote, called, cue: shotCue, matchSnapshot };
+        lastShotMetaRef.current = {
+          isBreakShot: matchSnapshot.isBreakShot,
+          cueSpeedMps: shotCue.speedMps,
+        };
+        audioTimeRef.current = 0;
+        firedAudioRef.current.clear();
         setActiveSim(sim);
         setStrokePullback(0.075);
         shootTimerRef.current = window.setTimeout(() => {
@@ -770,11 +800,19 @@ export function useFullGameController({
   const startReplayLast = useCallback(() => {
     if (!lastSim || shotBusy || (activeSimRef.current && !isReplayingRef.current)) return;
     clearTimers();
+    audioTimeRef.current = 0;
+    firedAudioRef.current.clear();
     setIsReplayingLast(true);
     setActiveSim(lastSim);
     setPlayTime(0.001);
     setIsPlaying(true);
   }, [lastSim, shotBusy, clearTimers]);
+
+  const scrubPlayTime = useCallback((nextT: number) => {
+    if (nextT < audioTimeRef.current) firedAudioRef.current.clear();
+    audioTimeRef.current = nextT;
+    setPlayTime(nextT);
+  }, []);
 
   const stopReplayLast = useCallback(() => {
     clearTimers();
@@ -844,7 +882,7 @@ export function useFullGameController({
     isPlaying,
     setIsPlaying,
     playTime,
-    setPlayTime,
+    setPlayTime: scrubPlayTime,
     playbackSpeed,
     setPlaybackSpeed,
     strokePullback,

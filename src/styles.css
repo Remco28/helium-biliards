@@ -148,59 +148,53 @@ html, body, #root {
   font-weight: 800;
 }
 
-/* Prop 2: Rubber Ink Stamps */
-.rubber-stamp {
-  display: inline-block;
-  padding: 6px 16px;
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  border: 4.5px solid currentColor;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 4px 4px 0 rgba(18, 21, 24, 0.34);
-  transform: rotate(-7deg);
-  animation: stamp-slam 190ms var(--ease-press) both;
-}
-.rubber-stamp.ok { color: var(--m-green-stamp); }
-.rubber-stamp.bad { color: var(--m-red-stamp); }
-.rubber-stamp.mid { color: var(--m-amber); }
-.rubber-stamp-sub {
-  margin-top: 5px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 800;
-  background: var(--m-card);
-  color: var(--m-ink);
-  border: 2px solid var(--m-ink);
-  box-shadow: var(--shadow-sm);
-  padding: 3px 8px;
-  text-align: center;
-  transform: rotate(-2deg);
-}
-
-.stamp-overlay {
+/* Subtle flat verdict readout pill (replaces tilted rubber-stamp slam pending user preference) */
+.verdict-overlay {
   position: absolute;
-  top: 98px;
-  right: 26px;
+  top: 96px;
+  right: 12px;
   z-index: 25;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
   pointer-events: none;
 }
+.verdict-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 2px solid var(--m-ink);
+  border-radius: 2px;
+  background: var(--m-card);
+  color: var(--m-ink);
+  box-shadow: var(--shadow-sm);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  animation: verdict-fade 160ms ease-out both;
+}
+.verdict-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--m-ink);
+  flex-shrink: 0;
+}
+.verdict-pill.ok .verdict-dot { background: var(--m-green); }
+.verdict-pill.mid .verdict-dot { background: var(--m-yellow); }
+.verdict-pill.bad .verdict-dot { background: var(--m-red); }
+.verdict-label {
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+.verdict-pill.ok .verdict-label { color: var(--m-green-stamp); }
+.verdict-pill.mid .verdict-label { color: var(--m-amber); }
+.verdict-pill.bad .verdict-label { color: var(--m-red-stamp); }
+.verdict-detail {
+  color: var(--m-ink);
+  font-weight: 700;
+}
 
-@keyframes stamp-slam {
-  0% {
-    opacity: 0;
-    transform: rotate(-12deg) scale(1.48);
-  }
-  100% {
-    opacity: 1;
-    transform: rotate(-7deg) scale(1);
-  }
+@keyframes verdict-fade {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* Prop 3: Caution Hazard Stripe */

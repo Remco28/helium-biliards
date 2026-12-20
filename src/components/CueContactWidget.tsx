@@ -76,7 +76,7 @@ export function CueContactWidget({
           <CrashTestTargetSVG cx={tx} cy={ty} r={5} />
         </svg>
         <span className={isOutside ? 'badge-err' : 'badge-ok'}>
-          {isOutside ? 'BUSTED!' : 'TIP +'}
+          {isOutside ? 'MISCUE!' : 'TIP +'}
         </span>
       </button>
     );
